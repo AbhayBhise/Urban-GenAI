@@ -684,6 +684,99 @@
       line-height: 1.45;
     }
 
+    /* ---- Responsive Grid Wrapping & Overflow Protection ---- */
+    .models-3col-grid > *,
+    .top-cards-row > *,
+    .metrics-strip > *,
+    .eval-large-grid > *,
+    .tables-subcol > *,
+    .heroic-graphs-grid > *,
+    .security-ranking-row > * {
+      min-width: 0;
+    }
+
+    .model-formula-box {
+      overflow-x: auto;
+      max-width: 100%;
+      white-space: nowrap;
+    }
+
+    .tables-subcol {
+      overflow-x: auto;
+      max-width: 100%;
+    }
+
+    .academic-table {
+      width: 100%;
+    }
+
+    /* Embedded inside Dashboard Iframe */
+    body.in-iframe {
+      padding: 10px 8px !important;
+      background: transparent !important;
+      min-height: auto;
+    }
+    body.in-iframe .screen-toolbar {
+      display: none !important;
+    }
+    body.in-iframe .poster-canvas {
+      max-width: 100% !important;
+      padding: 16px;
+      border: 1px solid var(--slate-300);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+    }
+
+    @media (max-width: 1320px) {
+      .models-3col-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .eval-large-grid {
+        grid-template-columns: 1fr;
+      }
+      .heroic-graphs-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 860px) {
+      .models-3col-grid {
+        grid-template-columns: 1fr;
+      }
+      .top-cards-row {
+        grid-template-columns: 1fr;
+      }
+      .metrics-strip {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .heroic-graphs-grid {
+        grid-template-columns: 1fr;
+      }
+      .security-ranking-row {
+        grid-template-columns: 1fr;
+      }
+      .poster-header {
+        flex-direction: column;
+        text-align: center;
+        gap: 16px;
+      }
+      .header-left-col {
+        flex-direction: column;
+        text-align: center;
+        gap: 12px;
+      }
+      .header-right-col {
+        text-align: center;
+      }
+      .poster-footer {
+        flex-direction: column;
+        text-align: center;
+        gap: 12px;
+      }
+      .footer-right {
+        text-align: center;
+      }
+    }
+
     /* Print media */
     @media print {
       body {
@@ -960,7 +1053,7 @@
             </div>
           </div>
           <div class="model-formula-box" style="border-left-color: var(--emerald-600);">
-            $\mathcal{L}_{\text{causal}} = -\sum \log P(w_t \mid w_{<t})$
+            $\mathcal{L}_{\text{causal}} = -\sum_{t=1}^T \log P(w_t \mid w_{&lt;t})$
           </div>
           <div class="loss-callout">
             <span>Final Causal Loss:</span>
@@ -1162,5 +1255,10 @@
 
   </div>
 
+  <script>
+    if (window.self !== window.top) {
+      document.body.classList.add('in-iframe');
+    }
+  </script>
 </body>
 </html>

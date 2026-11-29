@@ -13,5 +13,7 @@ This directory stores non-core, historical, and presentation deliverables to mai
 - **`runtime_logs/`**: Raw training and development execution logs (`api.log`, `frontend.log`, `train_*.log`).
 - **`turnitin_reports/`**: Originality verification reports, similarity scan receipts (<20% AI probability, 20% total similarity), and pre-submission validation drafts.
 - **`scratch_debug_assets/`**: Intermediate visual verification images and quick test routines generated during model validation.
+- **`old_figures/`**: Legacy PNG figures replaced by the publication-grade vector PDF figures.
+- **`external_docs/`**: Non-project reference files and historical external project reports.
 
 All active research code, benchmark figures, trained model checkpoints, and publication assets remain in their primary directories (`backend/`, `frontend/`, `docs/`, `outputs/`, `paper_package/`).

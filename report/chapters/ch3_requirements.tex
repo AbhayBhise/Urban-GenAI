@@ -1,0 +1,198 @@
+\chapter{PROBLEM DEFINITION AND SYSTEM REQUIREMENTS}
+\label{ch:requirements}
+
+\section{Introduction}
+\label{sec:req_intro}
+This chapter formalizes the mathematical problem statement of optical satellite perturbation, establishes the System Requirements Specification (SRS) in conformance with IEEE 830 standards, defines the primary system actors and operational use cases, and articulates the hardware, software, and governance constraints governing UrbanGen AI's edge deployment.
+
+\section{Mathematical Problem Formulation}
+\label{sec:math_problem_def}
+Let $\mathcal{X} \subset \mathbb{R}^{C \times H \times W}$ represent the space of high-resolution remote sensing optical satellite and aerial orthoimagery tiles, where $C = 3$ denotes the RGB spectral channels, and $H = W = 128$ pixels at a ground sample distance (GSD) of 0.3\,meters per pixel. Each pristine physical surface tile $x \in \mathcal{X}$ corresponds to a specific municipal land-use zoning category $y \in \mathcal{Y} = \{0, 1, \dots, K-1\}$, where $K = 21$ standardized urban and peri-urban classes derived from the benchmark USGS UCMerced dataset.
+
+During airborne or satellite acquisition, the ground surface radiance $x$ undergoes optical degradation as reflected solar radiation traverses the atmospheric boundary layer. The degradation process is modeled via atmospheric transmission attenuation coupled with additive electronic sensor noise~\cite{vincent2008extracting,zhang2017beyond}:
+\begin{equation}
+\tilde{x} = \text{clip}\Big(x \cdot t(x) + A\big(1 - t(x)\big) + \bm{\eta},\, 0,\, 1\Big)
+\label{eq:degradation_full}
+\end{equation}
+where:
+\begin{itemize}
+    \item $t(x) \in (0, 1]$ is the atmospheric transmission map representing the fraction of unscattered light reaching the sensor array;
+    \item $A \in [0, 1]^3$ denotes the global atmospheric veiling light vector;
+    \item $\bm{\eta} \sim \mathcal{N}(\mathbf{0}, \sigma^2 \mathbf{I})$ models additive thermal sensor Gaussian noise with standard deviation $\sigma = 0.15$;
+    \item $\text{clip}(v, 0, 1) = \max(0, \min(1, v))$ enforces radiometric fidelity by clamping values to the normalized reflectance interval $[0, 1]$.
+\end{itemize}
+
+The objective of UrbanGen AI is to construct a composite mapping $\Phi: \tilde{x} \mapsto (\hat{x}, \mathbf{z}, \hat{y}, x_{\text{synth}}, \mathcal{T})$ that sequentially:
+\begin{enumerate}
+    \item Reconstructs a crisp, restored tile $\hat{x} \approx x$ that eliminates the optical perturbation $\bm{\eta}$ while preserving high-frequency orthogonal building boundaries;
+    \item Maps $\hat{x}$ into an unflattened 3D spatial latent tensor $\mathbf{z} \in \mathbb{R}^{64 \times 8 \times 8}$ that preserves 2D geographic coordinate locality, enabling continuous manifold traversal and outputting an anomaly divergence score $A(x) \in \mathbb{R}^+$;
+    \item Predicts an autonomous, calibrated semantic zoning classification $\hat{y} \in \mathcal{Y}$ with associated posterior probability distribution $p(\hat{y}|\hat{x})$;
+    \item Synthesizes speculative counterfactual parcel scenarios $x_{\text{synth}} \in \mathcal{X}$ conditioned on class $y$ via dual-modality generative pathways (sub-35\,ms cDCGAN or photorealistic 20-step DDIM diffusion);
+    \item Translates visual land-use telemetry into a legally grounded, hallucination-free municipal policy text directive $\mathcal{T} = (w_1, w_2, \dots, w_M)$ detailing Floor Space Index (FSI) quotas, setback mandates, and environmental regulations.
+\end{enumerate}
+
+\section{System Architecture Overview}
+\label{sec:system_arch_overview}
+UrbanGen AI is engineered as an end-to-end, multi-stage cooperative pipeline. Figure~\ref{fig:ch3_arch} illustrates the complete dataflow and functional interconnection between the six neural architectures.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/clean_project_architecture.jpg}
+\caption{UrbanGen AI Complete Multi-Stage Cooperative Architecture: Integrating raw raster ingestion, U-Net DAE signal restoration, Spatial $\beta$-VAE manifold navigation, frozen ResNet-18 semantic auditing, dual-modality parcel synthesis (cDCGAN and DDPM/DDIM), MiniGPT statutory policy drafting, and edge-native deployment.}
+\label{fig:ch3_arch}
+\end{figure*}
+
+The architecture comprises six discrete, sequentially synchronized processing stages:
+\begin{itemize}
+    \item \textbf{Stage 01 (Restoration):} Skip-connected U-Net Denoising Autoencoder (3.87\,M parameters) that maps $\tilde{x} \mapsto \hat{x}$.
+    \item \textbf{Stage 02 (Manifold \& Anomaly):} Spatial $\beta$-VAE (3.75\,M parameters) mapping $\hat{x} \mapsto \mathbf{z} \in \mathbb{R}^{64 \times 8 \times 8}$ and computing anomaly metric $A(x)$.
+    \item \textbf{Stage 03 (Auditing Classifier):} ImageNet-adapted ResNet-18 CNN (11.19\,M parameters) outputting class prediction $\hat{y}$ and confidence score.
+    \item \textbf{Stage 04 (Real-Time Augmentation):} Residual Class-Conditional DCGAN with Spectral Normalization (15.79\,M parameters) generating $x_{\text{GAN}} \sim G(z, y)$ in 32.0\,ms.
+    \item \textbf{Stage 05 (Photorealistic Synthesis):} Class-Conditional DDPM (2.80\,M parameters) with 20-step deterministic DDIM sampler generating $x_{\text{DDIM}}$ in 1.82\,s.
+    \item \textbf{Stage 06 (Statutory Language Modeling):} Pre-LayerNorm Causal Transformer (MiniGPT, 3.23\,M parameters) autoregressively generating statutory policy text $\mathcal{T}$.
+\end{itemize}
+
+\section{Functional Requirements (IEEE 830 SRS)}
+\label{sec:functional_requirements}
+The functional behavior of UrbanGen AI is formalized through ten explicit functional requirements (FR-01 through FR-10), outlined in Table~\ref{tab:functional_reqs}.
+
+\begin{table}[htbp]
+\centering
+\caption{Functional Requirements Specification (IEEE 830 Compliant)}
+\label{tab:functional_reqs}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{l >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Req. ID} & \textbf{Requirement Name} & \textbf{Input Description \& Precondition} & \textbf{Processing \& Expected Output} \\
+\midrule
+\textbf{FR-01} & Optical Raster Ingestion & Raw satellite or aerial RGB orthoimagery tile (JPEG, PNG, TIFF) up to 20\,MB. & Normalizes radiometric values to $[0, 1]$, resizes to $128 \times 128 \times 3$, rejects invalid formats. \\
+\textbf{FR-02} & Radiometric Signal Denoising & Degraded raster $\tilde{x}$ corrupted by atmospheric aerosol haze or Gaussian noise ($\sigma \le 0.20$). & Applies U-Net DAE; outputs restored tile $\hat{x}$ with PSNR $\ge 28.5$\,dB and SSIM $\ge 0.82$. \\
+\textbf{FR-03} & Spatial Latent Encoding & Restored tile $\hat{x}$ from FR-02. & Encodes into 3D latent tensor $\mathbb{R}^{64 \times 8 \times 8}$; computes KL divergence without posterior collapse. \\
+\textbf{FR-04} & Unsupervised Anomaly Scoring & Restored tile $\hat{x}$ and encoded spatial latent tensor $\mathbf{z}$. & Calculates $z$-score reconstruction disparity against baseline; flags parcels $>3\sigma$ as anomalous. \\
+\textbf{FR-05} & Territorial Land-Use Classification & Restored tile $\hat{x}$ from Stage 01. & Computes softmax posterior across 21 classes; outputs primary class $\hat{y}$ and top-5 probability rankings. \\
+\textbf{FR-06} & Real-Time Adversarial Synthesis & Target class label $y \in \{0, \dots, 20\}$ and random noise seed $z \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$. & Evaluates cDCGAN generator; synthesizes $128 \times 128$ aerial tile in $\le 35$\,ms; verifies class fidelity. \\
+\textbf{FR-07} & Accelerated Photorealistic Diffusion & Conditioning source tile, class label $y$, and DDIM step count ($S \in [10, 50]$). & Executes reverse DDIM sampling trajectory; synthesizes high-fidelity tile in $\le 2.0$\,s ($S=20$). \\
+\textbf{FR-08} & Objective Semantic Auditing & Synthesized generative tile $x_{\text{synth}}$ from FR-06 or FR-07. & Evaluates frozen ResNet-18 on $x_{\text{synth}}$; verifies whether $\arg\max P(\text{class}) == y$; records fidelity. \\
+\textbf{FR-09} & Statutory Bylaw Drafting & Classification telemetry $\hat{y}$, anomaly status, and optional user text prompt. & Autoregressively samples MiniGPT causal transformer; generates structured PMC DCPR-2017 bylaws. \\
+\textbf{FR-10} & Telemetry \& Health Observability & HTTP GET requests to `/healthz`, `/readyz`, `/metrics`, and `/status`. & Returns real-time GPU VRAM, model load state, cache hit ratios, and Prometheus counter metrics. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Non-Functional Requirements}
+\label{sec:non_functional_requirements}
+The non-functional requirements govern the performance, reliability, security, maintainability, and environmental footprint of the framework:
+
+\begin{itemize}
+    \item \textbf{NFR-01 (Inference Latency):} 
+    \begin{itemize}
+        \item U-Net Restoration (Stage 01): Average per-tile latency $\le 40$\,ms.
+        \item Spatial VAE Encoding \& Anomaly (Stage 02): Average per-tile latency $\le 30$\,ms.
+        \item ResNet-18 Classification (Stage 03): Average per-tile latency $\le 45$\,ms.
+        \item cDCGAN Synthesis (Stage 04): Interactive inference latency $\le 35$\,ms.
+        \item DDIM Accelerated Diffusion (Stage 05): Reverse sampling latency $\le 2.0$\,s at 20 steps.
+        \item MiniGPT Bylaw Generation (Stage 06): Generation rate $\ge 30$\,tokens/second.
+    \end{itemize}
+    \item \textbf{NFR-02 (Hardware Memory Footprint):} The cumulative static VRAM allocation for all six loaded neural models must not exceed 4.5\,GB, guaranteeing robust execution within the 6\,GB VRAM budget of an NVIDIA RTX~4050 GPU without out-of-memory (OOM) faults.
+    \item \textbf{NFR-03 (Green AI Energy Efficiency):} The cumulative electrical energy consumed during the standardized 50-epoch training protocol across all models must not exceed 0.15\,kWh, with associated carbon emissions under 100\,g CO$_2$e under regional grid carbon intensity factors.
+    \item \textbf{NFR-04 (Institutional Data Sovereignty \& Cybersecurity):} The entire framework must operate in an air-gapped, offline environment. No parcel rasters, telemetry data, or generated text may be transmitted to external third-party cloud services. REST APIs must implement rate limiting, CORS whitelisting, file-type validation, and payload size clamping.
+    \item \textbf{NFR-05 (Availability and Fault Tolerance):} The backend service must maintain 99.9\% uptime during operational hours. All endpoints must return graceful, standardized JSON error messages upon receiving malformed payloads without crashing the server process.
+    \item \textbf{NFR-06 (Usability and Accessibility):} The user interface must comply with Web Content Accessibility Guidelines (WCAG 2.1 AA), providing touch-friendly responsive layouts across mobile (360px), tablet (768px), and desktop viewports, with dynamic chart rendering and responsive navigation drawers.
+\end{itemize}
+
+\section{Use Cases and System Actors}
+\label{sec:use_cases_actors}
+UrbanGen AI interacts with four primary human and system actors within a municipal planning ecosystem:
+\begin{enumerate}
+    \item \textbf{Municipal Spatial Planner:} Utilizes the framework to explore counterfactual urban redevelopment scenarios, simulate parcel zoning modifications, and inspect continuous latent manifold transitions between residential, commercial, and parkland states.
+    \item \textbf{Remote Sensing / Cadastral Analyst:} Uploads degraded optical satellite orthophotos, triggers automated U-Net restoration, and inspects Spatial VAE anomaly heatmaps to identify potential unauthorized structural encroachments.
+    \item \textbf{Municipal Policy Enforcement Officer:} Reviews classified land-use categories, verifies statutory setback and FSI compliance, and reviews MiniGPT-generated statutory recommendations before formal administrative issuance.
+    \item \textbf{System / GIS Administrator:} Manages edge hardware deployment, monitors GPU VRAM telemetry and Prometheus metrics, verifies model checkpoint integrity (SHA-256), and configures API access keys.
+\end{enumerate}
+
+Table~\ref{tab:use_cases} defines the core operational use cases of the framework.
+
+\begin{table}[htbp]
+\centering
+\caption{System Operational Use Cases}
+\label{tab:use_cases}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{l l >{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Use Case ID} & \textbf{Use Case Title} & \textbf{Primary Actor} & \textbf{Operational Flow Summary} \\
+\midrule
+\textbf{UC-01} & Ingest \& Restore Degraded Tile & Remote Sensing Analyst & Actor uploads noisy orthophoto; Stage 01 U-Net executes lateral skip restoration; displays original, noisy, and restored rasters side-by-side with live PSNR and SSIM metrics. \\
+\textbf{UC-02} & Structural Encroachment Audit & Cadastral Analyst / Officer & Actor submits parcel; Stage 02 encodes 3D spatial latent tensor; compares reconstruction error against baseline; flags parcels with $z$-score $>3\sigma$ as structural violations. \\
+\textbf{UC-03} & Territorial Land-Use Verification & Municipal Spatial Planner & Restored parcel is processed by Stage 03 ResNet-18; returns top-1 predicted class and full 21-class posterior probability distribution; provides classification grounding. \\
+\textbf{UC-04} & Real-Time Interactive Parcel Gen & Municipal Spatial Planner & Actor selects zoning class (e.g., dense residential) and adjusts noise seed; Stage 04 cDCGAN synthesizes synthetic tile in 32\,ms; verified by frozen ResNet-18 auditor. \\
+\textbf{UC-05} & High-Fidelity Diffusion Scenario & Municipal Spatial Planner & Actor selects class and DDIM sampling steps (20); Stage 05 executes reverse diffusion; generates photorealistic parcel in 1.82\,s with fine-grained structural textures. \\
+\textbf{UC-06} & Statutory Planning Directive Gen & Municipal Policy Officer & System transfers visual classification to Stage 06 MiniGPT; model autoregressively generates PMC DCPR-2017 compliant bylaws (FSI, setback, TOD mandates) for planner review. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Hardware and Software Requirements}
+\label{sec:hardware_software_reqs}
+The experimental research, model training, evaluation benchmarking, and production deployment of UrbanGen AI were executed on a dedicated consumer-grade edge workstation. Table~\ref{tab:hardware_specs} and Table~\ref{tab:software_specs} detail the complete hardware and software environment specifications.
+
+\begin{table}[htbp]
+\centering
+\caption{Edge Hardware Architecture Specifications}
+\label{tab:hardware_specs}
+\small
+\begin{tabularx}{\textwidth}{l >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Specification Parameter} & \textbf{Deployed Hardware Value / Configuration} \\
+\midrule
+Graphics Processing Unit (GPU) & NVIDIA GeForce RTX 4050 Laptop GPU (AD107 Core Architecture) \\
+GPU Video Memory (VRAM) & 6,144\,MB GDDR6 (96-bit bus, 192\,GB/s memory bandwidth) \\
+Total Graphics Power (TGP) & 75\,Watts \\
+Central Processing Unit (CPU) & Intel Core i7-13620H (10 Cores: 6P + 4E, 16 Threads, up to 4.90\,GHz) \\
+System Memory (RAM) & 16.0\,GB DDR5-5200\,MHz High-Speed SDRAM \\
+Primary Storage & 1.0\,TB PCIe 4.0 NVMe M.2 Solid-State Drive \\
+Hardware Acceleration & Dedicated Tensor Cores (4th Gen) and RT Cores (3rd Gen) \\
+Power Delivery Profile & 135\,W Smart AC Adapter (Balanced Edge Thermal Profile) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Production Software Stack and Container Environment}
+\label{tab:software_specs}
+\small
+\begin{tabularx}{\textwidth}{ll >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Layer / Domain} & \textbf{Software Component} & \textbf{Deployed Version / Production Configuration} \\
+\midrule
+\multirow{4}{*}{\textbf{AI / Deep Learning}} & Operating System & Microsoft Windows 11 Enterprise (64-bit, Build 22631) \\
+& Python Environment & Python 3.10.11 (64-bit) \\
+& Deep Learning Engine & PyTorch 2.1.2 + torchvision 0.16.2 \\
+& CUDA Acceleration & CUDA 12.1 with cuDNN 8.9.2 deep neural network libraries \\
+\midrule
+\multirow{3}{*}{\textbf{Backend Engine}} & Web Framework & FastAPI 0.110.0 (Asynchronous ASGI Architecture) \\
+& ASGI Server & Uvicorn 0.28.0 with uvloop event loop \\
+& In-Memory Caching & Custom Thread-Safe In-Memory LRU Cache (\texttt{FastCache}) \\
+\midrule
+\multirow{3}{*}{\textbf{Frontend \& UI}} & UI Framework & React 18.2.0 with TypeScript 5.2.2 \\
+& Bundler Toolchain & Vite 5.4.21 with Hot Module Replacement \\
+& Visualization & Recharts 2.12.0 with dynamic SVG container resizing \\
+\midrule
+\multirow{3}{*}{\textbf{Container \& Proxy}} & Container Engine & Docker Engine 24.0.7 with Linux Containers (WSL2 backend) \\
+& Production Edge Reverse Proxy & Nginx 1.25 (Alpine-based, gzip compression, rate limiting) \\
+& WSGI/ASGI Production Server & Gunicorn 21.2.0 managing 4 Uvicorn worker processes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Constraints and Operational Assumptions}
+\label{sec:constraints_assumptions}
+The operational architecture of UrbanGen AI is bounded by specific engineering constraints and institutional assumptions:
+\begin{enumerate}
+    \item \textbf{VRAM Budget Constraint ($\le 6$\,GB):} Because the system is engineered for edge deployment, all neural network weights, convolutional activations, and forward-pass gradients during fine-tuning must strictly remain within 6\,GB VRAM. This constraint motivated our parameter-efficient model design (ranging from 2.8\,M to 15.8\,M parameters) rather than multi-billion parameter foundation models.
+    \item \textbf{Spatial Raster Resolution Standardization:} All satellite orthoimagery tiles are standardized to $128 \times 128$ pixels at 3 channels (RGB) with a Ground Sample Distance (GSD) of 0.3\,meters per pixel (representing a spatial footprint of $38.4 \times 38.4$\,meters per parcel).
+    \item \textbf{Statutory Jurisdiction Scope:} Textual regulatory planning outputs are explicitly tailored to the Development Control and Promotion Regulations (DCPR-2017) of the Pune Municipal Corporation (PMC). Deploying the framework to alternative metropolitan jurisdictions requires curating that municipality's statutory bylaw corpus.
+    \item \textbf{Human-in-the-Loop Governance Assumption:} In alignment with institutional municipal governance standards, the outputs of UrbanGen AI are treated strictly as decision-support telemetry. All generated parcels, classified boundaries, and policy directives require final verification by certified human spatial planners.
+\end{enumerate}

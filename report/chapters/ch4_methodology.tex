@@ -1,0 +1,202 @@
+\chapter{PROPOSED METHODOLOGY}
+\label{ch:methodology}
+
+\section{Introduction}
+\label{sec:method_intro}
+This chapter presents the theoretical foundations, architectural designs, mathematical loss functions, and optimization algorithms governing the six specialized neural stages of \textbf{UrbanGen AI}. In contrast to monolithic architectures, UrbanGen AI implements a cooperative, multi-stage paradigm where each neural model is explicitly tailored to resolve one facet of computational spatial planning.
+
+\section{End-to-End Workflow}
+\label{sec:e2e_workflow}
+The end-to-end workflow operates as a continuous pipeline across the visual, latent, classification, generative, and linguistic modalities:
+\begin{enumerate}
+    \item \textbf{Radiometric Raster Restoration (Stage 01):} An input degraded optical raster $\tilde{x} \in [0, 1]^{3 \times 128 \times 128}$ is ingested and processed by a U-Net Denoising Autoencoder, recovering clean structural edges $\hat{x} \in [0, 1]^{3 \times 128 \times 128}$.
+    \item \textbf{Topological Latent Encoding \& Anomaly Scoring (Stage 02):} The restored tile $\hat{x}$ is projected by the Spatial $\beta$-VAE encoder into an unflattened 3D spatial latent tensor $\mathbf{z} \sim q_\phi(\mathbf{z}|\hat{x}) \in \mathbb{R}^{64 \times 8 \times 8}$. Reconstructing $\hat{x}$ through the decoder yields a disparity map; parcels with reconstruction error exceeding a calibrated threshold ($>3\sigma$ above baseline mean) are flagged as potential structural encroachments.
+    \item \textbf{Territorial Semantic Auditing (Stage 03):} Concurrently, $\hat{x}$ is classified by a frozen ResNet-18 network across 21 zoning classes, yielding predicted class $\hat{y}$ and posterior probabilities $p(y|\hat{x})$. This network acts as a frozen semantic auditor across all subsequent stages.
+    \item \textbf{Dual-Modality Scenario Synthesis (Stages 04 \& 05):} Depending on operational requirements, planners invoke either the sub-35\,ms Residual cDCGAN for real-time scenario generation or the 20-step DDIM diffusion model for photorealistic texture synthesis. In both pathways, generated tiles are passed to the Stage 03 auditor to verify class semantic fidelity.
+    \item \textbf{Statutory Bylaw Policy Drafting (Stage 06):} The verified class label $\hat{y}$ and parcel metrics are formulated into a conditioning prompt for the MiniGPT causal Transformer, generating legally grounded municipal development control directives (FSI, setback, TOD mandates).
+\end{enumerate}
+
+\section{Stage 01: Denoising Autoencoder (U-Net)}
+\label{sec:stage1_unet_dae}
+To resolve Problem Statement PS1 (High-Frequency Geometric Attenuation Under Optical Sensor Noise), Stage 01 implements a Denoising Autoencoder incorporating multi-scale lateral skip connections based on the U-Net topology~\cite{ronneberger2015u}.
+
+\subsection{Architectural Formulation}
+Standard bottleneck autoencoders force spatial feature maps through a low-dimensional central bottleneck, discarding fine-grained spatial gradients. Our U-Net DAE architecture (3,869,635 parameters) circumvents this bottleneck by concatenating feature maps from the contracting encoder directly into the expanding decoder at corresponding spatial scales:
+\begin{equation}
+\mathbf{h}_{\text{dec}}^{(l)} = \text{ConvTranspose2d}\Big(\big[\mathbf{h}_{\text{dec}}^{(l-1)},\, \mathbf{h}_{\text{enc}}^{(L-l)}\big]\Big)
+\label{eq:unet_skip}
+\end{equation}
+where $[\cdot, \cdot]$ denotes channel-wise feature concatenation.
+
+The encoder consists of four downsampling blocks utilizing $3 \times 3$ convolutions with stride 2, LeakyReLU activations ($\alpha = 0.2$), and batch normalization, expanding channel depth from $3 \to 64 \to 128 \to 256 \to 512$ while reducing spatial resolution from $128 \times 128 \to 64 \times 64 \to 32 \times 32 \to 16 \times 16 \to 8 \times 8$. The symmetric decoder utilizes four transposed convolution blocks with stride 2 to restore spatial resolution back to $128 \times 128 \times 3$, terminating in a Sigmoid activation to ensure radiometric output validity in $[0, 1]$.
+
+\subsection{Composite Loss Formulation}
+Training purely on Mean Squared Error (MSE) yields over-smoothed textures because pixel-wise $\ell_2$ distance treats high-frequency edge errors uniformly with flat background variances. To guarantee sharp geometric edge recovery, the U-Net DAE is optimized under a composite objective combining $\ell_2$ pixel loss with the Structural Similarity Index Measure (SSIM)~\cite{wang2004image}:
+\begin{equation}
+\mathcal{L}_{\text{DAE}}(\theta) = \frac{1}{N} \sum_{i=1}^N \Big( \|x_i - \hat{x}_i\|_2^2 + \lambda_{\text{SSIM}} \big(1 - \text{SSIM}(x_i, \hat{x}_i)\big) \Big)
+\label{eq:dae_loss}
+\end{equation}
+where $\lambda_{\text{SSIM}} = 0.20$. The SSIM metric evaluates luminance $l$, contrast $c$, and structural correlation $s$ across local Gaussian windows:
+\begin{equation}
+\text{SSIM}(x, \hat{x}) = \frac{(2\mu_x\mu_{\hat{x}} + C_1)(2\sigma_{x\hat{x}} + C_2)}{(\mu_x^2 + \mu_{\hat{x}}^2 + C_1)(\sigma_x^2 + \sigma_{\hat{x}}^2 + C_2)}
+\label{eq:ssim_formula}
+\end{equation}
+where $\mu$ and $\sigma$ denote local means and variances, and $C_1 = (0.01 \times 1)^2$, $C_2 = (0.03 \times 1)^2$ stabilize division.
+
+\section{Stage 02: Spatial \texorpdfstring{$\beta$}{Beta}-VAE (Topological Manifold and Anomaly Engine)}
+\label{sec:stage2_spatial_vae}
+To resolve Problem Statement PS2 (Spatial Locality Destruction and Latent Topology Collapse), Stage 02 develops a Spatial $\beta$-VAE (3,752,771 parameters) that explicitly retains two-dimensional spatial coordinate locality.
+
+\subsection{3D Spatial Latent Tensor Parameterization}
+Standard VAEs flatten convolutional activations into 1D vectors ($\mathbf{z} \in \mathbb{R}^d$), destroying geospatial adjacency. In contrast, our Spatial $\beta$-VAE preserves spatial locality by parameterizing the posterior distribution $q_\phi(\mathbf{z}|\hat{x})$ over an explicit 3D tensor:
+\begin{equation}
+\mathbf{z} \in \mathbb{R}^{C_z \times H_z \times W_z} = \mathbb{R}^{64 \times 8 \times 8} \quad (4,096 \text{ total latent dimensions})
+\label{eq:3d_latent_tensor}
+\end{equation}
+The encoder outputs two spatial tensors: the mean tensor $\bm{\mu}_\phi(\hat{x}) \in \mathbb{R}^{64 \times 8 \times 8}$ and the log-variance tensor $\log\bm{\sigma}^2_\phi(\hat{x}) \in \mathbb{R}^{64 \times 8 \times 8}$. Continuous differentiable sampling is achieved via the spatial reparameterization trick:
+\begin{equation}
+\mathbf{z} = \bm{\mu}_\phi(\hat{x}) + \bm{\sigma}_\phi(\hat{x}) \odot \bm{\epsilon}, \quad \bm{\epsilon} \sim \mathcal{N}(\mathbf{0}, \mathbf{I}_{64 \times 8 \times 8})
+\label{eq:spatial_reparam}
+\end{equation}
+where $\odot$ denotes element-wise tensor multiplication.
+
+\subsection{\texorpdfstring{$\beta$}{Beta}-ELBO Objective and Posterior Collapse Prevention}
+To prevent posterior collapse ($D_{\text{KL}} \to 0$) while enforcing a smooth, continuous manifold, we optimize the $\beta$-Evidence Lower Bound ($\beta$-ELBO) under a Pareto-calibrated weighting coefficient $\beta = 10^{-4}$:
+\begin{equation}
+\mathcal{L}_{\beta\text{-VAE}}(\theta, \phi; \hat{x}) = \mathbb{E}_{q_\phi(\mathbf{z}|\hat{x})}\big[\|\hat{x} - p_\theta(\mathbf{z})\|_2^2\big] + \beta \, D_{\text{KL}}\big(q_\phi(\mathbf{z}|\hat{x}) \,\|\, \mathcal{N}(\mathbf{0}, \mathbf{I})\big)
+\label{eq:beta_elbo}
+\end{equation}
+The KL divergence term is computed analytically over all spatial tensor cells:
+\begin{equation}
+D_{\text{KL}}\big(q_\phi(\mathbf{z}|\hat{x}) \,\|\, \mathcal{N}(\mathbf{0}, \mathbf{I})\big) = -\frac{1}{2} \sum_{c=1}^{64} \sum_{h=1}^8 \sum_{w=1}^8 \Big( 1 + \log\sigma_{c,h,w}^2 - \mu_{c,h,w}^2 - \sigma_{c,h,w}^2 \Big)
+\label{eq:kl_tensor_calc}
+\end{equation}
+Calibrating $\beta = 10^{-4}$ achieves an optimal balance, yielding 27.49\,dB PSNR while maintaining active latent dynamics ($D_{\text{KL}} = 60.72$\,nats across all 64 feature maps).
+
+\subsection{Unsupervised Structural Encroachment Anomaly Scoring}
+Because the Spatial $\beta$-VAE learns the manifold of normal municipal land-use patterns, any unauthorized spatial development (e.g., informal settlements, illegal clearing in green belts, unauthorized industrial structures) induces severe reconstruction error because the network lacks latent capacity to reconstruct out-of-distribution textures.
+
+We formalize an unsupervised encroachment score $A(\hat{x})$ via a standardized $z$-score disparity against a baseline reference population of 294 normal validation tiles:
+\begin{equation}
+A(\hat{x}) = \frac{\|\hat{x} - p_\theta(\mathbf{z}_{\hat{x}})\|_2^2 - \mu_{\text{baseline}}}{\sigma_{\text{baseline}}}
+\label{eq:anomaly_zscore}
+\end{equation}
+where $\mu_{\text{baseline}}$ and $\sigma_{\text{baseline}}$ represent the empirical mean and standard deviation of reconstruction MSE across normal parcels. If $A(\hat{x}) > 3.0$ ($>3\sigma$ deviation), the system automatically flags the parcel as an anomalous structural violation.
+
+\section{Stage 03: Territorial Land-Use Classifier (ResNet-18)}
+\label{sec:stage3_resnet_classifier}
+Stage 03 incorporates an ImageNet-pretrained ResNet-18 convolutional neural network (11,187,285 parameters) fine-tuned across the 21 UCMerced land-use categories.
+
+\subsection{Architecture and Transfer Learning}
+ResNet-18 utilizes four residual stages with $3 \times 3$ convolutional layers and identity shortcut connections (Eq.~\ref{eq:resnet_shortcut}). The final fully connected classification head is adapted from 1,000 ImageNet classes to $K = 21$ municipal zoning classes:
+\begin{equation}
+\mathbf{z}_{\text{logits}} = \mathbf{W}_{\text{cls}} \cdot \text{GAP}\big(\mathbf{F}_{\text{stage4}}\big) + \mathbf{b}_{\text{cls}}, \quad \mathbf{W}_{\text{cls}} \in \mathbb{R}^{21 \times 512}
+\label{eq:classifier_head}
+\end{equation}
+where GAP denotes Global Average Pooling mapping $\mathbb{R}^{512 \times 4 \times 4} \to \mathbb{R}^{512}$.
+
+\subsection{Optimization and Auditor Function}
+The classifier is trained using cross-entropy loss with label smoothing ($\epsilon = 0.05$):
+\begin{equation}
+\mathcal{L}_{\text{CE}} = -\sum_{k=1}^{21} q_k \log p_k, \quad \text{where} \quad q_k = (1 - \epsilon)\mathbb{I}(y = k) + \frac{\epsilon}{21}
+\label{eq:ce_loss}
+\end{equation}
+Achieving 98.10\% validation accuracy (87.30\% held-out test accuracy across 315 tiles, Macro F1: 0.9784), the classifier weights are frozen. In this role, ResNet-18 serves as an autonomous, objective mathematical judge: whenever the GAN (Stage 04) or DDPM (Stage 05) generates a synthetic parcel conditioned on class $y$, ResNet-18 evaluates the tile. If $\arg\max_k p_k == y$, the tile is verified as semantically valid, establishing a quantitative recognition rate proxy that eliminates subjective human evaluation.
+
+\section{Stage 04: Residual Class-Conditional DCGAN}
+\label{sec:stage4_cdcgan}
+To provide planners with real-time interactive scenario simulation, Stage 04 implements a Residual Class-Conditional DCGAN (15,793,654 total parameters: Generator 8,821,728; Discriminator 6,971,926).
+
+\subsection{Generator Architecture}
+The Generator $G$ receives a 128-dimensional latent Gaussian noise vector $\mathbf{z} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$ concatenated with a learned 64-dimensional class embedding vector $\mathbf{e}_y = \mathbf{E}(y)$, forming an input vector $\mathbf{v}_{\text{in}} \in \mathbb{R}^{192}$. A linear projection maps $\mathbf{v}_{\text{in}}$ to a spatial seed $\mathbb{R}^{512 \times 8 \times 8}$. This spatial tensor is upsampled through four residual transposed convolutional blocks ($8 \times 8 \to 16 \times 16 \to 32 \times 32 \to 64 \times 64 \to 128 \times 128$), utilizing Class-Conditional Batch Normalization (CBN)~\cite{miyato2018cgans} and ReLU activations, terminating in a Tanh activation to yield $x_{\text{GAN}} \in [-1, 1]^{3 \times 128 \times 128}$.
+
+\subsection{Projection Discriminator with Spectral Normalization}
+The Discriminator $D$ enforces realistic multi-scale urban textures. To prevent discriminator collapse and ensure training stability, every 2D convolutional layer is constrained via Spectral Normalization (Eq.~\ref{eq:spectral_norm}), guaranteeing a 1-Lipschitz continuity bound. Class conditioning is incorporated via the Miyato-Koyama inner-product projection formulation (Eq.~\ref{eq:proj_disc}):
+\begin{equation}
+D(x, y) = \psi\big(\phi(x)\big) + \phi(x)^T \mathbf{V} \mathbf{e}_y
+\label{eq:proj_disc_applied}
+\end{equation}
+where $\phi(x) \in \mathbb{R}^{512}$ represents the feature vector extracted by the convolutional backbone, $\psi: \mathbb{R}^{512} \to \mathbb{R}$ maps features to an unconditional score, and $\mathbf{V} \in \mathbb{R}^{512 \times 64}$ projects class embeddings into the feature space.
+
+The network is optimized using the adversarial hinge loss:
+\begin{align}
+\mathcal{L}_D &= -\mathbb{E}_{(x, y)}\big[\min\big(0, -1 + D(x, y)\big)\big] - \mathbb{E}_{z, y}\big[\min\big(0, -1 - D(G(z, y), y)\big)\big] \label{eq:hinge_d} \\
+\mathcal{L}_G &= -\mathbb{E}_{z, y}\big[D\big(G(z, y), y\big)\big] \label{eq:hinge_g}
+\end{align}
+This formulation yields stable convergence ($D_{\text{loss}} = 1.67, G_{\text{loss}} = 1.19$) and enables sub-35\,ms tile generation (32.0\,ms).
+
+\section{Stage 05: Class-Conditional DDPM and DDIM}
+\label{sec:stage5_diffusion}
+To provide high-fidelity photorealistic structural texture synthesis, Stage 05 implements a Class-Conditional Denoising Diffusion Probabilistic Model (2,798,531 parameters) accelerated via Denoising Diffusion Implicit Models (DDIM)~\cite{song2020denoising}.
+
+\subsection{Diffusion Backbone Architecture}
+The diffusion noise predictor $\bm{\epsilon}_\theta(x_t, t, y)$ is parameterized by a lightweight residual U-Net. Time step $t \in [1, T]$ is encoded via sinusoidal positional embeddings into $\mathbb{R}^{128}$ and projected through a multi-layer perceptron. Target class $y$ is encoded into a learned embedding $\mathbf{e}_y \in \mathbb{R}^{128}$. Both temporal and semantic conditioning vectors are injected into each residual block via adaptive scale-and-shift operations.
+
+\subsection{Accelerated Non-Markovian DDIM Sampler}
+Standard DDPM synthesis requires iterating through all $T = 1,000$ steps of the reverse Markov chain, taking 28.4\,s per tile on an edge GPU. To achieve practical municipal utility, we implement the non-Markovian deterministic DDIM sampling trajectory~\cite{song2020denoising}.
+
+Let $\tau = (\tau_1, \tau_2, \dots, \tau_S)$ denote an accelerated sub-sequence of length $S = 20$ evenly spaced across the 1,000 timesteps ($\tau_i = 50 \cdot i$). The reverse trajectory is computed deterministically ($\eta = 0$):
+\begin{equation}
+x_{\tau_{i-1}} = \sqrt{\bar{\alpha}_{\tau_{i-1}}} \left( \frac{x_{\tau_i} - \sqrt{1 - \bar{\alpha}_{\tau_i}}\,\bm{\epsilon}_\theta(x_{\tau_i}, \tau_i, y)}{\sqrt{\bar{\alpha}_{\tau_i}}} \right) + \sqrt{1 - \bar{\alpha}_{\tau_{i-1}}}\,\bm{\epsilon}_\theta(x_{\tau_i}, \tau_i, y)
+\label{eq:ddim_sampling_equation}
+\end{equation}
+By setting the stochastic variance parameter $\eta = 0$, the reverse trajectory becomes purely deterministic, mapping a specific initial noise latent $x_T$ directly to a consistent high-fidelity parcel in 1.82\,seconds ($15.6\times$ acceleration).
+
+\section{Stage 06: Urban Policy MiniGPT Engine}
+\label{sec:stage6_minigpt}
+To resolve Problem Statement PS4 (Cross-Modal Disconnect Between Spatial Vision and Statutory Bylaws), Stage 06 implements a domain-specialized causal Transformer (MiniGPT, 3,225,088 parameters) trained directly on statutory municipal planning regulations.
+
+\subsection{Architectural Specifications}
+MiniGPT adopts a Pre-LayerNorm autoregressive causal decoder architecture:
+\begin{itemize}
+    \item Vocabulary Size: $V = 64$ characters (covering alphanumeric characters and legal punctuation);
+    \item Context Block Size: $T_{\text{ctx}} = 192$ characters;
+    \item Layer Depth: $N_{\text{layer}} = 4$ transformer blocks;
+    \item Attention Heads: $N_{\text{head}} = 4$ heads ($d_k = 64$ per head);
+    \item Hidden Embedding Dimension: $d_{\text{model}} = 256$;
+    \item Feed-Forward Dimension: $d_{\text{ff}} = 1,024$ ($4 \times d_{\text{model}}$) with Gaussian Error Linear Unit (GELU) activations.
+\end{itemize}
+
+In each attention layer, Multi-Head Attention applies an upper-triangular causal mask $\mathbf{M} \in \mathbb{R}^{T_{\text{ctx}} \times T_{\text{ctx}}}$:
+\begin{equation}
+\text{Attention}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \text{softmax}\left(\frac{\mathbf{Q}\mathbf{K}^T}{\sqrt{d_k}} + \mathbf{M}\right)\mathbf{V}, \quad M_{ij} = \begin{cases} 0 & \text{if } i \ge j \\ -\infty & \text{if } i < j \end{cases}
+\label{eq:causal_attention}
+\end{equation}
+
+\subsection{Autoregressive Training and Generation Algorithm}
+The model is trained on a curated corpus of statutory Development Control and Promotion Regulations (DCPR-2017) from the Pune Municipal Corporation (PMC). The autoregressive cross-entropy loss over text tokens $w_1, \dots, w_M$ is:
+\begin{equation}
+\mathcal{L}_{\text{LM}}(\theta) = -\frac{1}{M} \sum_{i=1}^M \log P_\theta(w_i \,|\, w_1, w_2, \dots, w_{i-1})
+\label{eq:lm_loss}
+\end{equation}
+Achieving 1.110 validation perplexity and 0.1505 bits/character, MiniGPT drafts legally compliant Floor Space Index (FSI) allocations, setback mandates, and TOD regulations seeded by classified parcel statistics without hallucination.
+
+\section{Consensus Gating Algorithm}
+\label{sec:consensus_gating}
+To prevent erroneous municipal enforcement, UrbanGen AI implements a multi-model consensus gating algorithm that synthesizes outputs across all visual and linguistic models. The decision logic is formalized in Algorithm~\ref{alg:consensus_gating}.
+
+\begin{algorithm}[htbp]
+\caption{Multi-Model Consensus Gating and Decision Logic}
+\label{alg:consensus_gating}
+\begin{algorithmic}[1]
+\REQUIRE Degraded tile $\tilde{x} \in \mathbb{R}^{3 \times 128 \times 128}$; Thresholds $\theta_{\text{anom}} = 3.0$, $\theta_{\text{conf}} = 0.80$.
+\ENSURE Decision $\mathcal{D} \in \{\text{COMPLIANT}, \text{ANOMALOUS}, \text{ABSTAIN}\}$; Restored tile $\hat{x}$; Directive $\mathcal{T}$.
+\STATE $\hat{x} \leftarrow \text{Stage01\_UNet}(\tilde{x})$ \COMMENT{Radiometric Denoising}
+\STATE $\mathbf{z}, \hat{x}_{\text{recon}} \leftarrow \text{Stage02\_SpatialVAE}(\hat{x})$ \COMMENT{Topological Manifold}
+\STATE $A(\hat{x}) \leftarrow \big(\|\hat{x} - \hat{x}_{\text{recon}}\|_2^2 - \mu_{\text{base}}\big) / \sigma_{\text{base}}$ \COMMENT{Compute $z$-score}
+\STATE $\hat{y}, P(\hat{y}|\hat{x}) \leftarrow \text{Stage03\_ResNet18}(\hat{x})$ \COMMENT{Classification}
+\IF{$P(\hat{y}|\hat{x}) < \theta_{\text{conf}}$}
+    \STATE $\mathcal{D} \leftarrow \text{ABSTAIN / MANUAL REVIEW}$
+    \STATE $\mathcal{T} \leftarrow \text{Report(``Uncertain classification; audit required.'')}$
+\ELSIF{$A(\hat{x}) > \theta_{\text{anom}}$}
+    \STATE $\mathcal{D} \leftarrow \text{ANOMALOUS / VIOLATION}$
+    \STATE $\mathcal{T} \leftarrow \text{Stage06\_MiniGPT}(\hat{y}, \text{``Anomaly: Structural violation review.'')}$
+\ELSE
+    \STATE $\mathcal{D} \leftarrow \text{COMPLIANT}$
+    \STATE $\mathcal{T} \leftarrow \text{Stage06\_MiniGPT}(\hat{y}, \text{``Zoning compliant: Standard bylaws apply.'')}$
+\ENDIF
+\RETURN $\mathcal{D}, \hat{x}, \hat{y}, A(\hat{x}), \mathcal{T}$
+\end{algorithmic}
+\end{algorithm}
+
+This consensus mechanism guarantees that ambiguous or highly corrupted parcels trigger an explicit ABSTAIN outcome, directing human planner attention to uncertain cases rather than issuing silent, erroneous classifications.

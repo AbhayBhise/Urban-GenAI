@@ -1,0 +1,21 @@
+{
+  "seed": 44,
+  "epochs": 200,
+  "optimizer_steps": 9200,
+  "parameters_G": 8821728,
+  "parameters_D": 6971926,
+  "parameters_total": 15793654,
+  "best_val_fid": 250.61801005375332,
+  "fid_1008": 251.92279632145232,
+  "kid_1008": 0.1233120784163475,
+  "diversity_l2": 11.067396549951463,
+  "probe_rec_pct": 4.16666679084301,
+  "gpu_ms_per_tile": 24.12924300006125,
+  "cpu_ms_per_tile": 235.2978799986886,
+  "telemetry": {
+    "wall_min": 48.749132928333225,
+    "avg_power_w": 38.22336156198542,
+    "energy_wh": 31.055928895882833,
+    "n_samples": 4251
+  }
+}

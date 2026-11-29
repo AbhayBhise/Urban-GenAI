@@ -1,0 +1,77 @@
+\chapter{IMPLEMENTATION AND EXPERIMENTAL CONFIGURATION}
+\label{ch:implementation}
+
+\section{Introduction}
+\label{sec:impl_intro}
+This chapter details the empirical dataset curation, preprocessing pipelines, training hyperparameters, edge hardware telemetry instrumentation, and reproducibility protocols implemented to validate \textbf{UrbanGen AI}. All experiments were executed under a standardized 50-epoch benchmarking protocol on consumer edge hardware to guarantee strict methodological consistency.
+
+\section{Dataset Preparation and Partitioning}
+\label{sec:dataset_prep}
+\subsection{USGS UCMerced LandUse Dataset}
+The primary visual benchmark utilized across all convolutional, variational, adversarial, and diffusion architectures is the United States Geological Survey (USGS) University of California, Merced (UCMerced) LandUse dataset~\cite{yang2010bag}. The dataset comprises 2,100 high-resolution aerial orthoimagery tiles extracted from the USGS National Map Urban Areas orthophoto collection. Each tile possesses a native spatial dimension of $256 \times 256$ pixels with a Ground Sample Distance (GSD) of 0.3\,meters (1 foot) per pixel in the red, green, and blue (RGB) spectral bands, capturing a physical ground footprint of $76.8 \times 76.8$\,meters per parcel.
+
+The dataset spans $K = 21$ municipal land-use and land-cover categories, with exactly 100 tiles per class. For edge execution efficiency and multi-model architectural alignment, all tiles were standardized to $128 \times 128 \times 3$ pixels using Lanczos-4 antialiasing interpolation and normalized to the floating-point radiometric range $[0, 1]$.
+
+Table~\ref{tab:ucmerced_classes} presents the complete taxonomic distribution of all 21 classes, categorized by municipal zoning designation, along with their assigned dataset splits.
+
+\begin{table}[htbp]
+\centering
+\caption{Comprehensive Multi-Model Hyperparameter and Training Matrix}
+\label{tab:hyperparameter_matrix}
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.4cm} *{6}{>{\centering\arraybackslash}X}}
+\toprule
+\textbf{Parameter} & \textbf{01: DAE} & \textbf{02: VAE} & \textbf{03: ResNet} & \textbf{04: GAN} & \textbf{05: DDIM} & \textbf{06: MiniGPT} \\
+\midrule
+\textbf{Architecture} & Conv DAE & $\beta$-VAE & ResNet-18 & cDCGAN & DDPM/DDIM & Pre-LN GPT \\
+\textbf{Parameters} & 3,869,635 & 3,752,771 & 11,187,285 & 15,793,654 & 2,798,531 & 3,225,088 \\
+\textbf{Input Shape} & $3 \times 128^2$ & $3 \times 128^2$ & $3 \times 128^2$ & $\mathbf{z} \in \mathbb{R}^{128}, y$ & $3 \times 128^2, t, y$ & Tokens $\le 192$ \\
+\textbf{Output Shape} & $3 \times 128^2$ & $3 \times 128^2$ & Class $\mathbb{R}^{21}$ & $3 \times 128^2$ & $\bm{\epsilon} \in \mathbb{R}^{3 \times 128^2}$ & Vocab $\mathbb{R}^{64}$ \\
+\textbf{Epochs / Steps} & 50 epochs & 50 epochs & 50 epochs & 50 epochs & 50 epochs & 5000 steps \\
+\textbf{Batch Size} & 32 & 32 & 32 & 32 & 16 & 64 \\
+\textbf{Optimizer} & Adam & Adam & AdamW & Adam ($\beta_1{=}0$) & AdamW & AdamW \\
+\textbf{Learning Rate} & $1 \times 10^{-3}$ & $1 \times 10^{-3}$ & $1 \times 10^{-4}$ & $2 \times 10^{-4}$ & $2 \times 10^{-4}$ & $5 \times 10^{-4}$ \\
+\textbf{Weight Decay} & $1 \times 10^{-5}$ & $1 \times 10^{-5}$ & $1 \times 10^{-4}$ & $0.0$ & $1 \times 10^{-4}$ & $1 \times 10^{-2}$ \\
+\textbf{LR Schedule} & Cosine & Cosine & Step (0.5/15e) & Constant & Cosine & Cosine \\
+\textbf{Loss Objective} & MSE + SSIM & MSE + $\beta\text{KL}$ & Cross-Entropy & Hinge ($D, G$) & Simple MSE & Cross-Entropy \\
+\textbf{Key Constant} & $\sigma = 0.15$ & $\beta = 10^{-4}$ & Label-Smooth & Spectral Norm & $T{=}1000, S{=}20$ & $L=4, H=4$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Edge Hardware Setup and Green AI Telemetry}
+\label{sec:hardware_telemetry}
+\subsection{Workstation Architecture}
+All empirical investigations, model convergence runs, and inference benchmarks were hosted locally on an edge workstation equipped with:
+\begin{itemize}
+    \item \textbf{GPU:} NVIDIA GeForce RTX 4050 Laptop GPU with 6,144\,MB GDDR6 dedicated VRAM, 2,560 CUDA cores, 80 Tensor Cores, and a 75\,W Total Graphics Power (TGP) ceiling;
+    \item \textbf{Host CPU:} Intel Core i7-13620H (10 cores, 16 threads, 24\,MB cache, up to 4.90\,GHz);
+    \item \textbf{System Memory:} 16\,GB DDR5-5200\,MHz synchronous SDRAM;
+    \item \textbf{Software Toolchain:} Windows 11 Enterprise (64-bit), Python 3.10.11, PyTorch 2.1.2 with CUDA 12.1.
+\end{itemize}
+
+\subsection{Green AI Energy and Carbon Tracking Instrumentation}
+To rigorously evaluate the environmental sustainability of UrbanGen AI, dedicated hardware telemetry logging was implemented using the Python NVIDIA Management Library (\texttt{pynvml}) and periodic \texttt{nvidia-smi} query daemons.
+
+Instantaneous GPU power draw $P(t)$ (in Watts) was sampled at 100\,ms intervals throughout the training execution of each model. Total electrical energy consumption $E$ (in kilowatt-hours, kWh) was calculated by integrating power over the total training duration $\Delta t = t_{\text{end}} - t_{\text{start}}$:
+\begin{equation}
+E = \frac{1}{3.6 \times 10^6} \int_{t_{\text{start}}}^{t_{\text{end}}} P(t) \, dt \quad [\text{kWh}]
+\label{eq:energy_integration}
+\end{equation}
+
+Total carbon emissions $C$ (in grams of CO$_2$ equivalent, g\,CO$_2$e) were quantified using regional grid carbon accounting~\cite{schwartz2020green}:
+\begin{equation}
+C = E \times I_{\text{grid}} \times 1000 \quad [\text{g CO}_2\text{e}]
+\label{eq:carbon_calculation}
+\end{equation}
+where $I_{\text{grid}} = 0.708$\,kg\,CO$_2$/kWh represents the official carbon intensity factor for the Western Regional Power Grid of India (Maharashtra State), published by the Central Electricity Authority (CEA).
+
+\section{Reproducibility, Checkpointing, and Data Integrity}
+\label{sec:reproducibility}
+To guarantee complete scientific reproducibility across independent evaluations:
+\begin{enumerate}
+    \item \textbf{Deterministic Pseudo-Random Seeding:} All pseudo-random number generators across Python \texttt{random}, NumPy (\texttt{seed=42}), and PyTorch (\texttt{torch.manual\_seed}) were initialized with seed 42. Deterministic cuDNN execution was strictly enforced by setting \texttt{cudnn.deterministic} to true.
+    \item \textbf{Cryptographic Checkpoint Integrity Verification:} Every trained model weight file (\texttt{.pth}) is validated against a pre-computed SHA-256 cryptographic checksum at application startup. If a weight file exhibits a hash mismatch or radiometric corruption, the FastAPI backend immediately logs an error and refuses to serve inference requests.
+    \item \textbf{Automated System Validation Suite:} An automated end-to-end integration test suite (\texttt{tests/test\_api\_endpoints.py}, comprising 17 comprehensive test fixtures) validates API endpoints, caching behaviors, tensor shapes, error handlers, and security headers prior to any deployment.
+\end{enumerate}

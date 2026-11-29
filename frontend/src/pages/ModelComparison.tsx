@@ -197,7 +197,7 @@ export default function ModelComparison() {
           <p style={{ margin: '0 0 10px' }}>
             These two are the only fair like-for-like comparison — both reconstruct a 128×128 tile from a compressed code.
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <div className="grid-2">
             <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, padding: 14 }}>
               <div style={{ fontWeight: 700, color: 'var(--accent)', marginBottom: 6 }}>AE wins on fidelity</div>
               <div style={{ fontSize: '0.82rem', color: 'var(--muted)', lineHeight: 1.55 }}>

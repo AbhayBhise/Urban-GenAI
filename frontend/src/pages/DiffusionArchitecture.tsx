@@ -72,7 +72,7 @@ export default function DiffusionArchitecture() {
         </div>
         <div className="card">
           <div className="card-title">Measured checkpoint</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, fontSize: '0.83rem' }}>
+          <div className="grid-2" style={{ fontSize: '0.83rem' }}>
             <div><span className="metric-label">Parameters</span><div className="metric-value">2.8M</div></div>
             <div><span className="metric-label">Training history</span><div className="metric-value">See live Evaluation</div></div>
             <div><span className="metric-label">Best / final MSE</span><div className="metric-value">See live Evaluation</div></div>

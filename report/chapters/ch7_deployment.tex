@@ -1,0 +1,83 @@
+\chapter{SYSTEM ARCHITECTURE, API, DASHBOARD AND DEPLOYMENT}
+\label{ch:deployment}
+
+\section{Introduction}
+\label{sec:deploy_intro}
+Translating experimental deep learning architectures into institutional municipal tools requires robust software engineering, scalable application programming interfaces (APIs), low-latency caching mechanisms, containerized deployment workflows, and responsive user interfaces. This chapter documents the production software architecture, REST API specification, in-memory caching engine, Docker containerization, cloud-native observability probes, and responsive web dashboard engineered for \textbf{UrbanGen AI}.
+
+\section{FastAPI Asynchronous Production Backend}
+\label{sec:fastapi_backend}
+The backend service is engineered using \textbf{FastAPI} (version 0.110.0), a modern, high-performance asynchronous web framework built on Starlette and Pydantic, executing over an Asynchronous Server Gateway Interface (ASGI) powered by \textbf{Uvicorn}.
+
+\subsection{Asynchronous Lifespan Management}
+Unlike legacy web architectures that initialize neural weights inside request handler threads, UrbanGen AI utilizes modern asynchronous context-manager lifespans (\texttt{@asynccontextmanager}). Upon application startup:
+\begin{enumerate}
+    \item The framework checks for CUDA availability, allocates PyTorch device handles, and logs initial GPU VRAM utilization;
+    \item Checkpoint weights for all six neural models are verified against pre-computed cryptographic SHA-256 hashes;
+    \item Models are instantiated, mapped to GPU memory, set to evaluation mode (\texttt{eval()}), and warm-up forward passes are executed to prime CUDA kernel compilation;
+    \item The in-memory LRU cache is initialized and background garbage collection workers are registered.
+\end{enumerate}
+Upon shutdown, GPU caches are explicitly flushed (\texttt{torch.cuda.empty\_cache()}) and active connections are gracefully terminated.
+
+\subsection{REST API Endpoints Specification}
+The backend exposes 22 secure REST endpoints categorized into four operational tiers, summarized in Table~\ref{tab:api_endpoints} (Inference and Vision) and Table~\ref{tab:api_telemetry} (Health and Observability).
+
+\begin{table}[htbp]
+\centering
+\caption{In-Memory LRU Caching Latency Benchmark}
+\label{tab:cache_performance}
+\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabularx}{\textwidth}{>{\ttfamily\raggedright\arraybackslash}Xccc}
+\toprule
+\textbf{Endpoint Route} & \textbf{Cold Latency} & \textbf{Warm Latency} & \textbf{Speedup} \\
+\midrule
+GET /evaluate/summary & 124.50\,ms & 0.34\,ms & \textbf{366$\bm{\times}$} \\
+GET /evaluate/classifier & 148.20\,ms & 0.38\,ms & \textbf{390$\bm{\times}$} \\
+GET /history/transformer & 45.10\,ms & 0.22\,ms & \textbf{205$\bm{\times}$} \\
+GET /datasets & 18.40\,ms & 0.19\,ms & \textbf{96$\bm{\times}$} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Multi-Stage Docker Containerization and Edge Hardening}
+\label{sec:docker_containerization}
+To guarantee seamless deployment across edge servers without host dependency conflicts, UrbanGen AI is containerized via a secure, multi-stage \textbf{Dockerfile}.
+
+\subsection{Multi-Stage Build Pipeline}
+The build pipeline is separated into two isolated stages:
+\begin{enumerate}
+    \item \textbf{Stage 1 (Frontend Asset Compilation):} Uses a lightweight Node.js 20 Alpine base image. It installs production dependencies, verifies TypeScript type definitions (\texttt{tsc}), and compiles the React 18 application via Vite into optimized static assets in \texttt{dist/}.
+    \item \textbf{Stage 2 (Python Runtime \& Reverse Proxy):} Uses an official Python 3.10 Slim Debian base image. It copies only pre-compiled wheels, model weights, backend code, and the compiled frontend static assets from Stage 1.
+\end{enumerate}
+
+\subsection{Cybersecurity Hardening Protocols}
+The container adheres to strict enterprise cybersecurity standards:
+\begin{itemize}
+    \item \textbf{Non-Root User Execution:} The container drops root privileges, executing under a dedicated low-privilege system user (\texttt{appuser:appgroup}, UID 10001);
+    \item \textbf{HTTP Security Headers:} An Nginx edge proxy injects strict security headers across all responses: \texttt{X-Content-Type-Options: nosniff}, \texttt{X-Frame-Options: SAMEORIGIN}, \texttt{X-XSS-Protection: 1; mode=block}, and \texttt{Content-Security-Policy};
+    \item \textbf{Payload Clamping:} Request payloads are clamped to a maximum of 20\,MB to prevent denial-of-service (DoS) memory exhaustion attacks;
+    \item \textbf{Rate Limiting:} Nginx implements an IP-based token bucket rate limiter allowing a maximum of 60 requests/minute per client.
+\end{itemize}
+
+\section{Interactive React 18 Dashboard and Responsive UI}
+\label{sec:react_dashboard}
+The user interface is developed as a Single Page Application (SPA) using \textbf{React 18}, \textbf{TypeScript}, and \textbf{Vite}.
+
+\subsection{Cross-Device Responsive Architecture}
+To ensure usability across mobile devices, tablets, laptops, and 4K displays, the UI implements an adaptive, fluid grid system:
+\begin{itemize}
+    \item \textbf{Desktop Viewports ($>900$\,px):} Displays a persistent 275\,px left navigation sidebar with hardware telemetry pills and API key controls;
+    \item \textbf{Tablet and Mobile Viewports ($\le 900$\,px):} Automatically transforms the sidebar into a sliding off-canvas drawer (`transform: translateX(-100%)` $\to$ `translateX(0)`) toggled via an accessible hamburger button, accompanied by a backdrop blur overlay (`backdrop-filter: blur(4px)`);
+    \item \textbf{Fluid Grids and Touch Scrolling:} Dynamic grid containers (`.grid-2`, `.grid-3`, `.grid-4`) automatically collapse to single columns on screens $\le 768$\,px. Large tables and 21$\times$21 confusion matrices feature native momentum touch scrolling (`-webkit-overflow-scrolling: touch;`);
+    \item \textbf{Dynamic Chart Sizing:} Recharts SVG containers scale dynamically from 320\,px on desktop down to 250\,px on tablets and 220\,px on mobile.
+\end{itemize}
+
+\section{Operational Ethics, Privacy, and Data Sovereignty}
+\label{sec:ethics_data_sovereignty}
+Because municipal aerial orthophotos involve private property, critical civil infrastructure, and tax assessments, UrbanGen AI is engineered under strict ethical and legal safeguards:
+\begin{enumerate}
+    \item \textbf{Absolute Local Data Sovereignty:} All image processing, neural inference, and policy text generation execute on local edge hardware with zero external internet API calls;
+    \item \textbf{Synthetic Scenario Transparency:} In compliance with AI governance frameworks, all synthetic tiles generated by the cDCGAN and DDPM modules embed cryptographic metadata identifying them as synthetically generated scenarios;
+    \item \textbf{Mandatory Human-in-the-Loop Safeguard:} UrbanGen AI operates purely as an advisory decision-support system. It cannot independently issue zoning violations or modify legal land titles without verified human planner authorization.
+\end{enumerate}

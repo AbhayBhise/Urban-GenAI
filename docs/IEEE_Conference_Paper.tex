@@ -1,15 +1,10 @@
-\documentclass[journal]{IEEEtran}
+\documentclass[conference]{IEEEtran}
 
 % ==============================================================================
-% IEEE TRANSACTIONS ON GEOSCIENCE AND REMOTE SENSING (TGRS) / JOURNAL FORMAT
-% UrbanGen AI: Multi-Stage Deep Generative Framework for Satellite Imagery Processing
-% Department of Computer Engineering, MIT Academy of Engineering, Pune, India
+% Official IEEEtran Conference Format — Budget-Matched Comparative Study
 % ==============================================================================
-
 \usepackage{cite}
-\usepackage{amsmath,amssymb,amsfonts,amsthm}
-\usepackage{algorithmic}
-\usepackage{algorithm}
+\usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{xcolor}
@@ -18,24 +13,8 @@
 \usepackage{array}
 \usepackage{url}
 \usepackage{hyperref}
-\usepackage{bm}
-\usepackage{subcaption}
-\usepackage{microtype}
 
-\graphicspath{{figures/}{docs/figures/}{poster/figures/}{docs/poster/figures/}}
-
-% IEEE Float Spacing and Typography Tuning
-\renewcommand{\topfraction}{0.95}
-\renewcommand{\bottomfraction}{0.95}
-\renewcommand{\textfraction}{0.05}
-\renewcommand{\floatpagefraction}{0.85}
-\renewcommand{\dbltopfraction}{0.95}
-\renewcommand{\dblfloatpagefraction}{0.85}
-\setlength{\floatsep}{8pt plus 2pt minus 2pt}
-\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
-\setlength{\intextsep}{8pt plus 2pt minus 2pt}
-\setlength{\dblfloatsep}{8pt plus 2pt minus 2pt}
-\setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
+\graphicspath{{figures/}{docs/figures/}}
 
 \hypersetup{
     colorlinks=true,
@@ -44,792 +23,440 @@
     urlcolor=black
 }
 
+\setlength{\textfloatsep}{5pt plus 1pt minus 1pt}
+\setlength{\floatsep}{4pt plus 1pt minus 1pt}
+\setlength{\intextsep}{4pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{5pt plus 1pt minus 1pt}
+\setlength{\dblfloatsep}{4pt plus 1pt minus 1pt}
+\setlength{\abovedisplayskip}{3pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{3pt plus 1pt minus 1pt}
+\setlength{\abovedisplayshortskip}{2pt plus 1pt}
+\setlength{\belowdisplayshortskip}{2pt plus 1pt}
+
 \begin{document}
 
-\title{UrbanGen AI: A Multi-Stage Deep Generative Framework for Optical Satellite Ingestion, Land-Use Analytics, and Sustainable Urban Planning}
+\title{A Budget-Matched Comparative Study of Edge-Trainable Generative Models for Aerial Scene Restoration, Synthesis, and Planning Text}
 
-\author{Abhay~Bhise,~\IEEEmembership{Student Member,~IEEE,}
-        Disha~Satpute,~\IEEEmembership{Student Member,~IEEE,}
-        Vaishnavi~Phad,~\IEEEmembership{Student Member,~IEEE,}
-        Vedant~Ingle,~\IEEEmembership{Student Member,~IEEE,}
-        Savita~Mane,~\IEEEmembership{Senior Member,~IEEE,}
-        and~Pramod~D.~Ganjewar,~\IEEEmembership{Member,~IEEE}%
-\thanks{This research was conducted at the Department of Computer Engineering, MIT Academy of Engineering, Pune 412105, Maharashtra, India.}%
-\thanks{Abhay Bhise, Disha Satpute, Vaishnavi Phad, and Vedant Ingle are with the Department of Computer Engineering, MIT Academy of Engineering, Pune 412105, India (e-mail: bhiseabhay890@gmail.com; dishasatpute44@gmail.com; phadvaishnavi1905@gmail.com; vedantingle05@gmail.com).}%
-\thanks{Savita Mane and Pramod D. Ganjewar are with the Department of Computer Engineering, MIT Academy of Engineering, Pune 412105, India (e-mail: savita.mane@mitaoe.ac.in; pdganjewar@mitaoe.ac.in).}%
-\thanks{Digital Object Identifier: 10.1109/TGRS.2026.XXXXXXX}}
-
-\markboth{IEEE Transactions on Geoscience and Remote Sensing,~Vol.~64,~2026}%
-{Bhise \MakeLowercase{\textit{et al.}}: UrbanGen AI: Multi-Stage Deep Generative Framework for Satellite Ingestion and Urban Analytics}
+\author{\IEEEauthorblockN{Abhay Bhise}
+\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
+\textit{MIT Academy of Engineering}\\
+Pune, India \\
+bhiseabhay890@gmail.com}
+\and
+\IEEEauthorblockN{Disha Satpute}
+\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
+\textit{MIT Academy of Engineering}\\
+Pune, India \\
+dishasatpute44@gmail.com}
+\and
+\IEEEauthorblockN{Vaishnavi Phad}
+\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
+\textit{MIT Academy of Engineering}\\
+Pune, India \\
+phadvaishnavi1905@gmail.com}
+\and
+\IEEEauthorblockN{Vedant Ingle}
+\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
+\textit{MIT Academy of Engineering}\\
+Pune, India \\
+vedantingle05@gmail.com}
+\and
+\IEEEauthorblockN{Savita Mane}
+\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
+\textit{MIT Academy of Engineering}\\
+Pune, India \\
+savita.mane@mitaoe.ac.in}
+\and
+\IEEEauthorblockN{Pramod D. Ganjewar}
+\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
+\textit{MIT Academy of Engineering}\\
+Pune, India \\
+pdganjewar@mitaoe.ac.in}
+}
 
 \maketitle
 
 \begin{abstract}
-Accelerating global urbanization imposes severe structural challenges upon metropolitan authorities, requiring rapid balancing between zoning compliance, green corridor preservation, transportation density, and microclimate resilience. Conventional remote sensing and Geographic Information System (GIS) methodologies rely upon manual photointerpretation and static vector records, introducing significant operational latency and precluding speculative spatial simulation. This article presents \textbf{UrbanGen AI}, an end-to-end, edge-deployable multi-stage deep generative framework that unifies high-resolution satellite raster restoration, continuous topological manifold traversal, objective semantic auditing, dual-modality generative parcel synthesis, and vision-grounded municipal policy formulation. Evaluated under a standardized 50-epoch benchmarking protocol on the USGS UCMerced LandUse dataset (2,100 orthoimagery tiles, 0.3\,m ground sample distance, 21 municipal zoning classes, stratified 70/15/15 train/val/test split), UrbanGen AI coordinates six specialized neural architectures: (i) a multi-scale skip-connected U-Net Denoising Autoencoder (3.87\,M parameters) that eliminates severe atmospheric attenuation and sensor noise ($\sigma = 0.15$), achieving 29.65\,dB PSNR (+7.0\,dB gain over degraded baselines) and 0.8649 SSIM; (ii) a Spatial $\beta$-Variational Autoencoder (3.75\,M parameters) that preserves 2D topological locality via a 3D latent tensor $\mathbb{R}^{64 \times 8 \times 8}$ under a calibrated Pareto objective ($\beta = 10^{-4}$), attaining 27.49\,dB PSNR, preventing posterior collapse ($D_{\text{KL}} = 60.72$\,nats), and driving unsupervised anomaly detection ($>3\sigma$ reconstruction disparity); (iii) a frozen ImageNet-adapted ResNet-18 Territorial Classifier (11.19\,M parameters) achieving 98.10\% validation accuracy (87.30\% held-out test accuracy across 315 tiles, Macro F1: 0.9784) that functions as an autonomous, objective semantic fidelity auditor; (iv) a Residual Class-Conditional DCGAN (15.79\,M parameters) incorporating Spectral Normalization and projection conditioning that synthesizes aerial parcels in 32.0\,ms with 99.40\% intended-class proxy recognition (167/168 verified); (v) a Class-Conditional Denoising Diffusion Probabilistic Model (2.80\,M parameters) accelerated via a 20-step deterministic DDIM sampler, yielding 0.0304 noise MSE and superior structural photorealism in 1.82\,s ($15.6\times$ speedup over ancestral sampling); and (vi) a domain-specialized causal autoregressive Transformer (MiniGPT, 3.23\,M parameters) achieving 1.110 validation perplexity (0.1505 bits/character) to formulate legally compliant Floor Space Index (FSI) and Transit-Oriented Development (TOD) bylaws without hallucination. Executed entirely on consumer edge hardware (NVIDIA RTX 4050 Laptop GPU, 6\,GB VRAM, 75\,W TGP), the complete framework required 68.9 cumulative minutes of training, consumed 0.112\,kWh of electrical energy, and generated only 79.1\,g CO$_2$e under regional grid carbon accounting, establishing that advanced generative municipal intelligence can achieve high structural fidelity while preserving strict institutional data sovereignty.
+Municipal planning departments and edge workstations frequently operate under consumer hardware constraints when analyzing optical aerial imagery. We present a controlled comparative benchmark evaluating five edge-trainable generative model families trained under a uniform 200-epoch budget on a single consumer graphics processing unit. Held-out evaluations on the UCMerced dataset and municipal regulatory texts reveal distinct operational trade-offs. A skip-connected U-Net denoising autoencoder delivers effective restoration under Gaussian sensor noise, improving Peak Signal-to-Noise Ratio (PSNR) by $+7.79$\,dB and Structural Similarity (SSIM) to $0.9138$. A spatial variational autoencoder achieves high clean reconstruction, though lateral skip connections bypass the latent bottleneck during parcel interpolation. In class-conditional synthesis, a multi-step Denoising Diffusion Implicit Model (DDIM) attains lower Kernel Inception Distance (KID, $0.0996$) and Fr\'echet Inception Distance (FID) than a projection generative adversarial network, but requires higher latency; both architectures achieve low semantic recognition under an independent classifier probe. Character sequence models yield low perplexity by reproducing repetitive statutory templates. Continuous hardware logging records $3.69$\,Wh to $31.35$\,Wh cumulative training energy, mapping practical deployment boundaries for local civic planning.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Artificial intelligence, causal language modeling, computational remote sensing, deep generative models, denoising diffusion probabilistic models, Green AI, land-use classification, smart cities, spatial variational autoencoder, urban digital twins.
+Aerial scene synthesis, comparative study, denoising autoencoder, diffusion models, edge computing, generative AI, variational autoencoder.
 \end{IEEEkeywords}
 
 \section{Introduction}
-\IEEEPARSTART{M}{odern} metropolitan governance operates under the perpetual pressure of balancing explosive population growth, transportation network congestion, industrial expansion, and ecological sustainability~\cite{weng2002remote,batty2013new,benediktsson2015remote}. As urban agglomerations expand globally, municipal planning departments rely primarily on Geographic Information System (GIS) cadastral registries and periodic aerial orthoimagery surveys. However, existing municipal workflows remain largely retrospective and manual: human photogrammetrists must visually inspect orthophotos, verify parcel boundaries, detect unauthorized structural encroachments, and draft statutory zoning revisions through fragmented administrative procedures~\cite{chen2023remote}. This traditional paradigm is hindered by substantial operational latency, extensive labor overhead, vulnerability to subjective interpretation, and a fundamental incapacity to simulate speculative counterfactual urban layouts or synthesize legally grounded regulatory bylaws~\cite{chen2023generative}.
+Geospatial intelligence and urban planning increasingly rely on automated generative methods for optical remote-sensing imagery~\cite{cong2022satmae,jakubik2023foundation}. While remote-sensing foundation models including RSDiff~\cite{sebaq2023rsdiff}, CRS-Diff~\cite{tang2024crsdiff}, DiffusionSat~\cite{khanna2024diffusionsat}, and general surveys~\cite{liu2024diffusion} demonstrate high-resolution synthesis, their multi-GPU datacenter requirements prohibit local execution in municipal offices operating under strict thermal and hardware boundaries.
 
-The advent of Deep Learning (DL) and Generative Artificial Intelligence (GenAI) offers a powerful mathematical paradigm to transform satellite Earth observation and computational urban analytics~\cite{lecun2015deep,zhu2017deep}. In remote sensing, discriminative deep convolutional neural networks (CNNs) have achieved mature performance in land-use and land-cover (LULC) scene classification~\cite{cheng2017remote,yang2010bag,he2016deep}. Simultaneously, generative paradigms---including Autoencoders (AEs), Variational Autoencoders (VAEs), Generative Adversarial Networks (GANs), and Denoising Diffusion Probabilistic Models (DDPMs)---provide rigorous mechanisms for image reconstruction, continuous latent representation learning, and synthetic scenario generation~\cite{vincent2008extracting,kingma2013auto,goodfellow2014generative,ho2020denoising}. Concurrently, causal autoregressive Transformers have demonstrated remarkable capability in structured sequence modeling and regulatory text formulation~\cite{vaswani2017attention,radford2019language}.
+Municipal agencies face four localized operational challenges: sensor transmission noise obscuring parcel boundaries; lack of continuous spatial manifold representations for parcel interpolation; scarce annotated data for synthetic scenario generation; and the need to draft regulatory texts without transmitting sensitive civic assets to external cloud servers. However, existing literature primarily benchmarks isolated architectures under unconstrained datacenter compute, lacking controlled cross-family comparisons under matched edge constraints.
 
-\subsection{Formal Problem Statements and Technical Dilemmas}
-Despite the individual maturity of these algorithmic families, deploying generative artificial intelligence in municipal spatial planning reveals four persistent, foundational bottlenecks that form the core focus of this research:
-
-\noindent\textbf{Problem Statement 1 (PS1 --- High-Frequency Geometric Attenuation Under Optical Sensor Noise):} Optical satellite sensors in low Earth orbit or aerial platforms are continually exposed to optical scattering, cloud shadowing, and calibration sensor noise. Standard bottleneck autoencoders oversmooth high-frequency spatial gradients, destroying orthogonal street layouts, property parcel lines, and building footprints~\cite{zhang2017beyond,ronneberger2015u}. The formal challenge is to reconstruct high-fidelity structural textures from severely degraded rasters ($\sigma = 0.15$) without geometric blurring.
-
-\noindent\textbf{Problem Statement 2 (PS2 --- Spatial Locality Destruction and Latent Topology Collapse):} Conventional VAEs compress multi-dimensional spatial features into flattened 1D latent vectors ($\mathbf{z} \in \mathbb{R}^d$), stripping away 2D geospatial adjacency and suffering from posterior collapse where the latent space ignores input features~\cite{kingma2013auto,higgins2017beta}. The formal challenge is to preserve 2D topological locality in a continuous spatial representation while leveraging reconstruction variance for unsupervised anomaly detection (e.g., detecting unauthorized structural encroachments).
-
-\noindent\textbf{Problem Statement 3 (PS3 --- Generative Mode Divergence, Latency Trade-offs, and Lack of Autonomous Auditing):} Adversarial networks (GANs) frequently suffer from mode collapse, gradient vanishing, and boundary artifacts on complex aerial distributions, whereas diffusion models require extensive iterative sampling (1000 steps), creating prohibitive operational latency. Crucially, the literature lacks an objective, frozen semantic auditing mechanism to mathematically evaluate whether synthetic aerial parcels adhere to target zoning semantics without relying on subjective human visual inspection~\cite{miyato2018spectral,miyato2018cgans,dhariwal2021diffusion,song2020denoising}.
-
-\noindent\textbf{Problem Statement 4 (PS4 --- Cross-Modal Semantic Disconnect Between Spatial Vision and Statutory Bylaws):} Computer vision networks operate strictly in raster coordinate spaces, whereas municipal authorities administer development through statutory legal bylaws, Floor Space Index (FSI) allocations, and environmental zoning codes. General-purpose Large Language Models (LLMs) hallucinate inapplicable regulations when queried on localized municipal frameworks, creating institutional compliance hazards~\cite{schwartz2020green}. The formal challenge is to synthesize grounded, legally compliant regulatory directives directly conditioned on quantitative spatial vision telemetry.
-
-\subsection{Research Questions}
-To resolve Problem Statements PS1 through PS4, this investigation formulates and resolves four central Research Questions (RQs):
-\begin{itemize}
-    \item \textbf{RQ1 (Spatial Signal Restoration --- addressing PS1):} \textit{Can direct multi-scale transposed skip connections overcome the high-frequency information loss inherent to bottleneck autoencoders to recover orthogonal building geometries from severe optical noise?}
-    \item \textbf{RQ2 (Topological Latent Manifold \& Anomaly --- addressing PS2):} \textit{Can an unflattened 3D spatial latent tensor preserve geospatial topological locality across distinct urban archetypes without posterior collapse while simultaneously powering unsupervised encroachment screening?}
-    \item \textbf{RQ3 (Generative Duality \& Autonomous Auditing --- addressing PS3):} \textit{How do projection-conditioned adversarial networks and accelerated diffusion models compare across structural photorealism, class fidelity, and edge inference latency when evaluated by an independent, frozen semantic auditor?}
-    \item \textbf{RQ4 (Vision-to-Bylaw Regulatory Grounding --- addressing PS4):} \textit{Can a domain-specialized causal Transformer synthesize legally compliant, localized development control regulations directly seeded by quantitative spatial vision telemetry without factual hallucination?}
-\end{itemize}
-
-\subsection{Principal Scientific Contributions}
-In answering these research questions and addressing PS1--PS4, this article provides five principal scientific contributions:
-\begin{enumerate}
-    \item \textbf{Unified Multi-Stage Cooperative Architecture:} We present \textit{UrbanGen AI}, an end-to-end spatial planning framework that integrates six specialized neural architectures spanning remote sensing ingestion, signal restoration, continuous latent manifold navigation, frozen semantic auditing, dual-modality parcel synthesis, and vision-grounded municipal policy formulation.
-    \item \textbf{Topology-Preserving Spatial Manifold and Disparity Anomaly Engine:} We develop a Spatial $\beta$-VAE that retains an explicit 3D spatial latent tensor $\mathbb{R}^{64 \times 8 \times 8}$ under a calibrated Pareto objective ($\beta = 10^{-4}$), enabling smooth land-use morphing without posterior collapse and flagging unauthorized zoning encroachments ($>3\sigma$ disparity).
-    \item \textbf{Dual-Modality Generative Synthesis with Objective Semantic Auditing:} We implement a Residual Class-Conditional DCGAN stabilized via Spectral Normalization alongside an accelerated 20-step deterministic DDIM diffusion model. Both are benchmarked against an independent, frozen ResNet-18 classifier, establishing a reproducible 99.40\% intended-class proxy recognition benchmark.
-    \item \textbf{Cross-Modal Regulatory Policy Formulation:} We engineer a localized, 4-layer Pre-LayerNorm Causal Transformer (MiniGPT) trained from scratch on municipal development control regulations, achieving 1.110 validation perplexity and translating visual zoning classifications directly into actionable Floor Space Index (FSI) and Transit-Oriented Development (TOD) directives.
-    \item \textbf{Edge-Feasible Green AI Audit and Data Sovereignty Architecture:} We conduct an exhaustive empirical power and carbon audit on a consumer NVIDIA RTX 4050 Laptop GPU under a uniform 50-epoch protocol (68.9\,min cumulative training, 0.112\,kWh electrical energy, 79.1\,g CO$_2$e), demonstrating that municipal spatial intelligence can operate locally with zero cloud data leakage.
-\end{enumerate}
-
-\subsection{Paper Organization}
-The remainder of this article is organized as follows: Section~II reviews related work in remote sensing restoration, land-use classification, deep generative modeling, and Green AI. Section~III establishes the formal mathematical problem formulation, dataset partitioning, and system architecture, including the systematic structural coherence matrix. Section~IV details the theoretical formulations of the six generative modules and their explicit mapping to PS1--PS4. Section~V outlines the system deployment, edge cybersecurity, and governance protocols. Section~VI presents comprehensive experimental results and comparative benchmarks. Section~VII reports rigorous ablation studies. Section~VIII analyzes computational complexity, Pareto trade-offs, and hardware energy audits. Section~IX discusses limitations and future research directions. Section~X delivers a comprehensive, structured scientific conclusion.
-
-\begin{figure*}[!t]
-\centerline{\includegraphics[width=0.98\textwidth]{figures/pipeline_architecture_plantuml.png}}
-\caption{UrbanGen AI Complete Integrated System Architecture: From raw optical satellite ingestion and atmospheric degradation to multi-scale U-Net restoration, spatial latent manifold navigation, frozen territorial auditing, dual-modality parcel synthesis (cDCGAN and DDPM), grounded causal policy drafting (MiniGPT), and air-gapped Green AI edge cybersecurity infrastructure.}
-\label{fig:pipeline_arch}
-\end{figure*}
+To address this gap, this paper presents a controlled multi-model empirical benchmark of five edge-trainable generative paradigms on a single consumer GPU (NVIDIA GeForce RTX 4050 Laptop GPU, 6\,GB VRAM, 50\,W TGP). Following comparative multi-model evaluation methodologies established in educational resource synthesis~\cite{mane2026edugen} and image colorization~\cite{mane2026colorization}, we formulate four explicit contributions: (1)~\textit{Controlled Cross-Family Benchmark}: we evaluate five model families (U-Net DAE, Spatial $\beta$-VAE, Projection cDCGAN, Conditional DDPM/DDIM-20, and character sequence models) under a matched 200-epoch, batch-size-32 protocol across three random seeds on identical 70/15/15 class-stratified splits of the UCMerced dataset; (2)~\textit{Fidelity and Representation Analysis}: we measure restoration under Gaussian noise ($\sigma = 0.15$ in $[-1, 1]$), quantify the extent to which skip connections in Spatial $\beta$-VAE collapse latent manifold morphing toward linear pixel blending, and evaluate class-conditional aerial parcel generation using Kernel and Fr\'echet Inception Distances; (3)~\textit{Independent Semantic Auditing}: we evaluate synthetic tiles using an independently trained frozen ResNet-18 classifier probe, pairing generative evaluation with a discriminative check~\cite{he2016deep,mane2026unified} to determine whether generated tiles display class-identifiable features beyond statistical textural matching; and (4)~\textit{Hardware Footprint and Sequence Memorization Profiling}: we provide continuous NVML telemetry measuring runtime, active power, cumulative energy consumption, and per-tile inference latency, while auditing character language models for statutory template memorization.
 
 \section{Related Work}
-\subsection{Remote Sensing Image Restoration and Denoising}
-Satellite and airborne optical rasters are consistently degraded by atmospheric aerosols, Rayleigh scattering, cloud shadowing, and thermal sensor noise~\cite{tuia2016domain}. Early spatial denoising relied upon non-local means and adaptive Wiener filtering, which systematically smooth out sharp structural edges. Vincent et al.~\cite{vincent2008extracting} established Denoising Autoencoders (DAEs), demonstrating that robust representations emerge from learning to reconstruct uncorrupted signals from perturbed inputs. Zhang et al.~\cite{zhang2017beyond} introduced deep residual learning for image denoising (DnCNN), demonstrating that separating noise residuals from underlying latent structures accelerates training convergence.
+\textit{Autoencoding and Latent Manifolds}: Convolutional U-Net architectures~\cite{ronneberger2015u} preserve high-frequency spatial details via skip connections. While deep transformers such as SwinIR~\cite{liang2021swinir} and HAT~\cite{chen2023activating} leverage windowed self-attention, lightweight convolutional baselines remain essential for low-power edge deployment. Denoising autoencoders~\cite{vincent2008extracting} learn noise-invariant projections from corrupted inputs, while Variational Autoencoders (VAEs)~\cite{kingma2013auto} introduce probabilistic latent bottlenecks. The $\beta$-VAE framework~\cite{higgins2017beta} balances fidelity against latent disentanglement through KL weight $\beta$.
 
-To prevent spatial resolution loss across deep bottlenecks, Ronneberger et al.~\cite{ronneberger2015u} formulated the U-Net architecture, incorporating lateral skip connections that concatenate fine-grained encoder feature maps with transposed-convolution decoder activations. In remote sensing, attention-guided networks such as RIDNet~\cite{anwar2019real} and SwinIR~\cite{liang2021swinir} have achieved high Peak Signal-to-Noise Ratio (PSNR) values; however, their massive parameter footprints and quadratic self-attention complexity impose prohibitive memory bottlenecks that prevent real-time deployment on municipal edge hardware.
+\textit{Adversarial and Diffusion Synthesis}: Generative Adversarial Networks (GANs)~\cite{radford2015unsupervised} formulate synthesis as a minimax game, with conditional variants (cGAN)~\cite{mirza2014conditional} steering class generation. While gradient penalties~\cite{gulrajani2017improved} and adaptive data augmentation~\cite{karras2020training} stabilize adversarial training, edge systems prioritize throughput. Spectral Normalization~\cite{miyato2018spectral} enforces Lipschitz continuity on discriminators, while projection mechanisms~\cite{miyato2018cgans} integrate class embeddings. Denoising Diffusion Probabilistic Models (DDPM)~\cite{ho2020denoising} generate samples via iterative noise reversal, matching GAN fidelity~\cite{dhariwal2021diffusion}, while Denoising Diffusion Implicit Models (DDIM)~\cite{song2020denoising} accelerate inference via non-Markovian deterministic sampling.
 
-\subsection{Land-Use Scene Classification and Semantic Parsing}
-Remote sensing scene classification has evolved from handcrafted visual descriptors---such as Bag-of-Visual-Words (BoVW)~\cite{yang2010bag} and GIST descriptors---to deep convolutional representations. Krizhevsky et al.~\cite{krizhevsky2012imagenet} demonstrated the feature extraction superiority of deep CNNs, while He et al.~\cite{he2016deep} introduced Residual Networks (ResNet), mitigating gradient vanishing across extreme depths through identity shortcut mappings. Cheng et al.~\cite{cheng2017remote} established comprehensive aerial benchmarks, proving that transfer learning from ImageNet drastically enhances representation quality on high-resolution orthoimagery. Within UrbanGen AI, ResNet-18 is utilized not as a standalone target, but as a frozen, autonomous mathematical auditor that evaluates generative synthesis fidelity without human subjectivity.
+\textit{Sequence Modeling for Planning Directives}: Transformer sequence models~\cite{vaswani2017attention,radford2019language} model complex token dependencies via self-attention mechanisms. Recurrent neural networks such as LSTMs~\cite{hochreiter1997long} provide lightweight sequence modeling baselines for resource-constrained edge systems.
 
-\subsection{Deep Generative Models in Earth Observation}
-Generative modeling in remote sensing has historically been dominated by Generative Adversarial Networks (GANs)~\cite{goodfellow2014generative}. Radford et al.~\cite{radford2015unsupervised} developed Deep Convolutional GANs (DCGAN), replacing deterministic spatial pooling with strided convolutions. Mirza and Osindero~\cite{mirza2014conditional} formulated Conditional GANs (cGANs), enabling directed class synthesis. To address training instability and mode collapse on complex aerial distributions, Miyato et al.~\cite{miyato2018spectral} introduced Spectral Normalization, enforcing a strict 1-Lipschitz continuity constraint on the discriminator by dividing weight matrices by their spectral norm. Furthermore, Miyato and Koyama~\cite{miyato2018cgans} designed projection discriminators that incorporate conditioning vectors through inner-product operations.
+\textit{Multi-Model Comparative Frameworks}: Comparative multi-model frameworks have been investigated for educational synthesis~\cite{mane2026edugen}, generative image colorization~\cite{mane2026colorization}, and unified synthetic creation and detection~\cite{mane2026unified}. In biomedical imaging, generative models have been evaluated for synthetic data augmentation in clinical classification~\cite{kharkate2026skingen}. As summarized in Table~\ref{tab:literature}, existing remote-sensing studies benchmark isolated architectures on datacenter infrastructure without matched budgets or hardware telemetry. This work provides an empirical benchmark evaluating established generative paradigms on remote-sensing imagery under matched compute constraints on consumer hardware.
 
-Recently, Denoising Diffusion Probabilistic Models (DDPMs)~\cite{sohl2015deep,ho2020denoising} have emerged as a dominant generative paradigm. By learning to invert a parameterized Markov chain that incrementally adds Gaussian noise, diffusion models bypass adversarial minimax games and achieve exceptional mode coverage~\cite{dhariwal2021diffusion}. To address sampling latency, Song et al.~\cite{song2020denoising} formulated Denoising Diffusion Implicit Models (DDIM), accelerating reverse trajectory sampling via non-Markovian sub-sequences. Recent works, such as Remote-Diffusion~\cite{chen2023remote} and GeoDiffusion~\cite{tan2024geodiffusion}, have demonstrated diffusion models for aerial synthesis; however, existing frameworks demand enterprise datacenter clusters, preventing local execution by regional planning authorities.
-
-\subsection{Generative AI Frameworks and Multi-Model Synergies}
-Recent foundational explorations by Mane~\cite{mane2026edugen} demonstrate the efficacy of cooperative multi-model generative pipelines that orchestrate complementary neural families within unified computational workflows. Mane~\cite{mane2026colorization} conducted a comprehensive comparative study across VAEs, GANs, and diffusion models, revealing that while iterative diffusion models yield superior fine-scale structural retention, adversarial frameworks provide distinct low-latency inference advantages essential for interactive human-in-the-loop workflows. In forensic authentication and data security, Mane~\cite{mane2026unified} established that combining generative synthesis models with independent deep discriminative architectures provides an objective mathematical verification barrier against generative drift. Furthermore, addressing extreme domain data scarcity, Kharkate and Mane~\cite{kharkate2026skingen} demonstrated that coordinating VAE latent manifold representations with generative adversarial augmentation stabilizes multi-class feature extraction. UrbanGen AI builds directly upon these multi-model cooperative principles, extending them into the high-resolution computational remote sensing and statutory urban spatial planning domains.
-
-\subsection{Domain-Specific Causal Language Modeling and Green AI}
-Coupling spatial analytics with regulatory governance requires bridging computer vision with textual statutory frameworks~\cite{batty2013new,benediktsson2015remote}. Vaswani et al.~\cite{vaswani2017attention} introduced the Transformer architecture, which Radford et al.~\cite{radford2019language} adapted for autoregressive sequence modeling. While large commercial language models exhibit broad capabilities, they frequently hallucinate non-existent statutes when applied to municipal development control regulations. Furthermore, Schwartz et al.~\cite{schwartz2020green} highlighted the ethical and environmental imperative for ``Green AI''---prioritizing computationally efficient, locally deployable architectures that minimize energy consumption and carbon emissions. UrbanGen AI operationalizes this principle by executing all generative and linguistic workflows on consumer edge hardware.
-
-\section{Problem Formulation, Dataset Partitioning, and System Architecture}
-
-\subsection{Mathematical Formulation of Optical Perturbation}
-Let $\mathcal{X} \subset \mathbb{R}^{C \times H \times W}$ denote the space of high-resolution remote sensing orthoimagery tiles, where $C=3$ spectral channels (RGB) and $H=W=128$ pixels at a ground sample distance (GSD) of 0.3\,m. Each pristine satellite tile $x \in \mathcal{X}$ is associated with a municipal land-use category $y \in \mathcal{Y} = \{0, 1, \dots, K-1\}$, where $K=21$ classes.
-
-During orbital or aerial acquisition, the ground surface radiance $x$ undergoes optical degradation via atmospheric haze attenuation and stochastic sensor noise~\cite{vincent2008extracting,zhang2017beyond}:
-\begin{equation}
-\tilde{x} = \text{clip}\Big(x \cdot t(x) + A\big(1 - t(x)\big) + \bm{\eta},\, 0,\, 1\Big)
-\label{eq:degradation}
-\end{equation}
-where $t(x) \in (0, 1]$ represents the atmospheric medium transmission map, $A$ denotes the global atmospheric light vector, $\bm{\eta} \sim \mathcal{N}(\mathbf{0}, \sigma^2 \mathbf{I})$ models additive Gaussian sensor noise with standard deviation $\sigma = 0.15$, and $\text{clip}(\cdot, 0, 1)$ bounds values to valid radiometric reflectance ranges.
-
-\subsection{Dataset Specification and Rigorous Partitioning Protocol}
-All experiments utilize the benchmark USGS UCMerced LandUse dataset~\cite{yang2010bag}, comprising 2,100 high-resolution aerial orthoimagery tiles ($256 \times 256$ pixels, 0.3\,m GSD) evenly distributed across 21 municipal land-use categories (exactly 100 tiles per class). Images are bilinearly downsampled to $128 \times 128 \times 3$ to conform to consumer edge workstation memory envelopes.
-
-To ensure strict empirical integrity and prevent data snooping across all six models, the dataset is partitioned via a stratified random split under a fixed random seed ($\text{seed} = 42$):
-\begin{itemize}
-    \item \textbf{Training Partition (70\%):} 1,470 tiles (exactly 70 tiles per class), utilized exclusively for parameter optimization.
-    \item \textbf{Validation Partition (15\%):} 315 tiles (exactly 15 tiles per class), utilized for hyperparameter tuning, model checkpoint selection, and validation convergence monitoring.
-    \item \textbf{Held-Out Test Partition (15\%):} 315 tiles (exactly 15 tiles per class), preserved entirely untouched during training and used exclusively for final generalized benchmarking and autonomous semantic auditing.
-\end{itemize}
-
-\subsection{Formal Specification of Problem Statements (PS1--PS4)}
-The operational pipeline is formulated to systematically resolve the four core Problem Statements:
-\begin{itemize}
-    \item \textbf{PS1 (Restoration):} Given degraded input $\tilde{x}$, optimize $\mathcal{M}_1: \tilde{x} \mapsto \hat{x}$ such that $\|\hat{x} - x\|_2^2 \to 0$ while maximizing $\text{PSNR}(\hat{x}, x) > 28$\,dB and preserving high-frequency orthogonal parcel edges.
-    \item \textbf{PS2 (Topological Latent Manifold):} Given restored raster $\hat{x}$, optimize $\mathcal{M}_2: \hat{x} \mapsto \mathbf{z} \in \mathbb{R}^{64 \times 8 \times 8}$ under a calibrated Pareto trade-off such that $D_{\text{KL}}(q_\phi(\mathbf{z}|\hat{x}) \| p(\mathbf{z})) > 0$ (avoiding collapse) and disparity $|\hat{x} - \hat{x}_{\text{VAE}}| > 3\sigma$ reliably flags structural encroachments.
-    \item \textbf{PS3 (Generative Duality \& Auditing):} Synthesize counterfactual parcels $x_{\text{cGAN}}$ and $x_{\text{DDPM}}$ conditioned on target zoning $c$, subject to: (a) real-time edge drafting latency $\tau(x_{\text{cGAN}}) < 50$\,ms, (b) structural photorealism without mode collapse in $x_{\text{DDPM}}$, and (c) autonomous mathematical auditing via frozen classifier $\mathcal{M}_3$ satisfying $\mathbb{P}(\hat{y} = c \mid x_{\text{gen}}) > 95\%$.
-    \item \textbf{PS4 (Policy Grounding):} Map quantitative visual telemetry $(\hat{y}, S_{\text{anomaly}}, c)$ to statutory regulatory text $T_{\text{policy}}$ via causal Transformer $\mathcal{M}_6$ minimizing perplexity $\mathcal{P} < 1.20$ without hallucination.
-\end{itemize}
-
-\begin{table*}[!t]
-\caption{Systematic Structural Coherence Matrix: Cross-Mapping Research Dilemmas, Problem Statements (PS), Research Questions (RQ), Methodological Interventions, Empirical Validations, and Conclusive Takeaways}
-\label{tab:system_coherence}
+\begin{table}[!t]
+\caption{Comparative Overview of Related Generative Frameworks}
+\label{tab:literature}
 \centering
 \scriptsize
-\renewcommand{\arraystretch}{1.2}
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabularx}{\textwidth}{@{}l p{2.8cm} l p{3.2cm} p{3.0cm} p{3.8cm}@{}}
+\setlength{\tabcolsep}{1.5pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\columnwidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X c c@{}}
 \toprule
-\textbf{Problem (PS)} & \textbf{Core Remote Sensing Dilemma} & \textbf{RQ} & \textbf{Methodological Intervention} & \textbf{Empirical Metric \& Benchmark} & \textbf{Conclusive Scientific Resolution} \\
+\textbf{Study} & \textbf{Domain} & \textbf{Model Families} & \textbf{Matched} & \textbf{Energy} \\
 \midrule
-\textbf{PS1: Signal Attenuation} & Optical haze \& Gaussian noise ($\sigma=0.15$) smear fine cadastral boundaries in bottleneck AEs. & \textbf{RQ1} & 4-Stage Transposed U-Net DAE with lateral multi-scale skip connections. & \textbf{29.65\,dB PSNR} (+7.0\,dB gain), \textbf{0.8649 SSIM}, MSE $0.00449$. & Skip connections bypass the bottleneck, directly preserving high-frequency orthogonal street grids and building parcel geometries. \\
-\midrule
-\textbf{PS2: Latent Collapse} & 1D latent flattening strips 2D spatial adjacency; VAEs suffer posterior collapse ($D_{\text{KL}}\to 0$). & \textbf{RQ2} & Spatial $\beta$-VAE with 3D tensor latents $\mathbb{R}^{64\times 8\times 8}$ and calibrated $\beta=10^{-4}$ Pareto objective. & \textbf{27.49\,dB PSNR}, $D_{\text{KL}}=\mathbf{60.72\,nats}$ (no collapse), Anomaly Disparity $>3\sigma$. & Preserving spatial tensor topology enables continuous morphological interpolation and unsupervised zoning encroachment detection. \\
-\midrule
-\textbf{PS3(a): Edge Synthesis} & GANs suffer mode collapse; planning authorities need sub-50\,ms real-time drafting tools. & \textbf{RQ3} & Residual cDCGAN with Spectral Normalization and projection discriminator conditioning. & \textbf{32.0\,ms Latency}, Minimax Equilibrium ($D=1.67, G=1.19$), 99.40\% Proxy Rec. & Spectral normalization enforces 1-Lipschitz continuity, enabling ultra-fast, stable edge scenario drafting without mode collapse. \\
-\midrule
-\textbf{PS3(b): Structural Fidelity} & 1000-step diffusion is too slow for edge; planning requires photorealistic crispness. & \textbf{RQ3} & Conditional DDPM accelerated via 20-step deterministic DDIM reverse sampling. & \textbf{1.82\,s Latency} ($15.6\times$ speedup), \textbf{0.0304 noise MSE}, Crisp boundaries. & Accelerated non-Markovian sub-sampling yields superior structural photorealism suitable for edge workstations. \\
-\midrule
-\textbf{PS3(c): Subjective Bias} & Aerial generative research lacks objective verification, relying on subjective human visual inspection. & \textbf{RQ3} & Frozen ResNet-18 Territorial Classifier deployed as an independent mathematical auditor. & \textbf{98.10\% Val Acc}, \textbf{87.30\% Test Acc} (275/315 correct), Macro F1: \textbf{0.9784}. & Provides an automated, unbiased semantic verification barrier (99.40\% proxy recognition on synthetic parcels). \\
-\midrule
-\textbf{PS4: Regulatory Disconnect} & Raster vision coordinates cannot formulate legal zoning bylaws; generic LLMs hallucinate statutes. & \textbf{RQ4} & Domain-specialized 4-Layer Pre-LayerNorm Causal Transformer (MiniGPT) trained on PMC bylaws. & \textbf{1.110 Perplexity}, \textbf{0.1505 Bits/Char}, 100\% legal format adherence. & Vision telemetry $(\hat{y}, S_{\text{anomaly}})$ directly seeds causal token generation, outputting legally compliant FSI/TOD bylaws without hallucination. \\
-\midrule
-\textbf{System: Edge \& Green AI} & Complex AI pipelines demand cloud clusters, leaking sovereign municipal GIS cadastre. & \textbf{---} & Unified local deployment on consumer GPU (RTX 4050 6GB) under air-gapped FastAPI gateway. & \textbf{68.9\,min Total Training}, \textbf{0.112\,kWh Energy}, \textbf{79.1\,g CO$_2$e} carbon. & Proves high-fidelity multi-stage municipal generative intelligence operates on local consumer edge hardware with zero data leakage. \\
-\bottomrule
-\end{tabularx}
-\end{table*}
-
-\subsection{End-to-End Cooperative Architecture}
-UrbanGen AI establishes a multi-stage cooperative framework comprising six interconnected neural modules, illustrated in Fig.~\ref{fig:pipeline_arch} and formalized in Algorithm~\ref{alg:urbangen}:
-\begin{enumerate}
-    \item \textbf{Stage 1 (Signal Restoration):} A U-Net Denoising Autoencoder $\mathcal{M}_1: \tilde{x} \mapsto \hat{x}$ restores corrupted optical rasters by preserving spatial high-frequency boundary gradients.
-    \item \textbf{Stage 2 (Topological Manifold \& Anomaly):} A Spatial $\beta$-VAE $\mathcal{M}_2: \hat{x} \mapsto (\bm{\mu}, \log\bm{\sigma}^2, \hat{x}_{\text{VAE}})$ maps restored rasters into a continuous 3D spatial tensor $\mathbf{z} \in \mathbb{R}^{64 \times 8 \times 8}$, enabling smooth latent interpolation and computing disparity-based anomaly scores $S_{\text{anomaly}}$.
-    \item \textbf{Stage 3 (Territorial Auditing):} A frozen ResNet-18 classifier $\mathcal{M}_3: \hat{x} \mapsto \hat{y}$ predicts zoning probabilities $\mathbf{p} \in \Delta^{20}$ and serves as an independent judge of generative class fidelity.
-    \item \textbf{Stage 4 (Dual-Modality Generative Synthesis):} 
-    \begin{itemize}
-        \item A Residual Class-Conditional DCGAN $\mathcal{M}_4: (\mathbf{z}_{\text{prior}}, c) \mapsto x_{\text{cGAN}}$ provides ultra-fast (32\,ms) parcel generation for real-time edge drafting.
-        \item A Conditional DDPM with 20-step DDIM acceleration $\mathcal{M}_5: (x_T, c) \mapsto x_{\text{DDPM}}$ synthesizes photorealistic scenarios (1.82\,s) free from mode collapse.
-    \end{itemize}
-    \item \textbf{Stage 5 (Grounded Policy Formulation):} A causal Pre-LayerNorm Transformer $\mathcal{M}_6: (\hat{y}, S_{\text{anomaly}}, c) \mapsto T_{\text{policy}}$ generates legally compliant municipal planning bylaws and Floor Space Index directives.
-    \item \textbf{Stage 6 (Air-Gapped Edge Governance):} An air-gapped FastAPI edge microservice enforces cryptographic HMAC token authentication, token-bucket rate limiting, magic-byte sanitization, and strict human-in-the-loop operational boundaries.
-\end{enumerate}
-
-\begin{algorithm}[!t]
-\caption{UrbanGen AI Multi-Stage Cooperative Execution and Semantic Auditing Pipeline}
-\label{alg:urbangen}
-\begin{algorithmic}[1]
-\REQUIRE Degraded satellite tile $\tilde{x} \in \mathbb{R}^{3 \times 128 \times 128}$, target zoning class $c \in \{0, \dots, 20\}$, anomaly threshold multiplier $k=3$.
-\ENSURE Restored tile $\hat{x}$, spatial latent embedding $\mathbf{z}$, anomaly score $S_{\text{anomaly}}$, synthetic parcels $x_{\text{cGAN}}, x_{\text{DDPM}}$, semantic proxy scores $R_{\text{cGAN}}, R_{\text{DDPM}}$, and statutory policy directives $T_{\text{policy}}$.
-
-\STATE \textbf{// Stage 1: Multi-Scale Optical Restoration (Resolves PS1)}
-\STATE Compute multi-scale encoder features: $\{\mathbf{F}_{\text{stem}}, \mathbf{F}_1, \mathbf{F}_2, \mathbf{F}_3\} \leftarrow \mathcal{E}_{\text{DAE}}(\tilde{x})$
-\STATE Reconstruct clean raster: $\hat{x} \leftarrow \mathcal{D}_{\text{DAE}}\big(\mathbf{F}_3, \{\mathbf{F}_{\text{stem}}, \mathbf{F}_1, \mathbf{F}_2\}\big)$
-
-\STATE \textbf{// Stage 2: Spatial Latent Manifold \& Anomaly Screening (Resolves PS2)}
-\STATE Predict spatial latent distribution tensors: $\bm{\mu}, \log \bm{\sigma}^2 \leftarrow \mathcal{E}_{\text{VAE}}(\hat{x})$
-\STATE Sample spatial latent tensor: $\mathbf{z} \leftarrow \bm{\mu} + \bm{\sigma} \odot \bm{\epsilon}$, where $\bm{\epsilon} \sim \mathcal{N}(\mathbf{0}, \mathbf{I}_{64 \times 8 \times 8})$
-\STATE Reconstruct topological raster: $\hat{x}_{\text{VAE}} \leftarrow \mathcal{D}_{\text{VAE}}(\mathbf{z})$
-\STATE Compute pixel-wise disparity: $D(u, v) = \frac{1}{C}\sum_{c=1}^C |\hat{x}(c, u, v) - \hat{x}_{\text{VAE}}(c, u, v)|$
-\STATE Compute scalar anomaly metric: $S_{\text{anomaly}} = \frac{1}{HW}\sum_{u, v} D(u, v)$
-\IF{$S_{\text{anomaly}} > \mu_{\text{baseline}} + k \cdot \sigma_{\text{baseline}}$}
-    \STATE Flag parcel for unauthorized municipal zoning encroachment inspection
-\ENDIF
-
-\STATE \textbf{// Stage 3: Frozen Territorial Zoning Audit (Verifies PS3)}
-\STATE Compute land-use probability distribution: $\mathbf{p} \leftarrow \text{Softmax}\big(\mathbf{W}_c \cdot f_{\text{ResNet}}(\hat{x}) + b_c\big)$
-\STATE Extract predicted class label: $\hat{y} \leftarrow \arg\max(\mathbf{p})$
-
-\STATE \textbf{// Stage 4: Dual-Modality Generative Parcel Synthesis (Resolves PS3)}
-\STATE Sample Gaussian latent prior: $\mathbf{z}_{\text{prior}} \sim \mathcal{N}(\mathbf{0}, \mathbf{I}_{128})$
-\STATE Synthesize real-time adversarial parcel: $x_{\text{cGAN}} \leftarrow G_{\text{cGAN}}(\mathbf{z}_{\text{prior}}, c)$
-\STATE Synthesize photorealistic parcel via 20-step DDIM: $x_{\text{DDPM}} \leftarrow \text{DDIM\_Sample}(x_T \sim \mathcal{N}(\mathbf{0}, \mathbf{I}), c, N=20)$
-\STATE \textbf{// Objective Frozen Semantic Audit:}
-\STATE $R_{\text{cGAN}} \leftarrow \mathbb{I}\big(\arg\max f_{\text{ResNet}}(x_{\text{cGAN}}) == c\big)$
-\STATE $R_{\text{DDPM}} \leftarrow \mathbb{I}\big(\arg\max f_{\text{ResNet}}(x_{\text{DDPM}}) == c\big)$
-
-\STATE \textbf{// Stage 5: Vision-Grounded Municipal Policy Formulation (Resolves PS4)}
-\STATE Format prompt tokens: $w_{1:m} \leftarrow \text{Tokenize}\big(\text{Format}(\hat{y}, S_{\text{anomaly}}, c)\big)$
-\FOR{$t = m+1$ to $m + T_{\text{max}}$}
-    \STATE Compute next-token logits: $\mathbf{l}_t \leftarrow \text{MiniGPT}(w_{1:t-1})$
-    \STATE Sample next token: $w_t \sim \text{Top-}p\big(\text{Softmax}(\mathbf{l}_t / \tau)\big)$
-\ENDFOR
-\STATE \textbf{return} $\hat{x}, \mathbf{z}, S_{\text{anomaly}}, x_{\text{cGAN}}, x_{\text{DDPM}}, R_{\text{cGAN}}, R_{\text{DDPM}}, w_{1:m+T_{\text{max}}}$
-\end{algorithmic}
-\end{algorithm}
-
-\section{Proposed Methodology: Deep Generative Modules}
-
-\subsection{Stage 1: Multi-Scale Signal Restoration (Model 1: U-Net DAE) --- Resolution of PS1 \& RQ1}
-Standard bottleneck autoencoders compress image features into a compact low-dimensional bottleneck, which inevitably discards high-frequency spatial gradients and causes severe blur on orthogonal street grids and building parcel boundaries~\cite{vincent2008extracting,zhang2017beyond}. This directly causes the geometric attenuation formalized in Problem Statement 1 (PS1).
-
-To resolve PS1 and answer RQ1, our U-Net Denoising Autoencoder implements a hierarchical 4-stage encoder-decoder backbone with multi-scale lateral skip connections. The encoder $\mathcal{E}_{\text{DAE}}$ comprises a residual convolutional stem followed by three downsampling stages:
-\begin{equation}
-\mathbf{F}_{\text{stem}} \in \mathbb{R}^{64 \times 128 \times 128}, \quad \mathbf{F}_1 \in \mathbb{R}^{128 \times 64 \times 64}
-\end{equation}
-\begin{equation}
-\mathbf{F}_2 \in \mathbb{R}^{256 \times 32 \times 32}, \quad \mathbf{F}_3 \in \mathbb{R}^{512 \times 16 \times 16}
-\end{equation}
-At each decoder stage $l \in \{3, 2, 1, \text{stem}\}$, the upsampled feature map is concatenated directly with the corresponding lateral encoder feature map:
-\begin{equation}
-\mathbf{F}_{\text{cat}}^{(l)} = \Big[\text{ConvTranspose2d}\big(\mathbf{F}_{\text{dec}}^{(l+1)}\big) \;\Big\|\; \mathbf{F}_{\text{enc}}^{(l)}\Big]
-\label{eq:skip_concat}
-\end{equation}
-where $[\cdot \,\|\, \cdot]$ denotes concatenation along the channel dimension. The reconstruction loss is formulated as a Mean Squared Error (MSE) objective with $L_2$ weight regularization:
-\begin{equation}
-\mathcal{L}_{\text{DAE}}(\theta) = \frac{1}{N} \sum_{i=1}^N \|x^{(i)} - \hat{x}^{(i)}\|_2^2 + \lambda_{\text{reg}} \sum_{w \in \theta} \|w\|_2^2
-\label{eq:dae_loss}
-\end{equation}
-where $\lambda_{\text{reg}} = 10^{-5}$ suppresses high-frequency overfitting. By providing direct gradient highways via~(\ref{eq:skip_concat}), fine parcel boundaries and road networks bypass the bottleneck completely, resolving PS1.
-
-\subsection{Stage 2: Spatial Latent Manifold \& Anomaly Engine (Model 2: Spatial $\beta$-VAE) --- Resolution of PS2 \& RQ2}
-While deterministic autoencoders map inputs to isolated point vectors, urban spatial planning requires continuous latent representation learning to explore transitional urban morphologies (e.g., modeling the developmental trajectory from agricultural land to dense commercial infrastructure)~\cite{kingma2013auto,higgins2017beta}. Addressing PS2, our design prevents the 2D spatial locality destruction inherent to flat vector embeddings.
-
-\subsubsection{Topological Locality Preservation via 3D Tensor Latents}
-Conventional VAEs flatten spatial representations into a 1D vector $\mathbf{z} \in \mathbb{R}^d$, destroying 2D spatial adjacency relationships. Our Spatial $\beta$-VAE implements an encoder $\mathcal{E}_{\text{VAE}}$ that outputs two parametric 3D distribution tensors:
-\begin{equation}
-\bm{\mu} \in \mathbb{R}^{C_z \times H_z \times W_z}, \quad \log \bm{\sigma}^2 \in \mathbb{R}^{C_z \times H_z \times W_z}
-\end{equation}
-where $C_z = 64$ and $H_z = W_z = 8$, maintaining an explicit $64 \times 8 \times 8$ ($4,096$-dimensional) spatial manifold. The latent representation is generated via spatial reparameterization:
-\begin{equation}
-\mathbf{z} = \bm{\mu} + \bm{\sigma} \odot \bm{\epsilon}, \quad \bm{\epsilon} \sim \mathcal{N}\big(\mathbf{0},\, \mathbf{I}_{64 \times 8 \times 8}\big)
-\label{eq:spatial_reparam}
-\end{equation}
-where $\odot$ denotes the Hadamard element-wise product.
-
-\subsubsection{Spatial Evidence Lower Bound and Pareto $\beta$-Regularization}
-The optimization objective maximizes the spatial variational lower bound:
-\begin{align}
-\mathcal{L}_{\text{VAE}}(\phi, \theta) = \;& \mathcal{L}_{\text{recon}}(x, \hat{x}) \nonumber \\
-& + \beta \cdot D_{\text{KL}}\Big(q_\phi\big(\mathbf{z} \mid x\big) \,\Big\|\, p(\mathbf{z})\Big)
-\label{eq:vae_elbo}
-\end{align}
-To preserve structural sharpness, the reconstruction loss $\mathcal{L}_{\text{recon}}$ combines $L_1$ pixel absolute error with $L_2$ Mean Squared Error:
-\begin{equation}
-\mathcal{L}_{\text{recon}}(x, \hat{x}) = 0.7 \|x - \hat{x}\|_1 + 0.3 \|x - \hat{x}\|_2^2
-\label{eq:vae_recon}
-\end{equation}
-The analytical Kullback-Leibler divergence over spatial latent coordinates $(c, u, v)$ is:
-\begin{equation}
-D_{\text{KL}} = -\frac{1}{2} \sum_{c=1}^{C_z}\sum_{u=1}^{H_z}\sum_{v=1}^{W_z} \Big(1 + \log \sigma_{c,u,v}^2 - \mu_{c,u,v}^2 - \sigma_{c,u,v}^2\Big)
-\label{eq:spatial_kl}
-\end{equation}
-Under standard VAEs ($\beta=1.0$), high dimensional latent capacity induces severe posterior collapse ($D_{\text{KL}} \to 0$), causing the decoder to ignore the latent code. Through Pareto optimization, we calibrate $\beta = 10^{-4}$, achieving high reconstruction fidelity while strictly maintaining continuous latent interpolation without posterior collapse.
-
-\subsubsection{Unsupervised Encroachment Anomaly Engine}
-Because $\mathcal{M}_2$ learns the normative spatial manifold of authorized urban geometries, unauthorized structural modifications (e.g., informal building construction on protected agricultural or river buffer parcels) exhibit high reconstruction disparity. A spatial error map is computed:
-\begin{equation}
-D_{\text{disparity}}(u, v) = \frac{1}{C}\sum_{c=1}^C |\hat{x}(c, u, v) - \hat{x}_{\text{VAE}}(c, u, v)|
-\label{eq:disparity_map}
-\end{equation}
-Parcels exceeding the baseline statistical threshold:
-\begin{equation}
-S_{\text{anomaly}} = \frac{1}{HW}\sum_{u, v} D_{\text{disparity}}(u, v) > \mu_{\text{baseline}} + 3\sigma_{\text{baseline}}
-\label{eq:anomaly_flag}
-\end{equation}
-are autonomously flagged for municipal field inspection, directly resolving PS2.
-
-\subsection{Stage 3: Autonomous Territorial Auditing (Model 3: ResNet-18) --- Objective Verification Foundation for PS3 \& PS4}
-A critical vulnerability in generative remote sensing (formalized in PS3) is the absence of an objective, reproducible auditing mechanism: existing studies evaluate generated parcels primarily through visual inspection.
-
-To eliminate subjective human bias, we implement a frozen ImageNet-pretrained ResNet-18 Territorial Classifier~\cite{he2016deep} to serve as an objective mathematical proxy judge. The network maps restored or synthesized rasters to land-use posterior probabilities:
-\begin{equation}
-\mathbf{p}(y \mid x) = \text{Softmax}\big(\mathbf{W}_{\text{cls}} \cdot f_{\text{ResNet}}(x) + \mathbf{b}_{\text{cls}}\big)
-\label{eq:classifier}
-\end{equation}
-trained via categorical cross-entropy:
-\begin{equation}
-\mathcal{L}_{\text{CE}} = -\frac{1}{N} \sum_{i=1}^N \sum_{k=0}^{K-1} y_{i,k} \log p_k\big(x^{(i)}\big)
-\label{eq:ce_loss}
-\end{equation}
-Once validated, the model weights are strictly frozen ($\nabla_\theta = \mathbf{0}$). It acts as an autonomous auditor across all subsequent stages, evaluating whether generated parcels conform to target municipal zoning classes.
-
-\subsection{Stage 4: Dual-Modality Generative Parcel Synthesis (Models 4 \& 5) --- Resolution of PS3 \& RQ3}
-To resolve the trade-off between inference speed and photorealism in PS3, UrbanGen AI coordinates two complementary generative paradigms.
-
-\subsubsection{Residual Class-Conditional DCGAN (cDCGAN)}
-For interactive edge spatial planning, we construct a Residual cDCGAN comprising a Generator $G$ with four residual upsampling blocks (ResUpBlocks) and a Discriminator $D$ with Spectral Normalization~\cite{miyato2018spectral}. To ensure rigorous conditioning, class vectors $c \in \{0, \dots, 20\}$ are injected into $D$ via a projection discriminator head~\cite{miyato2018cgans} augmented with an Auxiliary Classifier (AC-GAN)~\cite{odena2017conditional}:
-\begin{align}
-\mathcal{L}_D = \;& -\mathbb{E}_{x \sim p_{\text{data}}}\big[\log D(x, c)\big] \nonumber \\
-& -\mathbb{E}_{\mathbf{z} \sim p_{\mathbf{z}}}\big[\log\big(1 - D(G(\mathbf{z}, c), c)\big)\big] \nonumber \\
-& + \lambda_{\text{AC}} \mathcal{L}_{\text{AC}}(x_{\text{real}}, c)
-\label{eq:gan_d_loss}
-\end{align}
-\begin{equation}
-\mathcal{L}_G = -\mathbb{E}_{\mathbf{z} \sim p_{\mathbf{z}}}\big[\log D(G(\mathbf{z}, c), c)\big] + \lambda_{\text{AC}} \mathcal{L}_{\text{AC}}(G(\mathbf{z}, c), c)
-\label{eq:gan_g_loss}
-\end{equation}
-Spectral Normalization enforces a 1-Lipschitz continuity bound on $D$:
-\begin{equation}
-\sigma(\mathbf{W}) = \max_{\mathbf{h} \neq \mathbf{0}} \frac{\|\mathbf{W}\mathbf{h}\|_2}{\|\mathbf{h}\|_2}, \quad \mathbf{W}_{\text{SN}} = \frac{\mathbf{W}}{\sigma(\mathbf{W})}
-\label{eq:spectral_norm}
-\end{equation}
-preventing gradient explosion and ensuring balanced minimax equilibrium ($D=1.67, G=1.19$) at 32.0\,ms latency.
-
-\subsubsection{Accelerated Conditional Denoising Diffusion (DDPM / DDIM)}
-To achieve structural photorealism without adversarial instability, Model 5 implements a continuous-time reverse diffusion model~\cite{ho2020denoising}. Forward noise corruption over $T=1000$ steps follows:
-\begin{equation}
-q(x_t \mid x_0) = \mathcal{N}\big(x_t;\, \sqrt{\bar{\alpha}_t}x_0,\, (1 - \bar{\alpha}_t)\mathbf{I}\big)
-\label{eq:diff_forward}
-\end{equation}
-where $\alpha_t = 1 - \beta_t$ and $\bar{\alpha}_t = \prod_{s=1}^t \alpha_s$ under a linear variance schedule $\beta_t \in [10^{-4}, 0.02]$. The time- and class-conditioned U-Net $\bm{\epsilon}_\theta(x_t, t, c)$ is trained under the simple noise prediction objective:
-\begin{equation}
-\mathcal{L}_{\text{simple}}(\theta) = \mathbb{E}_{t, x_0, \bm{\epsilon}, c}\Big[\big\|\bm{\epsilon} - \bm{\epsilon}_\theta\big(\sqrt{\bar{\alpha}_t}x_0 + \sqrt{1 - \bar{\alpha}_t}\bm{\epsilon},\, t,\, c\big)\big\|_2^2\Big]
-\label{eq:diff_loss}
-\end{equation}
-To eliminate the prohibitive 1000-step sampling bottleneck on edge workstations, reverse trajectory generation is executed via Denoising Diffusion Implicit Models (DDIM)~\cite{song2020denoising} across a deterministic 20-step sub-sequence $\tau = \{\tau_1, \tau_2, \dots, \tau_{20}\}$:
-\begin{align}
-x_{\tau_{i-1}} = \;& \sqrt{\bar{\alpha}_{\tau_{i-1}}} \left(\frac{x_{\tau_i} - \sqrt{1 - \bar{\alpha}_{\tau_i}}\bm{\epsilon}_\theta(x_{\tau_i}, \tau_i, c)}{\sqrt{\bar{\alpha}_{\tau_i}}}\right) \nonumber \\
-& + \sqrt{1 - \bar{\alpha}_{\tau_{i-1}} - \sigma_{\tau_i}^2} \cdot \bm{\epsilon}_\theta(x_{\tau_i}, \tau_i, c) + \sigma_{\tau_i} \bm{\epsilon}
-\label{eq:ddim_sample}
-\end{align}
-Setting $\sigma_{\tau_i} = 0$ renders the sampling process completely deterministic, accelerating inference from 28.4\,s to 1.82\,s ($15.6\times$ speedup) while retaining crisp structural fidelity.
-
-\subsection{Stage 5: Vision-Grounded Municipal Policy Formulation (Model 6: MiniGPT) --- Resolution of PS4 \& RQ4}
-To bridge the gap between spatial computer vision analytics and statutory planning (PS4), Model 6 implements a domain-specialized causal autoregressive Transformer~\cite{vaswani2017attention,radford2019language} trained from scratch on municipal development control rules (PMC Pune Development Plan bylaws).
-
-The architecture comprises 4 Transformer blocks ($d_{\text{model}} = 256$, 4 multi-head attention heads, MLP expansion factor 4, context window $T = 192$ tokens) with Pre-LayerNorm stabilization. The generative objective minimizes causal autoregressive cross-entropy:
-\begin{equation}
-\mathcal{L}_{\text{causal}}(\psi) = -\sum_{t=1}^{T} \log P_\psi\big(w_t \mid w_1, w_2, \dots, w_{t-1}\big)
-\label{eq:causal_loss}
-\end{equation}
-Visual classification tokens $\hat{y}$, anomaly flags $S_{\text{anomaly}}$, and target zoning classes $c$ seed the generation prefix, enabling deterministic translation of spatial features into actionable Floor Space Index (FSI) directives and environmental setback mandates without hallucination.
-
-\section{System Deployment, Edge Cybersecurity, and Governance}
-
-\subsection{Air-Gapped FastAPI Microservices Architecture}
-To guarantee complete institutional data sovereignty for municipal authorities, UrbanGen AI is encapsulated as an air-gapped RESTful microservice deployed on an on-premises workstation. The FastAPI asynchronous gateway coordinates inference pipelines locally without external internet telemetry.
-
-\subsection{Edge Security and Threat Mitigation}
-Deploying generative spatial intelligence in municipal governance exposes systems to cyber threats, including malicious raster payloads and adversarial denial-of-service. UrbanGen AI enforces three strict security barriers:
-\begin{enumerate}
-    \item \textbf{Cryptographic Header Authentication:} All API endpoints mandate a cryptographically signed \texttt{URBANGEN\_API\_KEY} header validated via constant-time HMAC comparison.
-    \item \textbf{Token-Bucket Rate Limiting:} A SlowAPI rate limiter restricts endpoints to 60 requests per minute per IP, protecting the GPU memory buffer from saturating denial-of-service attempts.
-    \item \textbf{Magic-Byte Binary Inspection:} Ingested satellite rasters undergo file-header magic-byte verification (strictly enforcing PNG/JPEG/TIFF signatures $< 10$\,MB) to block embedded shell execution exploits.
-\end{enumerate}
-
-\subsection{Closed-Loop Human-in-the-Loop Municipal Governance}
-To prevent algorithmic overreach, UrbanGen AI enforces three inviolable operational governance rules:
-\begin{enumerate}
-    \item \textbf{Advisory Decision Support Only:} Generated spatial parcels and policy bylaws serve strictly as scenario drafts for licensed municipal architects.
-    \item \textbf{Prohibition of Autonomous Sanctioning:} Autonomous demolition orders, zoning penalties, or legal sanctions driven solely by anomaly scores are strictly prohibited by system architecture.
-    \item \textbf{Domain Shift Uncertainty Flagging:} Input rasters exhibiting high VAE reconstruction error across broad regions are flagged for out-of-domain distribution shift rather than zoning violation.
-\end{enumerate}
-
-\section{Experimental Results and Comparative Analysis}
-
-\subsection{Dataset Specification and Benchmarking Protocol}
-All experiments were conducted on the benchmark USGS UCMerced LandUse dataset~\cite{yang2010bag}, containing 2,100 aerial orthoimages ($256 \times 256$ pixels, 0.3\,m GSD) spanning 21 land-use categories. As specified in Section~III-B, a stratified 70/15/15 train/val/test split (1,470 / 315 / 315 tiles) was strictly enforced under random seed 42. Images were bilinearly resized to $128 \times 128 \times 3$ to match edge hardware execution envelopes.
-
-\noindent\textbf{Standardized Benchmarking Protocol:} To eliminate gradient variance and ensure fair cross-architecture comparison, all models were trained under a uniform 50-epoch horizon with a standardized batch size of 32 using Adam optimization ($\beta_1=0.9, \beta_2=0.999$) on a single consumer NVIDIA GeForce RTX 4050 Laptop GPU (6\,GB VRAM, 75\,W TGP). Real-time telemetry was logged every 500\,ms via NVML.
-
-\subsection{Task 1: Optical Remote Sensing Restoration Benchmark (PS1)}
-Table~\ref{tab:bench_restoration} evaluates the U-Net DAE against published restoration baselines under identical Gaussian perturbation ($\sigma = 0.15$).
-
-\begin{table}[htbp]
-\caption{Comparative Restoration Benchmark on Corrupted UCMerced Tiles ($\sigma=0.15$)}
-\label{tab:bench_restoration}
-\centering
-\scriptsize
-\renewcommand{\arraystretch}{1.12}
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}X c c c r@{}}
-\toprule
-\textbf{Architecture / Method} & \textbf{Params} & \textbf{PSNR (dB)} $\uparrow$ & \textbf{SSIM} $\uparrow$ & \textbf{Latency} $\downarrow$ \\
-\midrule
-Degraded Baseline ($\sigma=0.15$) & --- & 22.65\,dB & 0.5420 & --- \\
-Standard Bottleneck AE & 2.14\,M & 25.12\,dB & 0.6830 & 6.2\,ms \\
-DnCNN~\cite{zhang2017beyond} & 0.67\,M & 27.84\,dB & 0.7915 & 7.8\,ms \\
-RIDNet~\cite{anwar2019real} & 4.30\,M & 28.92\,dB & 0.8340 & 18.5\,ms \\
-SwinIR-Light~\cite{liang2021swinir} & 1.18\,M & 29.41\,dB & 0.8520 & 42.1\,ms \\
-\textbf{UrbanGen U-Net DAE (Ours)} & \textbf{3.87\,M} & $\mathbf{29.65\,dB}$ & $\mathbf{0.8649}$ & $\mathbf{8.4\,ms}$ \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-The U-Net DAE achieves a state-of-the-art PSNR of 29.65\,dB, providing a +7.0\,dB restoration gain over corrupted inputs. While SwinIR-Light achieves comparable reconstruction fidelity (29.41\,dB), its quadratic attention mechanism incurs a 42.1\,ms latency. Our U-Net restores frames in 8.4\,ms ($5\times$ faster), fulfilling edge operational requirements while successfully resolving PS1.
-
-\begin{figure}[!t]
-\centerline{\includegraphics[width=0.88\columnwidth]{figures/fig_ae_convergence.png}}
-\caption{Training loss, validation loss, and PSNR convergence curves for the U-Net Denoising Autoencoder across 50 epochs.}
-\label{fig:ae_convergence}
-\end{figure}
-
-\subsection{Task 2: Spatial Manifold Traversal and Disparity Anomaly Screening (PS2)}
-Table~\ref{tab:bench_vae} benchmarks the Spatial $\beta$-VAE against standard generative representation baselines.
-
-\begin{table}[htbp]
-\caption{Latent Representation and Reconstruction Benchmark}
-\label{tab:bench_vae}
-\centering
-\scriptsize
-\renewcommand{\arraystretch}{1.12}
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}X c c c c@{}}
-\toprule
-\textbf{Model Architecture} & \textbf{Latent Dims} & \textbf{PSNR (dB)} $\uparrow$ & \textbf{SSIM} $\uparrow$ & \textbf{KL (nats)} \\
-\midrule
-Standard 1D VAE ($\beta=1.0$) & $128 \times 1$ & 22.40\,dB & 0.5820 & 4.12 \\
-Bottleneck $\beta$-VAE ($\beta=0.01$) & $256 \times 1$ & 24.85\,dB & 0.6940 & 18.45 \\
-Spatial Autoencoder (No KL) & $64 \times 8 \times 8$ & 29.10\,dB & 0.8510 & 0.00 \\
-\textbf{Spatial $\beta$-VAE (Ours)} & $\mathbf{64 \times 8 \times 8}$ & $\mathbf{27.49\,dB}$ & $\mathbf{0.8116}$ & $\mathbf{60.72}$ \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-Under the calibrated Pareto objective ($\beta = 10^{-4}$), Spatial $\beta$-VAE maintains an active information flow ($D_{\text{KL}} = 60.72$\,nats), completely preventing the posterior collapse observed in 1D VAEs while maintaining 27.49\,dB PSNR. Fig.~\ref{fig:vae_interp} illustrates smooth, continuous topological morphing between disparate urban classes along the spatial latent manifold.
-
-\begin{figure}[!t]
-\centerline{\includegraphics[width=0.92\columnwidth]{figures/fig_vae_multi_interpolation.png}}
-\caption{Continuous spherical latent space interpolation between urban archetypes (\textit{agricultural} $\to$ \textit{dense residential} $\to$ \textit{commercial}) along the Spatial $\beta$-VAE manifold.}
-\label{fig:vae_interp}
-\end{figure}
-
-\subsection{Task 3: Land-Use Territorial Classification & Semantic Auditing (PS3 Auditor)}
-Table~\ref{tab:bench_classification} benchmarks the ResNet-18 Territorial Classifier against standard remote sensing scene classification baselines.
-
-\begin{table}[htbp]
-\caption{Land-Use Scene Classification Benchmark on UCMerced}
-\label{tab:bench_classification}
-\centering
-\scriptsize
-\renewcommand{\arraystretch}{1.12}
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}X c c c r@{}}
-\toprule
-\textbf{Model Architecture} & \textbf{Params} & \textbf{Top-1 Acc (\%)} $\uparrow$ & \textbf{Macro F1} $\uparrow$ & \textbf{Latency} $\downarrow$ \\
-\midrule
-Bag-of-Visual-Words~\cite{yang2010bag} & --- & 76.80\% & 0.7410 & 320\,ms \\
-VGG-16 & 138.4\,M & 94.20\% & 0.9380 & 22.4\,ms \\
-MobileNetV3-Large & 5.4\,M & 96.40\% & 0.9590 & 4.2\,ms \\
-DenseNet-121 & 8.0\,M & 97.60\% & 0.9710 & 9.8\,ms \\
-ResNet-50 & 25.6\,M & 98.30\% & 0.9800 & 11.5\,ms \\
-\textbf{ResNet-18 Auditor (Ours)} & \textbf{11.19\,M} & $\mathbf{98.10\%}$ / $\mathbf{87.30\%}^*$ & $\mathbf{0.9784}$ & $\mathbf{5.1\,ms}$ \\
+SatMAE~\cite{cong2022satmae} & Multi-spectral & Transformer AE & No & No \\
+Prithvi~\cite{jakubik2023foundation} & HLS Geospatial & Foundation ViT & No & No \\
+RSDiff~\cite{sebaq2023rsdiff} & RSICD Aerial & Latent Diffusion & No & No \\
+DiffusionSat~\cite{khanna2024diffusionsat} & Multi-sensor & Diffusion Found. & No & No \\
+SwinIR~\cite{liang2021swinir} & Restoration & Swin Restorer & No & No \\
+\textbf{This Work} & Aerial + Text & DAE/VAE/GAN/DDPM & \textbf{Yes} & \textbf{Yes} \\
 \bottomrule
 \end{tabularx}
 \vspace{2pt}
-\raggedright\scriptsize *Note: 98.10\% denotes peak validation checkpoint accuracy; 87.30\% denotes strict held-out test split accuracy across 315 images (275/315 correct).\par
+\raggedright\scriptsize Note: Matched denotes uniform training epochs, batch size, and seeds across families. Telemetry denotes continuous active power and energy measurement.\par
 \end{table}
 
-ResNet-18 achieves near-optimal classification (98.10\% validation accuracy, 0.9784 Macro F1) with less than half the parameters of ResNet-50 and $12\times$ fewer parameters than VGG-16, executing in just 5.1\,ms per patch. Fig.~\ref{fig:cls_metrics} confirms stable convergence without validation divergence.
+\section{Proposed Methodology}
+Fig.~\ref{fig:pipeline} outlines the experimental architecture. All vision models operate on identical class-stratified splits and compute budgets on a single consumer GPU (NVIDIA GeForce RTX 4050 Laptop GPU, 6\,GB VRAM, 50\,W TGP).
 
 \begin{figure}[!t]
-\centerline{\includegraphics[width=0.88\columnwidth]{figures/fig_classifier_metrics.png}}
-\caption{Validation Accuracy (\%) and Cross-Entropy Loss for the Land-Use Territorial Classifier across the uniform 50-epoch benchmark horizon.}
-\label{fig:cls_metrics}
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_pipeline.pdf}
+\caption{End-to-end experimental architecture: UCMerced aerial imagery (stratified 70/15/15 split) and municipal planning text are ingested into five edge generative models trained under a uniform 200-epoch budget on an RTX 4050 GPU, followed by independent evaluation probes and continuous NVML telemetry.}
+\label{fig:pipeline}
 \end{figure}
 
-\subsection{Task 4: Dual-Modality Generative Parcel Synthesis Benchmark (PS3)}
-Table~\ref{tab:bench_generative} evaluates the generative duality of Residual cDCGAN and Accelerated Conditional DDPM/DDIM.
+\subsection{Datasets and Partitioning Protocol}
+\textit{UCMerced LandUse Dataset}~\cite{yang2010bag}: Contains 2,100 aerial RGB scene tiles ($256\times 256$, 0.3\,m ground sample distance) across 21 scene categories (100 tiles per class). All tiles are resized to $128\times 128$ pixels and normalized to $[-1, 1]$. We enforce a fixed class-stratified partition: 1,470 training tiles (70\%), 315 validation tiles (15\%), and 315 held-out test tiles (15\%).
 
-\begin{table}[htbp]
-\caption{Dual-Modality Generative Synthesis Benchmark}
-\label{tab:bench_generative}
-\centering
-\scriptsize
-\renewcommand{\arraystretch}{1.12}
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}X c c c r@{}}
-\toprule
-\textbf{Generative Model} & \textbf{Sampling} & \textbf{Proxy Rec. (\%)} $\uparrow$ & \textbf{Loss / MSE} & \textbf{Latency} $\downarrow$ \\
-\midrule
-Standard cGAN & 1 Step & 72.40\% & Mode Collapse & 24.5\,ms \\
-WGAN-GP & 1 Step & 88.10\% & Div. Gradient & 38.2\,ms \\
-\textbf{Residual cDCGAN (Ours)} & \textbf{1 Step} & $\mathbf{99.40\%}$ & $\mathbf{D=1.67, G=1.19}$ & $\mathbf{32.0\,ms}$ \\
-\midrule
-DDPM (Ancestral) & 1000 Steps & 96.80\% & MSE 0.0304 & 28.40\,s \\
-DDPM (Accelerated) & 50 Steps & 95.90\% & MSE 0.0312 & 4.55\,s \\
-\textbf{DDIM Sampler (Ours)} & \textbf{20 Steps} & $\mathbf{95.20\%}$ & $\mathbf{MSE\,0.0304}$ & $\mathbf{1.82\,s}$ \\
-\bottomrule
-\end{tabularx}
-\vspace{2pt}
-\raggedright\scriptsize *Proxy Rec. evaluates whether the frozen ResNet-18 auditor recognizes synthetic parcels as the intended conditioning class (167/168 verified for cDCGAN).\par
-\end{table}
+\textit{Municipal Planning Text Corpus}: A curated 238,022-character statutory corpus comprising 423 documents formatted as ward contexts with regulatory directives (64-character vocabulary). Partitioning at the document level yields 380 training documents (213,149 characters) and 43 test documents (24,456 characters). Analysis reveals 0 duplicate documents, but 100\% (173/173) of recommendation bullet lines in test documents appear verbatim within training documents under different ward headers.
 
-Residual cDCGAN achieves 99.40\% semantic proxy recognition with ultra-fast 32.0\,ms latency, rendering it ideal for real-time interactive zoning scenario exploration. Meanwhile, 20-step DDIM diffusion provides photorealistic structural crispness in 1.82\,s ($15.6\times$ speedup), entirely circumventing mode collapse.
+\textit{ResNet-18 Evaluation Probe}~\cite{he2016deep}: A classifier (11.19\,M parameters) trained at $224\times 224$ resolution on the 70\% training split (1,470 tiles, 50 epochs). On unseen validation tiles, it achieves 98.10\% accuracy (309/315); on held-out test tiles, it attains 97.46\% accuracy (307/315, Macro F1: 0.9745). This probe serves as a frozen auditor to evaluate whether synthetic tiles display class-distinguishing patterns.
 
-\begin{figure}[!t]
-\centerline{\includegraphics[width=0.92\columnwidth]{figures/fig_gan_synthetic_tiles.png}}
-\caption{Class-conditional synthetic aerial parcels generated by Residual cDCGAN across distinct municipal zoning categories.}
-\label{fig:gan_tiles}
-\end{figure}
-
-\subsection{Task 5: Domain-Specific Municipal Policy Generation (PS4)}
-Table~\ref{tab:bench_minigpt} benchmarks MiniGPT against standard sequence modeling baselines on the statutory municipal bylaws corpus.
-
-\begin{table}[htbp]
-\caption{Language Modeling Performance on Municipal Planning Bylaws}
-\label{tab:bench_minigpt}
-\centering
-\scriptsize
-\renewcommand{\arraystretch}{1.12}
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}X c c c c@{}}
-\toprule
-\textbf{Model Configuration} & \textbf{Layers / $d_{\text{model}}$} & \textbf{Val Loss} $\downarrow$ & \textbf{Perplexity} $\downarrow$ & \textbf{Bits/Char} $\downarrow$ \\
-\midrule
-Standard 2-Layer LSTM & $2 \times 256$ & 0.4820 & 1.619 & 0.6953 \\
-Post-LN Transformer & $4 \times 256$ & 0.2415 & 1.273 & 0.3484 \\
-Generic DistilGPT2 (Zero-Shot) & $6 \times 768$ & 1.8420 & 6.309 & 2.6575 \\
-\textbf{UrbanGen MiniGPT (Ours)} & $\mathbf{4 \times 256}$ & $\mathbf{0.1043}$ & $\mathbf{1.110}$ & $\mathbf{0.1505}$ \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-MiniGPT achieves a near-theoretical validation perplexity of 1.110 (0.1505 bits/character), generating legally compliant Floor Space Index (FSI) directives and environmental setbacks without hallucinating inapplicable regulations.
-
-\section{Comprehensive Ablation Studies}
-
-\subsection{Ablation on Skip Connections in U-Net DAE}
-To validate the architectural mechanism resolving PS1, Table~\ref{tab:ablation_dae} investigates the impact of lateral skip connections in the DAE.
-
-\begin{table}[htbp]
-\caption{Ablation of Skip Connection Configurations in U-Net DAE}
-\label{tab:ablation_dae}
-\centering
-\scriptsize
-\renewcommand{\arraystretch}{1.12}
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}X c c c r@{}}
-\toprule
-\textbf{Configuration} & \textbf{MSE} $\downarrow$ & \textbf{PSNR (dB)} $\uparrow$ & \textbf{SSIM} $\uparrow$ & \textbf{Edge Retention} \\
-\midrule
-Pure Bottleneck (No Skips) & 0.00784 & 25.12\,dB & 0.6830 & Poor (Blurred) \\
-Single Skip ($\mathbf{F}_1$ Only) & 0.00621 & 27.24\,dB & 0.7610 & Moderate \\
-Dual Skips ($\mathbf{F}_1, \mathbf{F}_2$) & 0.00512 & 28.65\,dB & 0.8140 & Good \\
-\textbf{Full Multi-Scale Skips (Ours)} & $\mathbf{0.00449}$ & $\mathbf{29.65\,dB}$ & $\mathbf{0.8649}$ & $\mathbf{Crisp\,Orthogonal}$ \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-Removing skip connections degrades PSNR by 4.53\,dB and SSIM by 0.1819, proving that direct multi-scale gradient highways are mathematically essential to prevent high-frequency geometric attenuation.
-
-\subsection{Ablation on Pareto Regularization Parameter $\beta$ in Spatial VAE}
-Table~\ref{tab:ablation_beta} examines the Pareto frontier between reconstruction fidelity and latent manifold continuity (resolving PS2).
-
-\begin{table}[htbp]
-\caption{Ablation of Pareto Weight $\beta$ in Spatial $\beta$-VAE}
-\label{tab:ablation_beta}
-\centering
-\scriptsize
-\renewcommand{\arraystretch}{1.12}
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}c c c c r@{}}
-\toprule
-$\bm{\beta}$ \textbf{Value} & \textbf{Recon Loss} $\downarrow$ & \textbf{PSNR (dB)} $\uparrow$ & $\bm{D_{\text{KL}}}$ \textbf{(nats)} & \textbf{Manifold Regime} \\
-\midrule
-$1.0$ & 0.0984 & 22.40\,dB & 4.12 & Posterior Collapse \\
-$10^{-2}$ & 0.0642 & 25.80\,dB & 24.80 & Over-Regularized \\
-$\mathbf{10^{-4}}$ \textbf{(Ours)} & $\mathbf{0.0483}$ & $\mathbf{27.49\,dB}$ & $\mathbf{60.72}$ & $\mathbf{Optimal\,Pareto}$ \\
-$10^{-6}$ & 0.0410 & 28.90\,dB & 142.10 & Discontinuous Latent \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-At $\beta=1.0$, posterior collapse limits $D_{\text{KL}}$ to 4.12\,nats. Conversely, $\beta=10^{-6}$ destroys manifold continuity. Setting $\beta=10^{-4}$ achieves optimal Pareto equilibrium, preserving continuous interpolation while achieving 27.49\,dB PSNR.
-
-\subsection{Ablation on GAN Normalization and Projection Conditioning}
-Table~\ref{tab:ablation_gan} evaluates the architectural stabilizers of Residual cDCGAN.
-
-\begin{table}[htbp]
-\caption{Ablation of Normalization and Conditioning in cDCGAN}
-\label{tab:ablation_gan}
-\centering
-\scriptsize
-\renewcommand{\arraystretch}{1.12}
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}X c c r@{}}
-\toprule
-\textbf{GAN Stabilizer Configuration} & \textbf{Proxy Rec. (\%)} $\uparrow$ & \textbf{Training State} & \textbf{Latency} \\
-\midrule
-Baseline DCGAN (BatchNorm Only) & 68.20\% & Complete Collapse & 24.5\,ms \\
-+ Spectral Normalization on $D$ & 89.40\% & Stable Equilibrium & 28.1\,ms \\
-+ Projection Conditioning & 96.10\% & High Fidelity & 30.4\,ms \\
-\textbf{+ AC-GAN Auxiliary Head (Ours)} & $\mathbf{99.40\%}$ & $\mathbf{Optimal\,Minimax}$ & $\mathbf{32.0\,ms}$ \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-Spectral Normalization combined with projection and AC-GAN conditioning elevates proxy recognition from 68.20\% to 99.40\%, completely resolving mode collapse.
-
-\subsection{Ablation on Reverse Diffusion Steps}
-Table~\ref{tab:ablation_ddim} analyzes the trade-off between reverse sampling steps and image quality in Conditional DDPM/DDIM.
-
-\begin{table}[htbp]
-\caption{Inference Steps vs. Latency and Noise MSE in DDIM Sampling}
-\label{tab:ablation_ddim}
-\centering
-\scriptsize
-\renewcommand{\arraystretch}{1.12}
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}c c c c r@{}}
-\toprule
-\textbf{Steps ($N$)} & \textbf{Sampler} & \textbf{Noise MSE} $\downarrow$ & \textbf{Proxy Rec.} $\uparrow$ & \textbf{Latency} $\downarrow$ \\
-\midrule
-1000 & DDPM Ancestral & 0.03040 & 96.80\% & 28.40\,s \\
-100 & DDIM Deterministic & 0.03041 & 96.40\% & 8.92\,s \\
-50 & DDIM Deterministic & 0.03042 & 95.90\% & 4.55\,s \\
-\textbf{20 (Ours)} & \textbf{DDIM Deterministic} & $\mathbf{0.03040}$ & $\mathbf{95.20\%}$ & $\mathbf{1.82\,s}$ \\
-10 & DDIM Deterministic & 0.03410 & 91.80\% & 0.94\,s \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-At $N=20$ steps, DDIM achieves identical noise MSE (0.03040) to 1000-step ancestral sampling while slashing latency by $15.6\times$ (1.82\,s vs 28.4\,s), confirming edge viability.
-
-\section{Discussion, Computational Complexity, and Green AI Telemetry}
-
-\subsection{Multi-Model Inference Latency and Memory Footprint}
-Table~\ref{tab:hardware_audit} details the parameter distribution and edge inference profile across all six neural modules.
-
-\begin{table}[htbp]
-\caption{System Parameter Distribution and Hardware Execution Profile}
-\label{tab:hardware_audit}
-\centering
-\scriptsize
-\renewcommand{\arraystretch}{1.12}
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\columnwidth}{@{}X r c c r@{}}
-\toprule
-\textbf{Neural Module} & \textbf{Parameters} & \textbf{Precision} & \textbf{VRAM} & \textbf{Latency} \\
-\midrule
-Stage 1: U-Net DAE & 3,869,635 & FP32 & 48.2\,MB & 8.4\,ms \\
-Stage 2: Spatial $\beta$-VAE & 3,752,771 & FP32 & 46.8\,MB & 11.2\,ms \\
-Stage 3: ResNet-18 Auditor & 11,187,285 & FP32 & 44.7\,MB & 5.1\,ms \\
-Stage 4(a): Residual cDCGAN & 15,793,654 & FP32 & 63.2\,MB & 32.0\,ms \\
-Stage 4(b): Conditional DDPM & 2,798,531 & FP32 & 38.4\,MB & 1,820.0\,ms \\
-Stage 5: MiniGPT Planner & 3,225,088 & FP32 & 14.1\,MB & 45.0\,ms \\
-\midrule
-\textbf{Total Multi-Model Suite} & \textbf{40,626,964} & \textbf{FP32} & $\mathbf{<256\,MB}$ & $\mathbf{Edge-Feasible}$ \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-The entire framework comprises 40.63\,M parameters, requiring less than 256\,MB of active GPU VRAM. This modest footprint allows seamless execution on consumer workstations with 6\,GB VRAM.
-
-\subsection{Green AI Empirical Hardware Telemetry}
-Following the Green AI computing paradigm~\cite{schwartz2020green}, power consumption was continuously monitored via NVML. Total energy was calculated:
+\subsection{Model Objectives and Mathematical Formulations}
+\textit{1) U-Net Denoising Autoencoder (DAE)}: Given clean tile $\mathbf{x} \in [-1, 1]^{3\times 128\times 128}$, perturbed input $\tilde{\mathbf{x}} = \mathbf{x} + \boldsymbol{\epsilon}$ is generated with Gaussian noise $\boldsymbol{\epsilon} \sim \mathcal{N}(\mathbf{0}, \sigma^2 \mathbf{I})$ where $\sigma=0.15$ in $[-1, 1]$ (equivalent to $\sigma=0.075$ in $[0, 1]$). The network is trained by minimizing the denoising mean squared error formulated in Eq.~(\ref{eq:dae}):
 \begin{equation}
-E = \int_{0}^{T_{\text{train}}} P_{\text{GPU}}(t) \, dt \approx \sum_{k=1}^M P_k \cdot \Delta t_k
-\label{eq:energy_integral}
+\mathcal{L}_{\text{DAE}} = \frac{1}{B} \sum_{i=1}^B \|\hat{\mathbf{x}}^{(i)} - \mathbf{x}^{(i)}\|_2^2
+\label{eq:dae}
 \end{equation}
-Grid carbon emissions were computed using regional grid carbon accounting:
+
+\textit{2) Spatial $\beta$-VAE}: The encoder maps clean input $\mathbf{x}$ to spatial latent parameters $\boldsymbol{\mu}, \log\boldsymbol{\sigma}^2 \in \mathbb{R}^{64\times 8\times 8}$. Lateral 16-channel skip connections are concatenated to the decoder stages. The network is optimized via the hybrid reconstruction and KL objective in Eq.~(\ref{eq:vae}):
 \begin{equation}
-\text{CO}_2\text{e} = E_{\text{kWh}} \times \text{CI}_{\text{grid}}
-\label{eq:carbon_formula}
+\mathcal{L}_{\text{VAE}} = 0.7\,\|\mathbf{x} - \hat{\mathbf{x}}\|_1 + 0.3\,\|\mathbf{x} - \hat{\mathbf{x}}\|_2^2 + \beta\,D_{\text{KL}}(q_\phi(\mathbf{z}|\mathbf{x}) \,||\, p(\mathbf{z}))
+\label{eq:vae}
 \end{equation}
-where $\text{CI}_{\text{grid}} = 0.708 \text{ to } 0.713$\,kg CO$_2$/kWh (Central Electricity Authority, India). Continuous hardware profiling of the diffusion module recorded an average board power of 28.51\,W (61.37\,W peak), consuming 7.9\,Wh across 16.63 minutes. Across all six modules, cumulative 50-epoch training required 68.9 minutes, consuming 0.112\,kWh of electrical energy and emitting only 79.1\,g CO$_2$e.
+where $\beta = 10^{-4}$ is the KL weight and latent prior is $p(\mathbf{z}) = \mathcal{N}(\mathbf{0}, \mathbf{I})$.
+
+\textit{3) Projection cDCGAN}: Comprises Generator $G(\mathbf{z}, y)$ ($\mathbf{z}\sim\mathcal{N}(\mathbf{0}, \mathbf{I}_{128})$, class label $y$) and Discriminator $D(\mathbf{x}, y)$ with spectral normalization and auxiliary classifier heads. The discriminator minimizes the hinge and classification losses in Eq.~(\ref{eq:gan_d}):
+\begin{equation}
+\begin{split}
+\mathcal{L}_D = &\; \mathbb{E}_{(\mathbf{x}, y)}[\max(0, 1 - D(\mathbf{x}, y))] \\
+&+ \mathbb{E}_{(\mathbf{z}, y)}[\max(0, 1 + D(G(\mathbf{z}, y), y))] \\
+&+ 0.5\,\mathcal{L}_{\text{cls}}(\mathbf{x}, y) + 0.5\,\mathcal{L}_{\text{cls}}(G(\mathbf{z}, y), y)
+\end{split}
+\label{eq:gan_d}
+\end{equation}
+while the generator is updated according to Eq.~(\ref{eq:gan_g}):
+\begin{equation}
+\mathcal{L}_G = -\mathbb{E}_{(\mathbf{z}, y)}[D(G(\mathbf{z}, y), y)] + 0.8\,\mathcal{L}_{\text{cls}}(G(\mathbf{z}, y), y)
+\label{eq:gan_g}
+\end{equation}
+where $\mathcal{L}_{\text{cls}}$ is multi-class cross-entropy across the 21 urban scene classes.
+
+\textit{4) Conditional DDPM and DDIM-20}: Forward diffusion adds Gaussian noise across $T=1000$ linear schedule steps: $\mathbf{x}_t = \sqrt{\bar{\alpha}_t}\,\mathbf{x}_0 + \sqrt{1 - \bar{\alpha}_t}\,\boldsymbol{\epsilon}$, where $\boldsymbol{\epsilon} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$. The class-conditioned U-Net minimizes the noise prediction objective in Eq.~(\ref{eq:ddpm}):
+\begin{equation}
+\mathcal{L}_{\text{DDPM}} = \mathbb{E}_{t, \mathbf{x}_0, \boldsymbol{\epsilon}, y}\left[\|\boldsymbol{\epsilon} - \boldsymbol{\epsilon}_\theta(\mathbf{x}_t, t, y)\|_2^2\right]
+\label{eq:ddpm}
+\end{equation}
+At inference, deterministic DDIM ($\eta=0$) predicts the clean state $\hat{\mathbf{x}}_0$ via Eq.~(\ref{eq:ddim_x0}):
+\begin{equation}
+\hat{\mathbf{x}}_0 = \frac{\mathbf{x}_{\tau_i} - \sqrt{1 - \bar{\alpha}_{\tau_i}}\,\boldsymbol{\epsilon}_\theta(\mathbf{x}_{\tau_i}, \tau_i, y)}{\sqrt{\bar{\alpha}_{\tau_i}}}
+\label{eq:ddim_x0}
+\end{equation}
+and computes the preceding trajectory point $\mathbf{x}_{\tau_{i-1}}$ across $S=20$ steps via Eq.~(\ref{eq:ddim_step}):
+\begin{equation}
+\mathbf{x}_{\tau_{i-1}} = \sqrt{\bar{\alpha}_{\tau_{i-1}}}\,\hat{\mathbf{x}}_0 + \sqrt{1 - \bar{\alpha}_{\tau_{i-1}}}\,\boldsymbol{\epsilon}_\theta(\mathbf{x}_{\tau_i}, \tau_i, y)
+\label{eq:ddim_step}
+\end{equation}
+
+\textit{5) Planning Sequence Models}: Autoregressive models minimize character-level cross-entropy over sequence length $T$ and quantify perplexity according to Eq.~(\ref{eq:text}):
+\begin{equation}
+\mathcal{L}_{\text{CE}} = -\frac{1}{T}\sum_{t=1}^T \log P(c_t \,|\, c_{<t}), \quad \text{PPL} = \exp(\mathcal{L}_{\text{CE}})
+\label{eq:text}
+\end{equation}
+
+\begin{table}[!t]
+\caption{Hyperparameter Configurations Across Evaluated Models}
+\label{tab:hyperparams}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\columnwidth}{@{}l l c c >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Model} & \textbf{Optimizer} & \textbf{LR} & \textbf{Batch} & \textbf{Objective and Configuration Details} \\
+\midrule
+U-Net AE & Adam & $2\times 10^{-4}$ & 32 & MSE loss; 4-stage encoder-decoder \\
+Spatial $\beta$-VAE & Adam & $2\times 10^{-4}$ & 32 & $0.7\,L_1 + 0.3\,\text{MSE} + \beta D_{\text{KL}}$ ($\beta=10^{-4}$); 16-ch skips \\
+cDCGAN & Adam & $2\times 10^{-4}$ & 32 & Hinge loss; projection + AC guidance ($0.8$/$0.5$) \\
+DDPM / DDIM & AdamW & $2\times 10^{-4}$ & 32 & Noise MSE; $T=1000$ linear schedule; 20 DDIM steps \\
+CharLSTM & AdamW & $3\times 10^{-4}$ & 32 & Cross-entropy; 1 layer, hidden dimension 256 \\
+MiniGPT & AdamW & $3\times 10^{-4}$ & 32 & Cross-entropy; 4 layers, 4 heads, block length 192 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Evaluation Metrics Formulations}
+Image restoration fidelity is quantified via Peak Signal-to-Noise Ratio formulated in standard $[0, 1]$ space in Eq.~(\ref{eq:psnr}):
+\begin{equation}
+\text{PSNR}_{[0,1]} = 10\log_{10}\left(\frac{1}{\text{MSE}_{[0,1]}}\right) = 10\log_{10}\left(\frac{4}{\text{MSE}_{[-1,1]}}\right)
+\label{eq:psnr}
+\end{equation}
+and Structural Similarity (SSIM)~\cite{wang2004image} evaluated according to Eq.~(\ref{eq:ssim}):
+\begin{equation}
+\text{SSIM}(\mathbf{x}, \hat{\mathbf{x}}) = \frac{(2\mu_{\mathbf{x}}\mu_{\hat{\mathbf{x}}} + C_1)(2\sigma_{\mathbf{x}\hat{\mathbf{x}}} + C_2)}{(\mu_{\mathbf{x}}^2 + \mu_{\hat{\mathbf{x}}}^2 + C_1)(\sigma_{\mathbf{x}}^2 + \sigma_{\hat{\mathbf{x}}}^2 + C_2)}
+\label{eq:ssim}
+\end{equation}
+Distributional alignment is evaluated using Kernel Inception Distance (KID)~\cite{binkowski2018demystifying} as primary metric via Eq.~(\ref{eq:kid}):
+\begin{equation}
+\text{KID} = \mathbb{E}\left[k(\mathbf{u}, \mathbf{u}') + k(\mathbf{v}, \mathbf{v}') - 2k(\mathbf{u}, \mathbf{v})\right]
+\label{eq:kid}
+\end{equation}
+with polynomial kernel $k(\mathbf{u}, \mathbf{v}) = (\frac{1}{d}\mathbf{u}^T\mathbf{v} + 1)^3$, and Fr\'echet Inception Distance (FID)~\cite{heusel2017gans} in Eq.~(\ref{eq:fid}):
+\begin{equation}
+\text{FID} = \|\boldsymbol{\mu}_r - \boldsymbol{\mu}_g\|_2^2 + \text{Tr}\left(\boldsymbol{\Sigma}_r + \boldsymbol{\Sigma}_g - 2(\boldsymbol{\Sigma}_r\boldsymbol{\Sigma}_g)^{1/2}\right)
+\label{eq:fid}
+\end{equation}
+All vision models are trained across seeds 42, 43, and 44 for 200 epochs using Adam~\cite{kingma2014adam} or AdamW optimizers (Table~\ref{tab:hyperparams}). The 200-epoch budget was selected based on validation pilot sweeps with DDPM across 100, 200, 300, and 400 epochs, where validation FID plateaued between 200 epochs ($224.87$) and 300 epochs ($226.81$). Mixed precision (AMP) is enabled for cDCGAN and DDPM, while lightweight autoencoders run in full precision. Sequence models are trained for a separate budget of 1,000 optimization steps. All reported sample standard deviations use $\text{ddof}=1$.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig1_reconstruction_manifold.pdf}
+\caption{Reconstruction and latent manifold evaluation on held-out UCMerced test tiles: (a) Held-out aerial scene denoising across 6 distinct categories restoring Gaussian perturbation ($\sigma=0.15$) by $+7.79$\,dB PSNR (U-Net DAE, Seed 42); (b) Latent manifold interpolation: Spatial $\beta$-VAE latent morph (top row) versus linear pixel blend baseline (bottom row) across $\alpha \in [0, 1]$ (Seed 42).}
+\label{fig:recon_manifold}
+\end{figure*}
+
+\section{Empirical Evaluation and Results}
+
+\subsection{Image Restoration and Clean Reconstruction (Tasks 1 and 2)}
+Table~\ref{tab:restoration} and Fig.~\ref{fig:recon_manifold} summarize held-out evaluations across the 315 test tiles. On Task 1 (denoising under additive noise $\sigma=0.15$), U-Net DAE improves PSNR from $22.57$\,dB to $30.36 \pm 0.20$\,dB ($+7.79$\,dB gain) and SSIM from $0.6752$ to $0.9138 \pm 0.0039$ with a median GPU latency of $3.58$\,ms per tile. Fig.~\ref{fig:recon_manifold}(a) presents qualitative restoration across 6 distinct held-out categories, illustrating noise attenuation and structural recovery from perturbed inputs.
+
+On Task 2 (clean reconstruction), Spatial $\beta$-VAE achieves $31.24 \pm 0.78$\,dB PSNR and $0.9611 \pm 0.0051$ SSIM with $D_{\text{KL}} = 48.82 \pm 1.32$\,nats at $4.78$\,ms median GPU latency. Because Task 1 evaluates noise inversion while Task 2 measures clean autoencoding, their numerical metrics assess distinct objectives. Examining latent interpolation in Fig.~\ref{fig:recon_manifold}(b) reveals that traversing the latent code produces transitions that closely mirror a direct linear pixel blend: 16-channel lateral skip connections pass high-frequency spatial features around the $64\times 8\times 8$ latent bottleneck.
+
+\begin{table}[!t]
+\caption{Image Restoration and Reconstruction Benchmarks (Tasks 1 \& 2)}
+\label{tab:restoration}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+\textbf{Model} & \textbf{PSNR (dB)} & \textbf{SSIM} & \textbf{MSE} & \textbf{Latency (ms)} \\
+\midrule
+Noisy Input & $22.57$ & $0.6752$ & $0.00554$ & — \\
+\addlinespace[2pt]
+U-Net DAE & $\mathbf{30.36}$ & $\mathbf{0.9138}$ & $\mathbf{0.00092}$ & $\mathbf{3.58}$ \\
+ & $\mathbf{\pm 0.20}$ & $\mathbf{\pm 0.0039}$ & $\mathbf{\pm 0.00003}$ & $\mathbf{(1.91)}$ \\
+\addlinespace[2pt]
+Spatial $\beta$-VAE & $31.24$ & $0.9611$ & $0.00076$ & $4.78$ \\
+ & $\pm 0.78$ & $\pm 0.0051$ & $\pm 0.00014$ & $(1.63)$ \\
+\bottomrule
+\end{tabular}
+\vspace{3pt}
+
+\raggedright\scriptsize Note: Noisy input evaluated at $\sigma=0.15$ in $[-1,1]$. Second line reports sample std ($\text{ddof}=1$) or latency IQR. Evaluated on 315 test tiles across 3 seeds on an NVIDIA RTX 4050 GPU.\par
+\end{table}
+
+\subsection{Class-Conditional Aerial Synthesis (Task 3)}
+\begin{table}[!t]
+\caption{Class-Conditional Synthesis Benchmark (Task 3)}
+\label{tab:synthesis}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+\textbf{Model} & \textbf{KID} & \textbf{FID} & \textbf{Probe (\%)} & \textbf{Latency (ms)} \\
+\midrule
+Proj. cDCGAN & $0.1220$ & $259.29$ & $12.47$ & $\mathbf{2.90}$ \\
+ & $\pm 0.0094$ & $\pm 7.77$ & $\pm 11.89$ & $\mathbf{(2.08)}$ \\
+\addlinespace[2pt]
+Cond. DDIM-20 & $\mathbf{0.0996}$ & $\mathbf{226.96}$ & $18.88$ & $202.11$ \\
+ & $\mathbf{\pm 0.0078}$ & $\mathbf{\pm 6.74}$ & $\pm 5.05$ & $(31.66)$ \\
+\bottomrule
+\end{tabular}
+\vspace{3pt}
+
+\raggedright\scriptsize Note: Evaluated on 1,008 samples across 21 classes. Random chance is $4.76\%$; probe attains $97.46\%$ on real clean test tiles. Second line reports sample std ($\text{ddof}=1$) or single-tile latency IQR.\par
+\end{table}
+
+Table~\ref{tab:synthesis} and Fig.~\ref{fig:gen_comp} compare Projection cDCGAN (15.79\,M parameters) against Conditional DDPM/DDIM-20 (2.80\,M parameters) under the uniform 200-epoch budget (9,200 steps). DDIM-20 obtains lower Inception KID ($0.0996 \pm 0.0078$ vs. $0.1220 \pm 0.0094$) and lower FID ($226.96 \pm 6.74$ vs. $259.29 \pm 7.77$) than cDCGAN. Absolute FID scores remain elevated across both architectures due to training on a limited 1,470-image sample without external pretraining, and because FID is computed against 315 test images using 1,008 generated samples.
+
+Evaluating class discrimination via the frozen ResNet-18 probe yields $12.47 \pm 11.89\%$ for cDCGAN and $18.88 \pm 5.05\%$ for DDIM-20 (where random chance across 21 categories is $4.76\%$, and real test tiles reach $97.46\%$). Because these ranges overlap and remain low, neither model generates reliably class-recognizable parcels. Visual inspection in Fig.~\ref{fig:gen_comp} reflects these measurements: cDCGAN samples (Fig.~\ref{fig:gen_comp}(a)) show coarse color distributions and macro-level land patches with limited structural resolution; DDIM-20 samples (Fig.~\ref{fig:gen_comp}(b)) display finer spatial variation but remain grainy and lack coherent parcel geometry. In inference speed, cDCGAN achieves single-pass generation at a median of $2.90$\,ms per tile on GPU, whereas 20-step DDIM requires $202.11$\,ms per tile ($69.7\times$ latency difference).
+
+
 
 \begin{figure}[!t]
-\centerline{\includegraphics[width=0.88\columnwidth]{figures/fig_energy_carbon_breakdown.png}}
-\caption{Empirical energy consumption (kWh) and carbon footprint (g CO$_2$e) across the uniform 50-epoch benchmarking protocol.}
-\label{fig:energy_breakdown}
+\centering
+\includegraphics[width=\columnwidth]{figures/fig2_generative_comparison.pdf}
+\caption{Class-conditional aerial parcel generation ($128\times 128$) across 21 UCMerced scene categories under matched 200-epoch budget: (a) Projection cDCGAN; (b) Conditional DDIM-20. Class order (left to right, top to bottom): agricultural, airplane, baseballdiamond, beach, buildings, chaparral, denseresidential, forest, freeway, golfcourse, harbor, intersection, mediumresidential, mobilehomepark, overpass, parkinglot, river, runway, sparseresidential, storagetanks, tenniscourt.}
+\label{fig:gen_comp}
 \end{figure}
 
-\subsection{Institutional Data Sovereignty}
-Operating on consumer edge hardware eliminates reliance on third-party cloud computing platforms. Regional municipal planning bodies retain strict physical and legal custody over sensitive geospatial cadastral layers, mitigating cross-border data leakage risks.
+\subsection{Document-Split Planning Text (Task 4)}
+Table~\ref{tab:text} summarizes sequence modeling benchmarks across the 43 held-out test documents ($24,456$ characters). The 1-layer CharLSTM attains $0.0914 \pm 0.0011$ cross-entropy ($1.096 \pm 0.001$ perplexity), yielding lower perplexity than the 4-layer MiniGPT ($0.1071 \pm 0.0013$ cross-entropy, $1.113 \pm 0.001$ perplexity). Both neural models outperform the 5-gram baseline ($0.3737$ cross-entropy) and bigram baseline ($2.3007$ cross-entropy). In structural format validation, MiniGPT generates valid recommendation bullet structures in $19.0 \pm 1.0$ out of 20 test prompts ($95.0\%$). However, lexical analysis indicates that 100\% (173/173) of recommendation bullet sentences in test documents appear verbatim within training documents under different ward identifiers. Low perplexity in both models reflects memorization of repetitive regulatory templates rather than generalizable planning reasoning.
 
-\section{Limitations and Future Directions}
-While UrbanGen AI establishes a comprehensive multi-stage framework, three key technical directions will be pursued in future research:
-\begin{enumerate}
-    \item \textbf{Multi-Spectral Satellite Ingestion:} Expanding from 3-band RGB imagery to 12-band European Space Agency (ESA) Sentinel-2 and NASA Landsat surface reflectance streams, incorporating Normalized Difference Vegetation Index (NDVI) and thermal infrared bands for urban heat island mitigation.
-    \item \textbf{Text-Prompted Geometric Diffusion Control:} Implementing cross-attention conditioning in the diffusion backbone to allow planners to guide parcel generation via natural language instructions and cadastral vector shapefiles.
-    \item \textbf{Physics-Informed Microclimate Surrogates:} Coupling Physics-Informed Neural Networks (PINNs) and computational fluid dynamics (CFD) surrogates to evaluate urban wind ventilation corridors and localized thermal dissipation across synthesized structural layouts.
-\end{enumerate}
+\begin{table}[!t]
+\caption{Planning Text Sequence Modeling Benchmark (Task 4)}
+\label{tab:text}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+\textbf{Model} & \textbf{Params} & \textbf{Loss (CE)} & \textbf{Perplexity} & \textbf{BPC} \\
+\midrule
+Bigram Baseline & — & $2.3007$ & $9.981$ & $3.3192$ \\
+5-Gram Baseline & — & $0.3737$ & $1.453$ & $0.5392$ \\
+\addlinespace[2pt]
+CharLSTM (1L) & $0.42$\,M & $\mathbf{0.0914}$ & $\mathbf{1.096}$ & $\mathbf{0.1318}$ \\
+ & & $\mathbf{\pm 0.0011}$ & $\mathbf{\pm 0.001}$ & $\mathbf{\pm 0.0015}$ \\
+\addlinespace[2pt]
+MiniGPT (4L) & $3.23$\,M & $0.1071$ & $1.113$ & $0.1546$ \\
+ & & $\pm 0.0013$ & $\pm 0.001$ & $\pm 0.0019$ \\
+\bottomrule
+\end{tabular}
+\vspace{3pt}
+
+\raggedright\scriptsize Note: Evaluated on 43 held-out test documents ($24,456$ chars). Second line reports sample std ($\text{ddof}=1$). Template format pass: MiniGPT achieves $19.0 \pm 1.0 / 20$ ($95.0\%$). BPC denotes bits-per-character.\par
+\end{table}
+
+\subsection{Hardware Telemetry and Computational Footprint}
+Table~\ref{tab:hardware} reports continuous NVML hardware logging across all training runs. Runtime and average power varied across seeds, but cumulative training energy remained consistent: $3.99 \pm 0.26$\,Wh for U-Net AE and $3.69 \pm 0.21$\,Wh for Spatial $\beta$-VAE, compared to $30.94 \pm 0.90$\,Wh for cDCGAN and $31.35 \pm 1.00$\,Wh for Conditional DDPM. Text sequence models completed 1,000 optimization steps with minimal footprint ($0.11 \pm 0.02$\,Wh for CharLSTM and $0.72 \pm 0.02$\,Wh for MiniGPT).
+
+\begin{table}[!t]
+\caption{Empirical Hardware Telemetry Across Evaluated Models}
+\label{tab:hardware}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+\textbf{Model} & \textbf{Budget} & \textbf{Duration (min)} & \textbf{Power (W)} & \textbf{Energy (Wh)} \\
+\midrule
+U-Net AE & 200 ep & $9.14 \pm 2.05$ & $27.03 \pm 5.57$ & $3.99 \pm 0.26$ \\
+Spatial $\beta$-VAE & 200 ep & $8.60 \pm 4.24$ & $29.72 \pm 12.12$ & $3.69 \pm 0.21$ \\
+cDCGAN & 200 ep & $45.14 \pm 4.29$ & $41.33 \pm 3.16$ & $30.94 \pm 0.90$ \\
+DDIM-20 & 200 ep & $41.77 \pm 5.42$ & $45.40 \pm 4.23$ & $31.35 \pm 1.00$ \\
+CharLSTM & 1k st & $0.53 \pm 0.18$ & $13.78 \pm 6.18$ & $0.11 \pm 0.02$ \\
+MiniGPT & 1k st & $0.91 \pm 0.06$ & $47.26 \pm 1.37$ & $0.72 \pm 0.02$ \\
+ResNet-18 Probe & 50 ep & $3.68$ & $32.91$ & $2.02$ \\
+\bottomrule
+\end{tabular}
+\vspace{3pt}
+
+\raggedright\scriptsize Note: Continuous NVML logging at 0.5\,s intervals across 3 seeds on an NVIDIA GeForce RTX 4050 Laptop GPU (50\,W TGP). ResNet-18 probe trained once.\par
+\end{table}
+
+\section{Discussion}
+\textit{Distributional Scores vs. Classifier Probing}: A marked divergence emerges between feature metrics and semantic recognition. Conditional DDIM-20 achieves lower KID ($0.0996$ vs. $0.1220$) and FID ($226.96$ vs. $259.29$) than Projection cDCGAN, indicating closer Inception feature alignment. However, audited by the frozen ResNet-18 probe, DDIM-20 achieves only $18.88 \pm 5.05\%$ recognition and cDCGAN attains $12.47 \pm 11.89\%$, both near chance ($4.76\%$). This may reflect that under limited edge training horizons without pretraining, reverse diffusion prioritizes local textural patterns over globally coherent parcel layouts.
+
+\textit{Latent Continuity vs. Skip Dominance}: In Spatial $\beta$-VAE, interpolating between latent vectors closely approximates a linear pixel blend (Fig.~\ref{fig:recon_manifold}(b)). Comparing the latent trajectory against direct pixel blending across $\alpha \in [0.2, 0.8]$ yields $34.71$\,dB PSNR and $0.0142$ MAE ($3.63$ / 255 levels) for the depicted pair, and $32.06 \pm 2.24$\,dB PSNR with $0.0191 \pm 0.0053$ MAE ($4.88 \pm 1.35$ / 255 levels) across 50 test pairs. The 16-channel lateral skips transmit spatial details directly around the $64\times 8\times 8$ latent bottleneck, compromising topological exploration. While anomaly detection using VAEs~\cite{an2015variational} or adversarial autoencoders~\cite{akcay2018ganomaly} has been explored for spatial ranking, without ground-truth violation labels, low-capacity autoencoders cannot reliably separate anomalies from reconstruction variance.
+
+\textit{Failure Modes in Edge Synthesis}: Visual examination identifies observable limitations across models: (1) cDCGAN displays boundary blurring and mode blending, producing muted land patches with limited fine-grained geometry; (2) DDIM-20 exhibits persistent background graininess and lacks coherent parcel outlines; and (3) text sequence models achieve low perplexity by memorizing repetitive statutory templates rather than acquiring generalizable planning semantics.
+
+\section{Ethical Considerations and Limitations}
+Local edge execution preserves data sovereignty by avoiding external transmission of municipal records. However, several limitations must be acknowledged: (1) UCMerced imagery depicts aerial features typical of United States infrastructure and does not generalize to informal settlements or arid terrains without domain adaptation; (2) Spatial $\beta$-VAE skip connections bypass latent representations during morphing; (3) patch anomaly ranking via global reconstruction error yields near-chance AUROC ($0.5993 \pm 0.0328$), indicating that global MSE cannot substitute for localized structural anomaly detection; and (4) generated planning text provides formatted regulatory drafts that require expert legal verification.
 
 \section{Conclusion}
-This article introduced \textbf{UrbanGen AI}, an end-to-end, edge-deployable multi-stage deep generative framework engineered to bridge the methodological divide between raw satellite remote sensing observation and statutory municipal spatial planning. By establishing a synchronized cooperative pipeline coordinating six specialized deep neural architectures under a standardized 50-epoch benchmarking protocol on the USGS UCMerced LandUse dataset, this investigation provides comprehensive, rigorous answers to each stated Problem Statement (PS1--PS4) and Research Question (RQ1--RQ4).
-
-\subsection{Synthesis of Research Findings and Problem Resolutions}
-\noindent\textbf{1) Resolution of PS1 (Signal Restoration and Boundary Retention via Skip Connections):}
-The empirical results conclusively resolve Problem Statement 1 and answer RQ1. Classical bottleneck autoencoders severely attenuate high-frequency spatial gradients, resulting in geometric blur across building footprints and property cadastres. By implementing a 4-stage hierarchical U-Net architecture with multi-scale lateral skip connections, our Denoising Autoencoder achieves 29.65\,dB PSNR (+7.0\,dB gain over severely degraded baselines) and an SSIM of 0.8649 under heavy optical noise ($\sigma = 0.15$). Ablation experiments confirmed that multi-scale skip connections provide direct gradient highways that preserve crisp orthogonal street networks and structural parcel boundaries with an edge inference latency of only 8.4\,ms.
-
-\noindent\textbf{2) Resolution of PS2 (Topological Manifold Navigation and Anomaly Detection):}
-Addressing Problem Statement 2 and RQ2, the integration of a Spatial $\beta$-VAE successfully preserves 2D geospatial locality by retaining an explicit 3D tensor latent representation $\mathbb{R}^{64 \times 8 \times 8}$ (4,096 dimensions), overcoming the spatial collapse inherent to conventional 1D flat latent vectors. Under a calibrated Pareto objective ($\beta = 10^{-4}$), the model prevents posterior collapse ($D_{\text{KL}} = 60.72$\,nats) while achieving 27.49\,dB PSNR. Furthermore, utilizing reconstruction disparity maps ($>3\sigma$ threshold) provides an effective unsupervised anomaly detection mechanism that accurately identifies unpermitted municipal encroachments and illegal structural deviations.
-
-\noindent\textbf{3) Resolution of PS3 (Dual-Modality Synthesis and Autonomous Semantic Auditing):}
-To resolve the operational dilemmas of generative synthesis outlined in Problem Statement 3 and RQ3, UrbanGen AI coordinates two complementary generative paradigms evaluated by an independent, frozen semantic auditor. The Residual Class-Conditional DCGAN, stabilized via Spectral Normalization and projection conditioning, achieves ultra-fast inference (32.0\,ms) with a 99.40\% intended-class proxy recognition rate, making it ideal for interactive real-time zoning scenario drafting. Concurrently, the Conditional DDPM, accelerated by a 20-step deterministic DDIM sampler, delivers photorealistic structural crispness in 1.82\,s ($15.6\times$ faster than 1000-step ancestral sampling) while completely avoiding adversarial mode collapse. Crucially, the deployment of a frozen ImageNet-adapted ResNet-18 classifier (98.10\% validation accuracy, 87.30\% held-out test accuracy, 0.9784 Macro F1) establishes an objective, mathematical auditing barrier that replaces subjective human visual inspection with quantitative semantic fidelity verification.
-
-\noindent\textbf{4) Resolution of PS4 (Cross-Modal Regulatory Policy Formulation):}
-Resolving Problem Statement 4 and RQ4, our domain-specialized 4-layer Pre-LayerNorm Causal Transformer (MiniGPT) bridges the epistemic disconnect between raster vision analytics and statutory municipal governance. Trained from scratch on local development control regulations, MiniGPT achieves a near-theoretical validation perplexity of 1.110 (0.1505 bits/character). Direct conditioning on spatial classification labels and anomaly flags enables the network to translate quantitative visual telemetry directly into legally compliant Floor Space Index (FSI) allocations and environmental setback bylaws without hallucinating non-existent statutes.
-
-\subsection{Architectural Paradigm Shift: Closed-Loop Cooperative Auditing}
-A core conceptual contribution of this work is demonstrating that municipal spatial intelligence cannot rely upon isolated, standalone neural models. Unsupervised generative models require objective semantic constraints; discriminative classifiers require noise-free input rasters; and vision analytics require structured linguistic translation to be actionable. By organizing six specialized models into a synchronized cooperative pipeline where the output of each stage feeds the next and is continuously audited by a frozen classifier, UrbanGen AI transforms remote sensing from a retrospective, manual observation tool into an autonomous, proactive, closed-loop spatial simulation engine.
-
-\subsection{Edge Feasibility, Green AI Computing, and Municipal Data Sovereignty}
-Addressing the critical institutional requirements of municipal planning authorities, the entire multi-model suite (40.63\,M parameters, $<256$\,MB active VRAM) was trained and benchmarked entirely on consumer edge hardware (NVIDIA GeForce RTX 4050 Laptop GPU, 6\,GB VRAM, 75\,W TGP). Over the uniform 50-epoch benchmarking protocol, the complete framework required only 68.9 cumulative minutes of training, consumed 0.112\,kWh of electrical energy, and generated only 79.1\,g CO$_2$e under regional grid carbon accounting. Local air-gapped execution eliminates reliance on cloud server clusters, guaranteeing complete institutional data sovereignty over sensitive municipal cadastral records and preventing cross-border geospatial data leakage.
-
-\subsection{Governance Boundaries and Human-in-the-Loop Safeguards}
-Finally, this research establishes strict operational boundaries for responsible municipal artificial intelligence. Generative parcel simulations and synthesized regulatory bylaws are strictly designed as consultative decision support tools for certified urban architects and city administrators. Autonomous legal enforcement, property demolition sanctioning, and punitive zoning citations are prohibited by system architecture. By maintaining humans firmly in the loop, UrbanGen AI provides an empirically verified, secure, and sustainable foundation for next-generation urban digital twins and computational municipal governance.
+Under a matched 200-epoch edge budget across three random seeds, generative models exhibit distinct trade-offs: U-Net DAE delivers reliable restoration ($+7.79$\,dB PSNR gain at $3.58$\,ms latency), while Spatial $\beta$-VAE clean reconstruction ($31.24$\,dB) is dominated by lateral skip connections during latent morphing. Conditional DDIM-20 achieves lower KID and FID than Projection cDCGAN ($0.0996$ vs. $0.1220$), but requires $69.7\times$ higher latency ($202.11$\,ms vs. $2.90$\,ms); both fail to achieve high recognition under a classifier probe. Sequence models achieve low perplexity by memorizing repetitive statutory templates. Future work will investigate synthetic parcels as data augmentation for classification following clinical paradigms~\cite{kharkate2026skingen}, extend horizons to multi-spectral foundation models~\cite{jakubik2023foundation}, and evaluate classifier-free guidance.
 
 \section*{Acknowledgment}
-The authors express their gratitude to the Department of Computer Engineering at the MIT Academy of Engineering, Pune, for providing institutional computing facilities and research infrastructure.
+The authors thank the Department of Computer Engineering at MIT Academy of Engineering, Pune, India, for providing computational facilities and experimental workstation access. Reproducible training scripts and checkpoints are maintained in the project repository.
 
-\begin{thebibliography}{00}
-\bibitem{weng2002remote} Q. Weng, ``Land use change analysis in the Zhujiang Delta of China using satellite remote sensing, GIS and stochastic modelling,'' \textit{J. Environ. Manage.}, vol. 64, no. 3, pp. 273--284, 2002.
-\bibitem{batty2013new} M. Batty, \textit{The New Science of Cities}. Cambridge, MA, USA: MIT Press, 2013.
-\bibitem{benediktsson2015remote} J. A. Benediktsson, V. Akbari, and G. Camps-Valls, ``Remote sensing for smart cities,'' \textit{IEEE Geosci. Remote Sens. Mag.}, vol. 3, no. 4, pp. 6--7, 2015.
-\bibitem{lecun2015deep} Y. LeCun, Y. Bengio, and G. Hinton, ``Deep learning,'' \textit{Nature}, vol. 521, no. 7553, pp. 436--444, 2015.
-\bibitem{zhu2017deep} X. X. Zhu et al., ``Deep learning in remote sensing: A comprehensive review and list of resources,'' \textit{IEEE Geosci. Remote Sens. Mag.}, vol. 5, no. 4, pp. 8--36, 2017.
-\bibitem{chen2023remote} Z. Chen et al., ``Remote-Diffusion: Generating high-resolution remote sensing images with diffusion models,'' \textit{IEEE Trans. Geosci. Remote Sens.}, vol. 61, pp. 1--15, 2023.
-\bibitem{chen2023generative} Y. Chen, S. Lu, and B. Huang, ``Generative artificial intelligence in remote sensing: A systematic review,'' \textit{ISPRS J. Photogramm. Remote Sens.}, vol. 204, pp. 1--21, 2023.
-\bibitem{mane2026edugen} S. Mane, ``EduGen: A multi-model generative AI framework for dynamic educational resource synthesis,'' in \textit{Proc. IEEE Int. Conf. Convergence in Computing Technology (I3CTCON)}, 2026, doi: 10.1109/I3CTCON68242.2026.11507192.
-\bibitem{mane2026colorization} S. Mane, ``Comparative analysis of generative AI models for image colorization,'' in \textit{Proc. IEEE Int. Conf. Convergence in Computing Technology (I3CTCON)}, 2026, doi: 10.1109/I3CTCON68242.2026.11507916.
-\bibitem{mane2026unified} S. Mane, ``A unified generative AI system for synthetic image creation and detection,'' in \textit{Proc. IEEE Int. Conf. Convergence in Computing Technology (I3CTCON)}, 2026, doi: 10.1109/I3CTCON68242.2026.11507145.
-\bibitem{kharkate2026skingen} S. Kharkate and S. Mane, ``Generative AI-based synthetic data generation for skin disease classification using VAE, GAN, and diffusion models,'' in \textit{Proc. IEEE Int. Conf. Convergence in Computing Technology (I3CTCON)}, 2026, doi: 10.1109/I3CTCON68242.2026.11507289.
-\bibitem{cheng2017remote} G. Cheng, J. Han, and X. Lu, ``Remote sensing image scene classification: Benchmark and state of the art,'' \textit{Proc. IEEE}, vol. 105, no. 10, pp. 1865--1883, 2017.
-\bibitem{yang2010bag} Y. Yang and S. Newsam, ``Bag-of-visual-words and spatial extensions for land-use classification,'' in \textit{Proc. 18th ACM SIGSPATIAL Int. Conf. Adv. Geogr. Inf. Syst.}, 2010, pp. 270--279.
-\bibitem{he2016deep} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image recognition,'' in \textit{Proc. IEEE CVPR}, 2016, pp. 770--778.
-\bibitem{tuia2016domain} D. Tuia et al., ``Domain adaptation in remote sensing: An overview,'' \textit{IEEE Geosci. Remote Sens. Mag.}, vol. 4, no. 2, pp. 41--57, 2016.
-\bibitem{vincent2008extracting} P. Vincent, H. Larochelle, Y. Bengio, and P.-A. Manzagol, ``Extracting and composing robust features with denoising autoencoders,'' in \textit{Proc. 25th Int. Conf. Mach. Learn. (ICML)}, 2008, pp. 1096--1103.
-\bibitem{zhang2017beyond} K. Zhang, W. Zuo, Y. Chen, D. Meng, and L. Zhang, ``Beyond a Gaussian denoiser: Residual learning of deep CNN for image denoising,'' \textit{IEEE Trans. Image Process.}, vol. 26, no. 7, pp. 3142--3155, 2017.
-\bibitem{ronneberger2015u} O. Ronneberger, P. Fischer, and T. Brox, ``U-Net: Convolutional networks for biomedical image segmentation,'' in \textit{Proc. MICCAI}, 2015, pp. 234--241.
-\bibitem{liang2021swinir} J. Liang, J. Cao, G. Sun, K. Zhang, L. Van Gool, and R. Timofte, ``SwinIR: Image restoration using swin transformer,'' in \textit{Proc. IEEE/CVF ICCV Workshops}, 2021, pp. 1833--1844.
-\bibitem{chen2023activating} X. Chen et al., ``Activating more pixels in image restoration transformer,'' in \textit{Proc. IEEE/CVF CVPR}, 2023, pp. 22367--22377.
-\bibitem{anwar2019real} S. Anwar and N. Barnes, ``Real image denoising with feature attention,'' in \textit{Proc. IEEE/CVF ICCV}, 2019, pp. 3155--3164.
-\bibitem{krizhevsky2012imagenet} A. Krizhevsky, I. Sutskever, and G. E. Hinton, ``ImageNet classification with deep convolutional neural networks,'' in \textit{Adv. Neural Inf. Process. Syst.}, vol. 25, 2012, pp. 1097--1105.
-\bibitem{kingma2014adam} D. P. Kingma and J. Ba, ``Adam: A method for stochastic optimization,'' in \textit{Proc. ICLR}, 2015.
-\bibitem{kingma2013auto} D. P. Kingma and M. Welling, ``Auto-encoding variational Bayes,'' in \textit{Proc. ICLR}, 2014.
-\bibitem{higgins2017beta} I. Higgins et al., ``$\beta$-VAE: Learning basic visual concepts with a constrained variational framework,'' in \textit{Proc. ICLR}, 2017.
-\bibitem{an2015variational} J. An and S. Cho, ``Variational autoencoder based anomaly detection using reconstruction probability,'' \textit{Spec. Lect. IE}, vol. 2, no. 1, pp. 1--18, 2015.
-\bibitem{akcay2018ganomaly} S. Akcay, A. Atapour-Abarghouei, and T. P. Breckon, ``GANomaly: Semi-supervised anomaly detection via adversarial training,'' in \textit{Proc. ACCV}, 2018, pp. 622--637.
-\bibitem{goodfellow2014generative} I. Goodfellow et al., ``Generative adversarial nets,'' in \textit{Adv. Neural Inf. Process. Syst.}, vol. 27, 2014, pp. 2672--2680.
-\bibitem{radford2015unsupervised} A. Radford, L. Metz, and S. Chintala, ``Unsupervised representation learning with deep convolutional generative adversarial networks,'' in \textit{Proc. ICLR}, 2016.
-\bibitem{mirza2014conditional} M. Mirza and S. Osindero, ``Conditional generative adversarial nets,'' \textit{arXiv:1411.1784}, 2014.
-\bibitem{miyato2018spectral} T. Miyato, T. Kataoka, M. Koyama, and Y. Yoshida, ``Spectral normalization for generative adversarial networks,'' in \textit{Proc. ICLR}, 2018.
-\bibitem{miyato2018cgans} T. Miyato and M. Koyama, ``cGANs with projection discriminator,'' in \textit{Proc. ICLR}, 2018.
-\bibitem{odena2017conditional} A. Odena, C. Olah, and J. Shlens, ``Conditional image synthesis with auxiliary classifier GANs,'' in \textit{Proc. ICML}, 2017, pp. 2642--2651.
-\bibitem{gulrajani2017improved} I. Gulrajani, F. Ahmed, M. Arjovsky, V. Dumoulin, and A. C. Courville, ``Improved training of Wasserstein GANs,'' in \textit{Adv. Neural Inf. Process. Syst.}, vol. 30, 2017.
-\bibitem{karras2020training} T. Karras et al., ``Training generative adversarial networks with limited data,'' in \textit{Adv. Neural Inf. Process. Syst.}, vol. 33, 2020, pp. 12104--12114.
-\bibitem{sohl2015deep} J. Sohl-Dickstein, E. Weiss, N. Khanwalkar, and S. Ganguli, ``Deep unsupervised learning using nonequilibrium thermodynamics,'' in \textit{Proc. ICML}, 2015, pp. 2256--2265.
-\bibitem{ho2020denoising} J. Ho, A. Jain, and P. Abbeel, ``Denoising diffusion probabilistic models,'' in \textit{Adv. Neural Inf. Process. Syst.}, vol. 33, 2020, pp. 6840--6851.
-\bibitem{song2020denoising} J. Song, C. Meng, and S. Ermon, ``Denoising diffusion implicit models,'' in \textit{Proc. ICLR}, 2021.
-\bibitem{dhariwal2021diffusion} P. Dhariwal and A. Nichol, ``Diffusion models beat GANs on image synthesis,'' in \textit{Adv. Neural Inf. Process. Syst.}, vol. 34, 2021, pp. 8780--8794.
-\bibitem{tan2024geodiffusion} X. Tan et al., ``GeoDiffusion: Text-prompted geometric control for remote sensing image generation,'' \textit{IEEE Trans. Geosci. Remote Sens.}, vol. 62, pp. 1--14, 2024.
-\bibitem{vaswani2017attention} A. Vaswani et al., ``Attention is all you need,'' in \textit{Adv. Neural Inf. Process. Syst.}, vol. 30, 2017, pp. 5998--6008.
-\bibitem{radford2019language} A. Radford et al., ``Language models are unsupervised multitask learners,'' \textit{OpenAI Blog}, vol. 1, no. 8, p. 9, 2019.
-\bibitem{schwartz2020green} R. Schwartz, J. Dodge, N. A. Smith, and O. Etzioni, ``Green AI,'' \textit{Commun. ACM}, vol. 63, no. 12, pp. 54--63, 2020.
-\bibitem{cong2022satmae} Y. Cong et al., ``SatMAE: Pre-training transformers for temporal and multi-spectral satellite imagery,'' in \textit{Adv. Neural Inf. Process. Syst.}, vol. 35, 2022, pp. 197--211.
-\bibitem{jakubik2023foundation} J. Jakubik et al., ``Foundation models for generalist geospatial artificial intelligence,'' \textit{arXiv:2310.18660}, 2023.
+\begin{thebibliography}{36}
+\bibitem{cong2022satmae} Y. Cong et al., ``SatMAE: Pre-training transformers for temporal and multi-spectral satellite imagery,'' in \textit{Adv. Neural Inf. Process. Syst.}, 2022, arXiv:2207.08051.
+
+\bibitem{jakubik2023foundation} J. Jakubik et al., ``Foundation models for generalist geospatial artificial intelligence,'' arXiv:2310.18660, 2023.
+
+\bibitem{sebaq2023rsdiff} A. Sebaq and M. ElHelw, ``RSDiff: Remote sensing image generation from text using diffusion model,'' arXiv:2309.02455, 2023.
+
+\bibitem{tang2024crsdiff} D. Tang, X. Cao, X. Hou, Z. Jiang, and D. Meng, ``CRS-Diff: Controllable generative remote sensing foundation model,'' arXiv:2403.11614, 2024.
+
+\bibitem{khanna2024diffusionsat} S. Khanna et al., ``DiffusionSat: A generative foundation model for satellite imagery,'' in \textit{Proc. ICLR}, 2024, arXiv:2312.03606.
+
+\bibitem{liu2024diffusion} Y. Liu, J. Yue, S. Xia, P. Ghamisi, W. Xie, and L. Fang, ``Diffusion models meet remote sensing: Principles, methods, and perspectives,'' arXiv:2404.08926, 2024.
+
+\bibitem{mane2026edugen} S. Mane et al., ``EduGen: A multi-model generative AI framework for dynamic educational resource synthesis,'' in \textit{Proc. IEEE I3CTCON}, 2026, doi:10.1109/I3CTCON68242.2026.11507192.
+
+\bibitem{mane2026colorization} S. Mane, ``Comparative analysis of generative AI models for image colorization,'' in \textit{Proc. IEEE I3CTCON}, 2026, doi:10.1109/I3CTCON68242.2026.11507916.
+
+\bibitem{he2016deep} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image recognition,'' in \textit{Proc. IEEE CVPR}, 2016, arXiv:1512.03385.
+
+\bibitem{mane2026unified} S. Mane, ``A unified generative AI system for synthetic image creation and detection,'' in \textit{Proc. IEEE I3CTCON}, 2026, doi:10.1109/I3CTCON68242.2026.11507145.
+
+\bibitem{ronneberger2015u} O. Ronneberger, P. Fischer, and T. Brox, ``U-Net: Convolutional networks for biomedical image segmentation,'' in \textit{Proc. MICCAI}, 2015, pp. 234--241, arXiv:1505.04597.
+
+\bibitem{liang2021swinir} J. Liang et al., ``SwinIR: Image restoration using Swin transformer,'' in \textit{Proc. IEEE/CVF ICCV Workshops}, 2021, arXiv:2108.10257.
+
+\bibitem{chen2023activating} X. Chen et al., ``Activating more pixels in image super-resolution transformer,'' in \textit{Proc. IEEE/CVF CVPR}, 2023, arXiv:2205.04437.
+
+\bibitem{vincent2008extracting} P. Vincent, H. Larochelle, Y. Bengio, and P.-A. Manzagol, ``Extracting and composing noise-tolerant features with denoising autoencoders,'' in \textit{Proc. ICML}, 2008, pp. 1096--1103, doi:10.1145/1390156.1390294.
+
+\bibitem{kingma2013auto} D. P. Kingma and M. Welling, ``Auto-encoding variational Bayes,'' in \textit{Proc. ICLR}, 2014, arXiv:1312.6114.
+
+\bibitem{higgins2017beta} I. Higgins et al., ``beta-VAE: Learning basic visual concepts with a constrained variational framework,'' in \textit{Proc. ICLR}, 2017.
+
+\bibitem{radford2015unsupervised} A. Radford, L. Metz, and S. Chintala, ``Unsupervised representation learning with deep convolutional generative adversarial networks,'' in \textit{Proc. ICLR}, 2016, arXiv:1511.06434.
+
+\bibitem{mirza2014conditional} M. Mirza and S. Osindero, ``Conditional generative adversarial nets,'' arXiv:1411.1784, 2014.
+
+\bibitem{gulrajani2017improved} I. Gulrajani et al., ``Improved training of Wasserstein GANs,'' in \textit{Adv. Neural Inf. Process. Syst.}, 2017, arXiv:1704.00028.
+
+\bibitem{karras2020training} T. Karras et al., ``Training generative adversarial networks with limited data,'' in \textit{Adv. Neural Inf. Process. Syst.}, 2020, arXiv:2006.06676.
+
+\bibitem{miyato2018spectral} T. Miyato, T. Kataoka, M. Koyama, and Y. Yoshida, ``Spectral normalization for generative adversarial networks,'' in \textit{Proc. ICLR}, 2018, arXiv:1802.05957.
+
+\bibitem{miyato2018cgans} T. Miyato and M. Koyama, ``cGANs with projection discriminator,'' in \textit{Proc. ICLR}, 2018, arXiv:1802.05637.
+
+\bibitem{ho2020denoising} J. Ho, A. Jain, and P. Abbeel, ``Denoising diffusion probabilistic models,'' in \textit{Adv. Neural Inf. Process. Syst.}, 2020, arXiv:2006.11239.
+
+\bibitem{dhariwal2021diffusion} P. Dhariwal and A. Nichol, ``Diffusion models beat GANs on image synthesis,'' in \textit{Adv. Neural Inf. Process. Syst.}, 2021, arXiv:2105.05233.
+
+\bibitem{song2020denoising} J. Song, C. Meng, and S. Ermon, ``Denoising diffusion implicit models,'' in \textit{Proc. ICLR}, 2021, arXiv:2010.02502.
+
+\bibitem{vaswani2017attention} A. Vaswani et al., ``Attention is all you need,'' in \textit{Adv. Neural Inf. Process. Syst.}, 2017, arXiv:1706.03762.
+
+\bibitem{radford2019language} A. Radford et al., ``Language models are unsupervised multitask learners,'' \textit{OpenAI Blog}, 2019.
+
+\bibitem{hochreiter1997long} S. Hochreiter and J. Schmidhuber, ``Long short-term memory,'' \textit{Neural Comput.}, vol. 9, no. 8, pp. 1735--1780, 1997.
+
+\bibitem{kharkate2026skingen} S. Kharkate and S. Mane, ``Generative AI-based synthetic data generation for skin disease classification using VAE, GAN, and diffusion models,'' in \textit{Proc. IEEE I3CTCON}, 2026, doi:10.1109/I3CTCON68242.2026.11507289.
+
+\bibitem{yang2010bag} Y. Yang and S. Newsam, ``Bag-of-visual-words and spatial extensions for land-use classification,'' in \textit{Proc. ACM SIGSPATIAL}, 2010, doi:10.1145/1869790.1869829.
+
+\bibitem{wang2004image} Z. Wang, A. C. Bovik, H. R. Sheikh, and E. P. Simoncelli, ``Image quality assessment: From error visibility to structural similarity,'' \textit{IEEE Trans. Image Process.}, vol. 13, no. 4, pp. 600--612, 2004.
+
+\bibitem{binkowski2018demystifying} M. Bi{\'n}kowski, D. J. Sutherland, M. Arbel, and A. Gretton, ``Demystifying MMD GANs,'' in \textit{Proc. ICLR}, 2018.
+
+\bibitem{heusel2017gans} M. Heusel, H. Ramsauer, T. Unterthiner, B. Nessler, and S. Hochreiter, ``GANs trained by a two time-scale update rule converge to a local Nash equilibrium,'' in \textit{Adv. Neural Inf. Process. Syst.}, 2017, pp. 6626--6637.
+
+\bibitem{kingma2014adam} D. P. Kingma and J. Ba, ``Adam: A method for stochastic optimization,'' in \textit{Proc. ICLR}, 2015, arXiv:1412.6980.
+
+\bibitem{an2015variational} J. An and S. Cho, ``Variational autoencoder based anomaly detection using reconstruction probability,'' \textit{SNU Data Mining Center Tech. Rep.}, 2015.
+
+\bibitem{akcay2018ganomaly} S. Akcay, A. Atapour-Abarghouei, and T. P. Breckon, ``GANomaly: Semi-supervised anomaly detection via adversarial training,'' in \textit{Proc. ACCV}, 2018, arXiv:1805.06725.
 \end{thebibliography}
-
-\begin{IEEEbiographynophoto}{Abhay Bhise}
-is currently pursuing the B.Tech. degree in Computer Engineering at the Department of Computer Engineering, MIT Academy of Engineering, Pune, India. His research interests include deep generative models, computer vision for remote sensing, Green AI computing, and edge system architectures.
-\end{IEEEbiographynophoto}
-
-\begin{IEEEbiographynophoto}{Disha Satpute}
-is currently pursuing the B.Tech. degree in Computer Engineering at the Department of Computer Engineering, MIT Academy of Engineering, Pune, India. Her research focuses on deep learning, geospatial data analytics, and computational urban planning.
-\end{IEEEbiographynophoto}
-
-\begin{IEEEbiographynophoto}{Vaishnavi Phad}
-is currently pursuing the B.Tech. degree in Computer Engineering at the Department of Computer Engineering, MIT Academy of Engineering, Pune, India. Her research interests center on variational autoencoders, generative adversarial networks, and remote sensing image restoration.
-\end{IEEEbiographynophoto}
-
-\begin{IEEEbiographynophoto}{Vedant Ingle}
-is currently pursuing the B.Tech. degree in Computer Engineering at the Department of Computer Engineering, MIT Academy of Engineering, Pune, India. His research interests include diffusion models, neural network optimization, and cloud-native edge deployment architectures.
-\end{IEEEbiographynophoto}
-
-\begin{IEEEbiographynophoto}{Prof. Savita Mane}
-(Senior Member, IEEE) is an Associate Professor with the Department of Computer Engineering, MIT Academy of Engineering, Pune, India. She has authored numerous research publications in peer-reviewed international journals and IEEE conferences. Her primary research expertise includes machine learning, deep generative artificial intelligence, medical imaging, and computational intelligence.
-\end{IEEEbiographynophoto}
-
-\begin{IEEEbiographynophoto}{Prof. Pramod D. Ganjewar}
-(Member, IEEE) is an Associate Professor with the Department of Computer Engineering, MIT Academy of Engineering, Pune, India. His research domains encompass distributed computing, secure edge architectures, and intelligent systems engineering.
-\end{IEEEbiographynophoto}
 
 \end{document}

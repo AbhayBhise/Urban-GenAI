@@ -1,0 +1,13 @@
+{
+  "parameters": 11187285,
+  "epochs": 50,
+  "best_val_acc_pct": 98.09523809523809,
+  "test_acc_pct": 97.46031761169434,
+  "test_macro_f1": 0.9745422918889469,
+  "telemetry": {
+    "wall_min": 3.677702018333366,
+    "avg_power_w": 32.91031161473089,
+    "energy_wh": 2.0172386574912635,
+    "n_samples": 353
+  }
+}

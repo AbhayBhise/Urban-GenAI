@@ -88,9 +88,24 @@ Untitled0.ipynb
 
 # Scratch and test files
 scratch/
+archive/external_docs/
+hf_space_deploy/
 plantuml.jar
 test_*.svg
 *.tmp
 ~$*
 
+# LaTeX intermediate build files
+*.aux
+*.out
+*.toc
+*.bbl
+*.blg
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+paper_package/rendered_pages/
+paper_package/test_*
+
 *.zip
+!paper_package/UrbanGenAI_Paper_Overleaf.zip
