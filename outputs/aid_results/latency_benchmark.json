@@ -1,0 +1,38 @@
+{
+  "device": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "protocol": "50 warmup, 500 timed (100 for DDIM-50), batch size 1, synchronized CUDA events",
+  "benchmarks": {
+    "ae": {
+      "median_ms": 5.93,
+      "iqr_ms": 0.95,
+      "q25_ms": 5.45,
+      "q75_ms": 6.4,
+      "iterations": 500,
+      "model": "U-Net Denoising AE"
+    },
+    "vae": {
+      "median_ms": 7.01,
+      "iqr_ms": 1.43,
+      "q25_ms": 6.24,
+      "q75_ms": 7.67,
+      "iterations": 500,
+      "model": "Spatial beta-VAE"
+    },
+    "cdcgan": {
+      "median_ms": 3.71,
+      "iqr_ms": 1.4,
+      "q25_ms": 2.71,
+      "q75_ms": 4.11,
+      "iterations": 500,
+      "model": "Projection cDCGAN Generator"
+    },
+    "ddim50": {
+      "median_ms": 656.24,
+      "iqr_ms": 75.0,
+      "q25_ms": 613.32,
+      "q75_ms": 688.33,
+      "iterations": 100,
+      "model": "Conditional DDPM (50-step DDIM, pure FP32)"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "checkpoint": "Epoch 100 (best checkpoint)",
+  "sampler": "Fixed FP32 DDIM",
+  "steps": 50,
+  "clamped_intermediate": true,
+  "val_fid": 402.6644231963353,
+  "val_kid": 0.3791497051715851,
+  "probe_rec_pct": 3.333333507180214,
+  "comparison_pilot_fp16_s20": {
+    "val_fid": 164.1,
+    "val_kid": 0.0925,
+    "probe_rec_pct": 15.87
+  }
+}

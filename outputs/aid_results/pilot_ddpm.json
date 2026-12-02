@@ -1,0 +1,38 @@
+{
+  "model": "Conditional DDPM (DDIM-20)",
+  "dataset": "AID",
+  "classes": 30,
+  "seed": 42,
+  "checkpoints": {
+    "50": {
+      "epoch": 50,
+      "val_fid": 185.1356215887994,
+      "val_kid": 0.12446335703134537,
+      "probe_rec_pct": 19.79999989271164,
+      "elapsed_gpu_min": 53.772693516667154,
+      "grid_image": "ddpm_grid_ep50.png"
+    },
+    "100": {
+      "epoch": 100,
+      "val_fid": 164.1026496261606,
+      "val_kid": 0.09250976890325546,
+      "probe_rec_pct": 15.866667032241821,
+      "elapsed_gpu_min": 103.42924343666722,
+      "grid_image": "ddpm_grid_ep100.png"
+    },
+    "150": {
+      "epoch": 150,
+      "val_fid": 173.6742447476753,
+      "val_kid": 0.10656867921352386,
+      "probe_rec_pct": 15.000000596046448,
+      "elapsed_gpu_min": 195.28200135000031,
+      "grid_image": "ddpm_grid_ep150.png"
+    }
+  },
+  "telemetry": {
+    "wall_min": 196.88359275499923,
+    "avg_power_w": 39.9372082076041,
+    "energy_wh": 131.04968394195896,
+    "n_samples": 16570
+  }
+}
