@@ -36,6 +36,8 @@ frontend/dist/
 EuroSAT/
 UCMerced_LandUse/
 pune_datasets/
+data/
+AID/
 
 # ------------------------------------------------------------
 # Session/debug logs — disposable
@@ -86,8 +88,12 @@ Thumbs.db
 2022_REVISION _(2.0)_COMP_SYLLABUS.pdf
 Untitled0.ipynb
 
-# Scratch and test files
-scratch/
+# Scratch and test files (keep reproducible AID benchmark, latency, and verification scripts tracked)
+scratch/*
+!scratch/run_full_aid_benchmark.py
+!scratch/bench_latency_aid.py
+!scratch/verify_real_inference.py
+!scratch/build_aid_vector_figs.py
 archive/external_docs/
 hf_space_deploy/
 plantuml.jar

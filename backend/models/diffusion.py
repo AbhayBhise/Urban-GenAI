@@ -47,9 +47,9 @@ class ResidualBlock(nn.Module):
         return h + self.shortcut(x)
 
 class DownBlock(nn.Module):
-    def __init__(self, in_channels: int, out_channels: int, time_dim: int):
+    def __init__(self, in_channels: int, out_channels: int, time_dim: int, num_classes: int = 21):
         super().__init__()
-        self.res = ResidualBlock(in_channels, out_channels, time_dim)
+        self.res = ResidualBlock(in_channels, out_channels, time_dim, num_classes=num_classes)
         self.down = nn.Conv2d(out_channels, out_channels, 4, stride=2, padding=1)
 
     def forward(self, x: torch.Tensor, t_emb: torch.Tensor, c_emb: torch.Tensor):
@@ -59,10 +59,10 @@ class DownBlock(nn.Module):
         return x, skip
 
 class UpBlock(nn.Module):
-    def __init__(self, in_channels: int, skip_channels: int, out_channels: int, time_dim: int):
+    def __init__(self, in_channels: int, skip_channels: int, out_channels: int, time_dim: int, num_classes: int = 21):
         super().__init__()
         self.up = nn.ConvTranspose2d(in_channels, in_channels // 2, 4, stride=2, padding=1)
-        self.res = ResidualBlock((in_channels // 2) + skip_channels, out_channels, time_dim)
+        self.res = ResidualBlock((in_channels // 2) + skip_channels, out_channels, time_dim, num_classes=num_classes)
 
     def forward(self, x: torch.Tensor, skip: torch.Tensor, t_emb: torch.Tensor, c_emb: torch.Tensor):
         x = self.up(x)
@@ -87,17 +87,17 @@ class DiffusionUNet(nn.Module):
         self.init_conv = nn.Conv2d(in_channels + condition_channels, base_ch, 3, padding=1)
         
         # 128 -> 64 -> 32 -> 16
-        self.down1 = DownBlock(base_ch, base_ch * 2, time_dim)      # skip1: base_ch * 2 (128x128 -> 64x64)
-        self.down2 = DownBlock(base_ch * 2, base_ch * 4, time_dim)  # skip2: base_ch * 4 (64x64 -> 32x32)
-        self.down3 = DownBlock(base_ch * 4, base_ch * 4, time_dim)  # skip3: base_ch * 4 (32x32 -> 16x16)
+        self.down1 = DownBlock(base_ch, base_ch * 2, time_dim, num_classes=num_classes)      # skip1: base_ch * 2 (128x128 -> 64x64)
+        self.down2 = DownBlock(base_ch * 2, base_ch * 4, time_dim, num_classes=num_classes)  # skip2: base_ch * 4 (64x64 -> 32x32)
+        self.down3 = DownBlock(base_ch * 4, base_ch * 4, time_dim, num_classes=num_classes)  # skip3: base_ch * 4 (32x32 -> 16x16)
         
         self.mid_res1 = ResidualBlock(base_ch * 4, base_ch * 4, time_dim, num_classes=num_classes)
         self.mid_res2 = ResidualBlock(base_ch * 4, base_ch * 4, time_dim, num_classes=num_classes)
         
         # 16 -> 32 -> 64 -> 128
-        self.up3 = UpBlock(in_channels=base_ch * 4, skip_channels=base_ch * 4, out_channels=base_ch * 4, time_dim=time_dim) # 16->32: up (4->2), cat skip 4 -> total 6*base_ch -> out 4*base_ch
-        self.up2 = UpBlock(in_channels=base_ch * 4, skip_channels=base_ch * 4, out_channels=base_ch * 2, time_dim=time_dim) # 32->64: up (4->2), cat skip 4 -> total 6*base_ch -> out 2*base_ch
-        self.up1 = UpBlock(in_channels=base_ch * 2, skip_channels=base_ch * 2, out_channels=base_ch, time_dim=time_dim)     # 64->128: up (2->1), cat skip 2 -> total 3*base_ch -> out 1*base_ch
+        self.up3 = UpBlock(in_channels=base_ch * 4, skip_channels=base_ch * 4, out_channels=base_ch * 4, time_dim=time_dim, num_classes=num_classes) # 16->32: up (4->2), cat skip 4 -> total 6*base_ch -> out 4*base_ch
+        self.up2 = UpBlock(in_channels=base_ch * 4, skip_channels=base_ch * 4, out_channels=base_ch * 2, time_dim=time_dim, num_classes=num_classes) # 32->64: up (4->2), cat skip 4 -> total 6*base_ch -> out 2*base_ch
+        self.up1 = UpBlock(in_channels=base_ch * 2, skip_channels=base_ch * 2, out_channels=base_ch, time_dim=time_dim, num_classes=num_classes)     # 64->128: up (2->1), cat skip 2 -> total 3*base_ch -> out 1*base_ch
         
         self.out_norm = nn.GroupNorm(8, base_ch)
         self.out_conv = nn.Conv2d(base_ch, out_channels, 3, padding=1)
