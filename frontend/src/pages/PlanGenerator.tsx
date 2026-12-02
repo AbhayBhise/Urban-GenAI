@@ -1,32 +1,209 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {
+  Leaf,
+  Sun,
+  Droplets,
+  Car,
+  Home,
+  CheckCircle2,
+  Sliders,
+  Calendar,
+  Copy,
+  FileText,
+  ShieldCheck,
+  TrendingUp,
+  Activity,
+  Layers,
+} from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import TransparencyBanner from '../lib/TransparencyBanner';
 import ModelUseCaseCard from '../components/ModelUseCaseCard';
 
+interface ZonePreset {
+  ward_name: string;
+  zone_type: string;
+  total_area_hectares: number;
+  population: number;
+  baseline_green_ratio: number;
+  baseline_built_roof_ratio: number;
+  baseline_paved_ratio: number;
+  recommended_interventions: {
+    target_green_expansion_ratio: number;
+    cool_roof_adoption_ratio: number;
+    solar_rooftop_adoption_ratio: number;
+    permeable_pavement_ratio: number;
+    rainwater_harvesting_ratio: number;
+  };
+  context_notes: string;
+}
+
+interface SustainabilityReport {
+  ward_name: string;
+  sustainability_index_score: number;
+  sustainability_grade: string;
+  score_improvement_pct: number;
+  environmental_metrics: {
+    temperature_reduction_celsius: number;
+    annual_stormwater_retained_m3: number;
+    stormwater_retention_increase_pct: number;
+    annual_clean_solar_kwh: number;
+    annual_solar_clean_mwh: number;
+    annual_carbon_offset_tons: number;
+    net_carbon_sequestration_tons: number;
+    avoided_grid_emissions_tons: number;
+    green_space_per_capita_m2: number;
+    baseline_green_per_capita_m2: number;
+  };
+  humanized_equivalencies: {
+    cars_removed_annually: number;
+    households_powered_solar: number;
+    olympic_swimming_pools_retained: number;
+    urban_heat_island_relief: string;
+    per_capita_green_status: string;
+  };
+  policy_action_plan: Array<{
+    phase: string;
+    timeline: string;
+    title: string;
+    recommendation: string;
+    expected_impact: string;
+  }>;
+  executive_summary: string;
+}
+
 export default function PlanGenerator() {
+  const [activeTab, setActiveTab] = useState<'sustainability' | 'minigpt'>('sustainability');
+
+  // Sustainability Planning State
+  const [zonePresets, setZonePresets] = useState<ZonePreset[]>([]);
+  const [selectedZoneIdx, setSelectedZoneIdx] = useState<number>(0);
+  const [wardName, setWardName] = useState('Shivajinagar / Central Pune Ward');
+  const [totalAreaHa, setTotalAreaHa] = useState(120.0);
+  const [population, setPopulation] = useState(35000);
+  const [baselineGreen, setBaselineGreen] = useState(0.12);
+  const [baselineRoof, setBaselineRoof] = useState(0.38);
+  const [baselinePaved, setBaselinePaved] = useState(0.35);
+
+  // Intervention Sliders
+  const [greenAddition, setGreenAddition] = useState(0.10);
+  const [coolRoofRatio, setCoolRoofRatio] = useState(0.45);
+  const [solarRoofRatio, setSolarRoofRatio] = useState(0.35);
+  const [permeablePavementRatio, setPermeablePavementRatio] = useState(0.30);
+  const [rainwaterRatio, setRainwaterRatio] = useState(0.50);
+
+  const [sReport, setSReport] = useState<SustainabilityReport | null>(null);
+  const [sLoading, setSLoading] = useState(false);
+  const [sError, setSError] = useState<string | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  // MiniGPT Text Generator State
   const [presets, setPresets] = useState<string[]>([]);
   const [prompt, setPrompt] = useState('');
   const [temperature, setTemperature] = useState(0.8);
   const [maxTokens, setMaxTokens] = useState(320);
   const [result, setResult] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [gptLoading, setGptLoading] = useState(false);
+  const [gptError, setGptError] = useState<string | null>(null);
   const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Fetch Sustainability Baselines & MiniGPT Presets
   useEffect(() => {
+    // 1. Fetch Pune Ward Baselines
+    apiFetch('/sustainability/baselines')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.zones && d.zones.length > 0) {
+          setZonePresets(d.zones);
+          applyPreset(d.zones[0]);
+        }
+      })
+      .catch(() => {
+        // Fallback default preset if API is starting up
+        evaluatePlan();
+      });
+
+    // 2. Fetch MiniGPT Presets
     apiFetch('/generate/plan/presets')
-      .then(r => r.json())
-      .then(d => {
+      .then((r) => r.json())
+      .then((d) => {
         setPresets(d.presets || []);
         if (d.presets?.length) setPrompt(d.presets[0]);
       })
       .catch(() => {});
   }, []);
 
-  const generate = async () => {
-    setLoading(true);
-    setError(null);
+  const applyPreset = (preset: ZonePreset) => {
+    setWardName(preset.ward_name);
+    setTotalAreaHa(preset.total_area_hectares);
+    setPopulation(preset.population);
+    setBaselineGreen(preset.baseline_green_ratio);
+    setBaselineRoof(preset.baseline_built_roof_ratio);
+    setBaselinePaved(preset.baseline_paved_ratio);
+
+    if (preset.recommended_interventions) {
+      setGreenAddition(preset.recommended_interventions.target_green_expansion_ratio);
+      setCoolRoofRatio(preset.recommended_interventions.cool_roof_adoption_ratio);
+      setSolarRoofRatio(preset.recommended_interventions.solar_rooftop_adoption_ratio);
+      setPermeablePavementRatio(preset.recommended_interventions.permeable_pavement_ratio);
+      setRainwaterRatio(preset.recommended_interventions.rainwater_harvesting_ratio);
+    }
+  };
+
+  const evaluatePlan = async () => {
+    setSLoading(true);
+    setSError(null);
+    try {
+      const payload = {
+        ward_name: wardName,
+        total_area_hectares: Number(totalAreaHa),
+        population: Number(population),
+        baseline_green_ratio: Number(baselineGreen),
+        baseline_built_roof_ratio: Number(baselineRoof),
+        baseline_paved_ratio: Number(baselinePaved),
+        target_green_expansion_ratio: Number(greenAddition),
+        cool_roof_adoption_ratio: Number(coolRoofRatio),
+        solar_rooftop_adoption_ratio: Number(solarRoofRatio),
+        permeable_pavement_ratio: Number(permeablePavementRatio),
+        rainwater_harvesting_ratio: Number(rainwaterRatio),
+      };
+
+      const res = await apiFetch('/sustainability/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        setSError(await res.text());
+        return;
+      }
+      const data: SustainabilityReport = await res.json();
+      setSReport(data);
+    } catch (e: any) {
+      setSError(String(e));
+    } finally {
+      setSLoading(false);
+    }
+  };
+
+  // Run initial evaluation once on mount
+  useEffect(() => {
+    evaluatePlan();
+  }, []);
+
+  const copySummaryToClipboard = () => {
+    if (sReport?.executive_summary) {
+      navigator.clipboard.writeText(sReport.executive_summary);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2500);
+    }
+  };
+
+  // MiniGPT Generator Methods
+  const generateGpt = async () => {
+    setGptLoading(true);
+    setGptError(null);
     setResult(null);
     try {
       const res = await apiFetch('/generate/plan', {
@@ -35,181 +212,864 @@ export default function PlanGenerator() {
         body: JSON.stringify({ prompt, max_new_tokens: maxTokens, temperature }),
       });
       if (!res.ok) {
-        setError(res.status === 401 ? 'API key required — set it in the sidebar.' : await res.text());
+        setGptError(res.status === 401 ? 'API key required — configure in the sidebar.' : await res.text());
         return;
       }
       setResult(await res.json());
     } catch (e: any) {
-      setError(String(e));
+      setGptError(String(e));
     } finally {
-      setLoading(false);
+      setGptLoading(false);
     }
-  };
-
-  const label = (p: string) => {
-    const m = p.match(/Context:\s*(.+?)(?:\s+with|\.)/);
-    return m ? m[1] : p.slice(0, 40);
   };
 
   const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    setError(null);
+    setGptError(null);
     const reader = new FileReader();
     reader.onload = () => {
       setPrompt(String(reader.result ?? ''));
       setAttachedFileName(f.name);
     };
-    reader.onerror = () => setError('Could not read the selected file.');
+    reader.onerror = () => setGptError('Could not read the selected file.');
     reader.readAsText(f);
-  };
-
-  const clearAttachedFile = () => {
-    setAttachedFileName(null);
   };
 
   return (
     <div>
-      <div className="panel-header">
-        <h1 className="panel-title">Urban Plan Generator (MiniGPT) — Sustainability Policy Advisor</h1>
+      {/* Page Header */}
+      <div className="panel-header" style={{ marginBottom: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div
+            style={{
+              padding: '6px 10px',
+              borderRadius: 6,
+              background: 'var(--badge-green-bg)',
+              color: 'var(--badge-green-text)',
+              border: '1px solid var(--badge-green-border)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: '0.8rem',
+              fontWeight: 600,
+            }}
+          >
+            <Leaf size={14} /> Municipal Sustainability Framework
+          </div>
+          <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+            Real-World Environmental Modeling & Policy Synthesis
+          </span>
+        </div>
+        <h1 className="panel-title" style={{ marginTop: 8 }}>
+          Sustainable Urban Planning & Environmental Engineering
+        </h1>
         <div className="panel-desc">
-          A custom language model trained on urban-planning rules and Pune GIS data. It drafts
-          practical zoning, green-buffer, and sustainability recommendations for planner review.
-          Generated text is advisory and should be checked against official municipal records.
+          Evaluate municipal zone interventions using established microclimate (Oke 1982), hydrological (USDA TR-55),
+          clean energy (NREL PVWatts), and carbon sequestration (IPCC Tier 1) standards with humanized impact metrics.
         </div>
       </div>
 
       <ModelUseCaseCard
-        datasetRole="Trained on curated urban-planning bylaws, sustainable development guidelines, and Pune municipal GIS statistics."
-        inferenceAction="Reads your ward or parcel prompt (or live Pune GIS stats) and writes structured planning advice on FSI, setbacks, green cover, and solar/rainwater rules."
-        projectValue="Turns raw land-use numbers into plain-English planning recommendations that urban planners can review and act on."
+        datasetRole="Calibrated with live Pune GIS land-use parcels, regional solar irradiance (1,850 kWh/m²/yr), and municipal rainfall patterns."
+        inferenceAction="Models urban heat island attenuation, monsoon stormwater retention, rooftop clean solar generation, and phased municipal policy roadmaps."
+        projectValue="Equips municipal planners, civic stakeholders, and evaluators with quantifiable environmental returns and actionable implementation milestones."
       />
 
-      <div style={{ marginBottom: 20 }}><TransparencyBanner /></div>
+      <div style={{ marginBottom: 20 }}>
+        <TransparencyBanner />
+      </div>
 
-      <div className="card" style={{ marginBottom: 24 }}>
-        <div className="card-title">Prompt</div>
-
-        {presets.length > 0 && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-            {presets.map((p, i) => (
-              <button
-                key={i}
-                onClick={() => { setPrompt(p); setAttachedFileName(null); }}
-                className="btn"
-                style={{
-                  width: 'auto', marginTop: 0, padding: '6px 12px', fontSize: '0.8rem',
-                  background: prompt === p ? 'var(--accent)' : 'transparent',
-                  color: prompt === p ? 'var(--btn-text)' : 'var(--text)',
-                  border: '1px solid var(--border)',
-                }}
-              >
-                {i === 0 ? '★ From Pune stats' : label(p)}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="btn"
-            style={{
-              width: 'auto', marginTop: 0, padding: '6px 12px', fontSize: '0.8rem',
-              background: 'transparent', color: 'var(--text)', border: '1px solid var(--border)',
-            }}
-          >
-            📎 Attach text file
-          </button>
-          <input
-            type="file"
-            ref={fileInputRef}
-            style={{ display: 'none' }}
-            accept=".txt,text/plain"
-            onChange={handleFileSelected}
-          />
-          {attachedFileName && (
-            <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-              Loaded from <strong style={{ color: 'var(--text)' }}>{attachedFileName}</strong>
-              {' '}
-              <button
-                onClick={clearAttachedFile}
-                style={{
-                  background: 'none', border: 'none', color: 'var(--muted)',
-                  cursor: 'pointer', textDecoration: 'underline', fontSize: '0.8rem', padding: 0,
-                }}
-              >
-                clear
-              </button>
-            </span>
-          )}
-        </div>
-
-        <textarea
-          value={prompt}
-          onChange={e => { setPrompt(e.target.value); setAttachedFileName(null); }}
+      {/* Tab Switcher */}
+      <div
+        style={{
+          display: 'flex',
+          gap: 12,
+          marginBottom: 24,
+          borderBottom: '1px solid var(--border)',
+          paddingBottom: 8,
+        }}
+      >
+        <button
+          onClick={() => setActiveTab('sustainability')}
+          className="btn"
           style={{
-            width: '100%', minHeight: 120, background: 'var(--bg)', color: 'var(--text)',
-            border: '1px solid var(--border)', borderRadius: 4, padding: 12,
-            fontFamily: 'var(--font-mono)', fontSize: '0.85rem', lineHeight: 1.5,
+            width: 'auto',
+            padding: '8px 18px',
+            fontSize: '0.88rem',
+            background: activeTab === 'sustainability' ? 'var(--accent)' : 'transparent',
+            color: activeTab === 'sustainability' ? 'var(--btn-text)' : 'var(--text)',
+            border: activeTab === 'sustainability' ? '1px solid var(--accent)' : '1px solid var(--border)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
           }}
-        />
+        >
+          <Activity size={16} /> Quantitative Environmental Planner
+        </button>
 
-        <div style={{ display: 'flex', gap: 24, alignItems: 'center', marginTop: 14, flexWrap: 'wrap' }}>
-          <label style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-            Temperature: <span style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>{temperature.toFixed(2)}</span>
-            <input type="range" min={0.2} max={1.5} step={0.05} value={temperature}
-              onChange={e => setTemperature(parseFloat(e.target.value))}
-              style={{ display: 'block', width: 200, marginTop: 4 }} />
-          </label>
-          <label style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-            Max new tokens: <span style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>{maxTokens}</span>
-            <input type="range" min={64} max={400} step={16} value={maxTokens}
-              onChange={e => setMaxTokens(parseInt(e.target.value))}
-              style={{ display: 'block', width: 200, marginTop: 4 }} />
-          </label>
-        </div>
-
-        <button className="btn" onClick={generate} disabled={loading || !prompt.trim()}>
-          {loading ? 'Generating…' : 'Generate Recommendations'}
+        <button
+          onClick={() => setActiveTab('minigpt')}
+          className="btn"
+          style={{
+            width: 'auto',
+            padding: '8px 18px',
+            fontSize: '0.88rem',
+            background: activeTab === 'minigpt' ? 'var(--accent)' : 'transparent',
+            color: activeTab === 'minigpt' ? 'var(--btn-text)' : 'var(--text)',
+            border: activeTab === 'minigpt' ? '1px solid var(--accent)' : '1px solid var(--border)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <FileText size={16} /> MiniGPT Advisory Policy Text
         </button>
       </div>
 
-      {error && (
-        <div className="card" style={{ borderColor: 'var(--danger)', color: 'var(--danger)', marginBottom: 24 }}>
-          {error}
-        </div>
-      )}
-
-      {result && (
-        <div className="card">
-          <div className="card-title">
-            Generated draft
-            <span style={{ color: 'var(--muted)', fontWeight: 400 }}>
-              {result.num_tokens} tokens · T={result.temperature}
-            </span>
+      {/* ------------------------------------------------------------------------- */}
+      {/* TAB 1: SUSTAINABLE URBAN PLANNING ENGINE */}
+      {/* ------------------------------------------------------------------------- */}
+      {activeTab === 'sustainability' && (
+        <div>
+          {/* Zone Presets Bar */}
+          <div className="card" style={{ marginBottom: 24 }}>
+            <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Layers size={18} style={{ color: 'var(--accent)' }} /> Select Pune Municipal Zone Baseline
+            </div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginBottom: 12 }}>
+              Load calibrated land-use footprints and demographics from representative Pune municipal wards:
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {zonePresets.map((zone, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => {
+                    setSelectedZoneIdx(idx);
+                    applyPreset(zone);
+                  }}
+                  className="btn"
+                  style={{
+                    width: 'auto',
+                    margin: 0,
+                    padding: '8px 14px',
+                    fontSize: '0.82rem',
+                    textAlign: 'left',
+                    background: selectedZoneIdx === idx ? 'var(--accent-rgb, #0284C7)' : 'var(--surface-inset)',
+                    color: selectedZoneIdx === idx ? '#FFFFFF' : 'var(--text)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <strong>{zone.ward_name.split('/')[0]}</strong>
+                  <div style={{ fontSize: '0.74rem', opacity: 0.85 }}>{zone.zone_type}</div>
+                </button>
+              ))}
+            </div>
           </div>
-          <pre style={{
-            whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono)', fontSize: '0.85rem',
-            lineHeight: 1.6, color: 'var(--text)', margin: 0,
-          }}>
-            <span style={{ color: 'var(--muted)' }}>{result.prompt}</span>
-            <span>{result.continuation}</span>
-          </pre>
+
+          {/* Intervention Parameter Controls */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+              gap: 20,
+              marginBottom: 24,
+            }}
+          >
+            {/* Zone Baselines Card */}
+            <div className="card">
+              <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Home size={18} style={{ color: 'var(--accent-violet)' }} /> Ward Demographics & Baseline Land-Use
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
+                <div>
+                  <label style={{ fontSize: '0.8rem', color: 'var(--muted)', display: 'block', marginBottom: 4 }}>
+                    Ward / Zone Name:
+                  </label>
+                  <input
+                    type="text"
+                    value={wardName}
+                    onChange={(e) => setWardName(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 4,
+                      background: 'var(--bg)',
+                      color: 'var(--text)',
+                      border: '1px solid var(--border)',
+                      fontSize: '0.85rem',
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <div>
+                    <label style={{ fontSize: '0.8rem', color: 'var(--muted)', display: 'block', marginBottom: 4 }}>
+                      Total Area (Hectares):
+                    </label>
+                    <input
+                      type="number"
+                      step={5}
+                      value={totalAreaHa}
+                      onChange={(e) => setTotalAreaHa(parseFloat(e.target.value) || 10)}
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 4,
+                        background: 'var(--bg)',
+                        color: 'var(--text)',
+                        border: '1px solid var(--border)',
+                        fontSize: '0.85rem',
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.8rem', color: 'var(--muted)', display: 'block', marginBottom: 4 }}>
+                      Resident Population:
+                    </label>
+                    <input
+                      type="number"
+                      step={1000}
+                      value={population}
+                      onChange={(e) => setPopulation(parseInt(e.target.value) || 1000)}
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 4,
+                        background: 'var(--bg)',
+                        color: 'var(--text)',
+                        border: '1px solid var(--border)',
+                        fontSize: '0.85rem',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>
+                    Current Land-Cover Footprint:
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.78rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)' }}>
+                      <span>Existing Green Canopy:</span>
+                      <strong style={{ color: 'var(--accent-green)' }}>{(baselineGreen * 100).toFixed(0)}% ({(totalAreaHa * baselineGreen).toFixed(1)} ha)</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)' }}>
+                      <span>Building Roof Footprint:</span>
+                      <strong style={{ color: 'var(--text)' }}>{(baselineRoof * 100).toFixed(0)}% ({(totalAreaHa * baselineRoof).toFixed(1)} ha)</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)' }}>
+                      <span>Paved Roads & Parking:</span>
+                      <strong style={{ color: 'var(--text)' }}>{(baselinePaved * 100).toFixed(0)}% ({(totalAreaHa * baselinePaved).toFixed(1)} ha)</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Proposed Interventions Card */}
+            <div className="card">
+              <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Sliders size={18} style={{ color: 'var(--accent)' }} /> Proposed Sustainable Interventions
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
+                {/* Green Addition Slider */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 4 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text)' }}>
+                      <Leaf size={14} style={{ color: 'var(--accent-green)' }} /> Net Green Space Addition:
+                    </span>
+                    <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent-green)', fontWeight: 600 }}>
+                      +{(greenAddition * 100).toFixed(0)}% (+{(totalAreaHa * greenAddition).toFixed(1)} ha)
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.25}
+                    step={0.01}
+                    value={greenAddition}
+                    onChange={(e) => setGreenAddition(parseFloat(e.target.value))}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                {/* Cool Roof Slider */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 4 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text)' }}>
+                      <Sun size={14} style={{ color: '#EAB308' }} /> Cool Roof Coating (SRI &ge; 78):
+                    </span>
+                    <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent)', fontWeight: 600 }}>
+                      {(coolRoofRatio * 100).toFixed(0)}% of rooftops
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.0}
+                    step={0.05}
+                    value={coolRoofRatio}
+                    onChange={(e) => setCoolRoofRatio(parseFloat(e.target.value))}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                {/* Solar PV Slider */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 4 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text)' }}>
+                      <Sun size={14} style={{ color: 'var(--accent)' }} /> Rooftop Solar PV Adoption:
+                    </span>
+                    <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent)', fontWeight: 600 }}>
+                      {(solarRoofRatio * 100).toFixed(0)}% of rooftops
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.0}
+                    step={0.05}
+                    value={solarRoofRatio}
+                    onChange={(e) => setSolarRoofRatio(parseFloat(e.target.value))}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                {/* Permeable Pavement Slider */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 4 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text)' }}>
+                      <Droplets size={14} style={{ color: '#0284C7' }} /> Permeable Paving Retrofit:
+                    </span>
+                    <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent)', fontWeight: 600 }}>
+                      {(permeablePavementRatio * 100).toFixed(0)}% of paved area
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.0}
+                    step={0.05}
+                    value={permeablePavementRatio}
+                    onChange={(e) => setPermeablePavementRatio(parseFloat(e.target.value))}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                {/* Rainwater Harvesting Slider */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 4 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text)' }}>
+                      <Droplets size={14} style={{ color: 'var(--accent-green)' }} /> Rainwater Harvesting Capture:
+                    </span>
+                    <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent)', fontWeight: 600 }}>
+                      {(rainwaterRatio * 100).toFixed(0)}% of buildings
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.0}
+                    step={0.05}
+                    value={rainwaterRatio}
+                    onChange={(e) => setRainwaterRatio(parseFloat(e.target.value))}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                <button
+                  className="btn"
+                  onClick={evaluatePlan}
+                  disabled={sLoading}
+                  style={{
+                    marginTop: 8,
+                    background: 'var(--accent-green)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                  }}
+                >
+                  {sLoading ? 'Computing Environmental Models…' : 'Compute Sustainability Assessment'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {sError && (
+            <div className="card" style={{ borderColor: 'var(--danger)', color: 'var(--danger)', marginBottom: 24 }}>
+              {sError}
+            </div>
+          )}
+
+          {/* --------------------------------------------------------------------- */}
+          {/* EVALUATION RESULTS & HUMANIZED IMPACT PANEL */}
+          {/* --------------------------------------------------------------------- */}
+          {sReport && (
+            <div>
+              {/* Top Banner: Municipal Sustainability Index (MSI) */}
+              <div
+                className="card"
+                style={{
+                  marginBottom: 24,
+                  background: 'var(--hero-bg)',
+                  borderColor: 'var(--hero-border)',
+                  boxShadow: 'var(--card-shadow)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+                  <div>
+                    <div style={{ fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)', fontWeight: 600 }}>
+                      Municipal Sustainability Index (MSI) Assessment
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginTop: 4 }}>
+                      <span
+                        style={{
+                          fontSize: '2.4rem',
+                          fontWeight: 700,
+                          fontFamily: 'var(--font-display)',
+                          color: 'var(--accent-green)',
+                        }}
+                      >
+                        {sReport.sustainability_index_score.toFixed(1)}
+                        <span style={{ fontSize: '1.2rem', color: 'var(--muted)', fontWeight: 400 }}> / 100</span>
+                      </span>
+                      <div
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: 20,
+                          background: 'var(--badge-green-bg)',
+                          color: 'var(--badge-green-text)',
+                          border: '1px solid var(--badge-green-border)',
+                          fontSize: '0.85rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {sReport.sustainability_grade}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Score Gain vs Baseline:</div>
+                    <div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--accent)' }}>
+                      +{sReport.score_improvement_pct}%
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                      Target: {sReport.ward_name}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 Quantified Environmental Impact Metrics */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                  gap: 16,
+                  marginBottom: 24,
+                }}
+              >
+                {/* Metric 1: Heat Island Cooling */}
+                <div className="card" style={{ padding: '16px 20px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--muted)', fontSize: '0.8rem', marginBottom: 6 }}>
+                    <Sun size={16} style={{ color: '#EAB308' }} /> Microclimate Cooling (Oke 1982)
+                  </div>
+                  <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--font-display)', color: 'var(--text)' }}>
+                    -{sReport.environmental_metrics.temperature_reduction_celsius.toFixed(2)}°C
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 4 }}>
+                    Attenuates urban heat island via canopy evapotranspiration & cool roofs.
+                  </div>
+                </div>
+
+                {/* Metric 2: Stormwater Infiltration */}
+                <div className="card" style={{ padding: '16px 20px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--muted)', fontSize: '0.8rem', marginBottom: 6 }}>
+                    <Droplets size={16} style={{ color: '#0284C7' }} /> Stormwater Retained (USDA TR-55)
+                  </div>
+                  <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--font-display)', color: 'var(--text)' }}>
+                    {sReport.environmental_metrics.annual_stormwater_retained_m3.toLocaleString()} <span style={{ fontSize: '1rem', fontWeight: 400 }}>m³/yr</span>
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--accent-green)', marginTop: 4 }}>
+                    +{sReport.environmental_metrics.stormwater_retention_increase_pct}% retention over baseline
+                  </div>
+                </div>
+
+                {/* Metric 3: Clean Solar PV */}
+                <div className="card" style={{ padding: '16px 20px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--muted)', fontSize: '0.8rem', marginBottom: 6 }}>
+                    <Sun size={16} style={{ color: 'var(--accent)' }} /> Solar Generation (NREL PVWatts)
+                  </div>
+                  <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--font-display)', color: 'var(--text)' }}>
+                    {sReport.environmental_metrics.annual_solar_clean_mwh.toLocaleString()} <span style={{ fontSize: '1rem', fontWeight: 400 }}>MWh/yr</span>
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 4 }}>
+                    Calibrated at 1,850 kWh/m²/yr Pune horizontal irradiance.
+                  </div>
+                </div>
+
+                {/* Metric 4: Carbon Offset */}
+                <div className="card" style={{ padding: '16px 20px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--muted)', fontSize: '0.8rem', marginBottom: 6 }}>
+                    <Leaf size={16} style={{ color: 'var(--accent-green)' }} /> Net Carbon Offset (IPCC Tier 1)
+                  </div>
+                  <div style={{ fontSize: '1.8rem', fontWeight: 700, fontFamily: 'var(--font-display)', color: 'var(--text)' }}>
+                    {sReport.environmental_metrics.annual_carbon_offset_tons.toLocaleString()} <span style={{ fontSize: '1rem', fontWeight: 400 }}>t CO₂/yr</span>
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 4 }}>
+                    {sReport.environmental_metrics.net_carbon_sequestration_tons} t canopy + {sReport.environmental_metrics.avoided_grid_emissions_tons} t avoided grid.
+                  </div>
+                </div>
+              </div>
+
+              {/* Humanized Equivalencies Grid */}
+              <div className="card" style={{ marginBottom: 24 }}>
+                <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <TrendingUp size={18} style={{ color: 'var(--accent-green)' }} /> Humanized Civic Equivalencies (Real-World Translation)
+                </div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginBottom: 16 }}>
+                  Translating engineering and environmental units into direct civic impact metrics:
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                    gap: 16,
+                  }}
+                >
+                  <div style={{ background: 'var(--surface-inset)', padding: 16, borderRadius: 6, border: '1px solid var(--border)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--accent)', fontWeight: 600, fontSize: '0.85rem' }}>
+                      <Car size={18} /> Emissions Neutralization
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 700, margin: '8px 0', color: 'var(--text)' }}>
+                      {sReport.humanized_equivalencies.cars_removed_annually.toLocaleString()} Vehicles
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                      Equivalent to removing this many passenger cars from Pune roads permanently each year.
+                    </div>
+                  </div>
+
+                  <div style={{ background: 'var(--surface-inset)', padding: 16, borderRadius: 6, border: '1px solid var(--border)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#EAB308', fontWeight: 600, fontSize: '0.85rem' }}>
+                      <Home size={18} /> Household Clean Energy
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 700, margin: '8px 0', color: 'var(--text)' }}>
+                      {sReport.humanized_equivalencies.households_powered_solar.toLocaleString()} Homes
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                      Supplies 100% annual domestic electrical needs for this many residential households.
+                    </div>
+                  </div>
+
+                  <div style={{ background: 'var(--surface-inset)', padding: 16, borderRadius: 6, border: '1px solid var(--border)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#0284C7', fontWeight: 600, fontSize: '0.85rem' }}>
+                      <Droplets size={18} /> Monsoon Flood Prevention
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 700, margin: '8px 0', color: 'var(--text)' }}>
+                      {sReport.humanized_equivalencies.olympic_swimming_pools_retained.toFixed(1)} Pools
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                      Olympic swimming pools of runoff absorbed locally, protecting downstream storm sewers.
+                    </div>
+                  </div>
+
+                  <div style={{ background: 'var(--surface-inset)', padding: 16, borderRadius: 6, border: '1px solid var(--border)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--accent-green)', fontWeight: 600, fontSize: '0.85rem' }}>
+                      <Leaf size={18} /> Per-Capita Green Standard
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 700, margin: '8px 0', color: 'var(--text)' }}>
+                      {sReport.environmental_metrics.green_space_per_capita_m2.toFixed(1)} m²/person
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                      {sReport.humanized_equivalencies.per_capita_green_status}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Phased Municipal Policy Action Plan */}
+              <div className="card" style={{ marginBottom: 24 }}>
+                <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Calendar size={18} style={{ color: 'var(--accent)' }} /> Phased Municipal Policy Implementation Roadmap
+                </div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginBottom: 16 }}>
+                  A structured 3-tier municipal policy rollout ensuring feasible capital allocation and rapid environmental returns:
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  {sReport.policy_action_plan.map((item, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        padding: 16,
+                        borderRadius: 6,
+                        background: 'var(--surface-inset)',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--accent-green)' }}>
+                          {item.phase}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '0.75rem',
+                            padding: '2px 8px',
+                            borderRadius: 12,
+                            background: 'var(--badge-blue-bg)',
+                            color: 'var(--badge-blue-text)',
+                            border: '1px solid var(--badge-blue-border)',
+                          }}
+                        >
+                          {item.timeline}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+                        {item.title}
+                      </div>
+                      <div style={{ fontSize: '0.83rem', color: 'var(--text)', lineHeight: 1.5, marginBottom: 8 }}>
+                        {item.recommendation}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: '0.78rem',
+                          color: 'var(--muted)',
+                          borderLeft: '2px solid var(--accent)',
+                          paddingLeft: 8,
+                        }}
+                      >
+                        <strong>Expected Environmental Impact:</strong> {item.expected_impact}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Executive Summary Box for Presentations */}
+              <div className="card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <div className="card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <ShieldCheck size={18} style={{ color: 'var(--accent-green)' }} /> Executive Presentation Summary
+                  </div>
+                  <button
+                    onClick={copySummaryToClipboard}
+                    className="btn"
+                    style={{
+                      width: 'auto',
+                      margin: 0,
+                      padding: '6px 12px',
+                      fontSize: '0.8rem',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    {copiedSummary ? <CheckCircle2 size={14} /> : <Copy size={14} />}
+                    {copiedSummary ? 'Copied!' : 'Copy Summary'}
+                  </button>
+                </div>
+                <div
+                  style={{
+                    background: 'var(--surface-inset)',
+                    padding: 16,
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    fontSize: '0.88rem',
+                    lineHeight: 1.6,
+                    color: 'var(--text)',
+                  }}
+                >
+                  {sReport.executive_summary}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      <div className="card" style={{ marginTop: 24 }}>
-        <div className="card-title">How it works</div>
-        <div style={{ color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
-          Each character is embedded and added to a <em>learned positional embedding</em> so
-          the model knows token order. Four pre-norm blocks apply <em>causal multi-head
-          self-attention</em> (each position attends only to earlier positions) followed by an
-          MLP. A weight-tied head predicts the next character; sampling with temperature and
-          top-k repeats this autoregressively. Trained from scratch — no pretrained weights.
+      {/* ------------------------------------------------------------------------- */}
+      {/* TAB 2: MINIGPT ADVISORY POLICY TEXT GENERATOR */}
+      {/* ------------------------------------------------------------------------- */}
+      {activeTab === 'minigpt' && (
+        <div>
+          <div className="card" style={{ marginBottom: 24 }}>
+            <div className="card-title">Prompt Configuration</div>
+
+            {presets.length > 0 && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+                {presets.map((p, i) => (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      setPrompt(p);
+                      setAttachedFileName(null);
+                    }}
+                    className="btn"
+                    style={{
+                      width: 'auto',
+                      marginTop: 0,
+                      padding: '6px 12px',
+                      fontSize: '0.8rem',
+                      background: prompt === p ? 'var(--accent)' : 'transparent',
+                      color: prompt === p ? 'var(--btn-text)' : 'var(--text)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    {i === 0 ? '★ From Pune GIS Stats' : p.slice(0, 35) + '…'}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="btn"
+                style={{
+                  width: 'auto',
+                  marginTop: 0,
+                  padding: '6px 12px',
+                  fontSize: '0.8rem',
+                  background: 'transparent',
+                  color: 'var(--text)',
+                  border: '1px solid var(--border)',
+                }}
+              >
+                📎 Attach context text file
+              </button>
+              <input
+                type="file"
+                ref={fileInputRef}
+                style={{ display: 'none' }}
+                accept=".txt,text/plain"
+                onChange={handleFileSelected}
+              />
+              {attachedFileName && (
+                <span style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                  Loaded from <strong style={{ color: 'var(--text)' }}>{attachedFileName}</strong>{' '}
+                  <button
+                    onClick={() => setAttachedFileName(null)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--muted)',
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                      fontSize: '0.8rem',
+                      padding: 0,
+                    }}
+                  >
+                    clear
+                  </button>
+                </span>
+              )}
+            </div>
+
+            <textarea
+              value={prompt}
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                setAttachedFileName(null);
+              }}
+              style={{
+                width: '100%',
+                minHeight: 120,
+                background: 'var(--bg)',
+                color: 'var(--text)',
+                border: '1px solid var(--border)',
+                borderRadius: 4,
+                padding: 12,
+                fontFamily: 'var(--font-mono)',
+                fontSize: '0.85rem',
+                lineHeight: 1.5,
+              }}
+            />
+
+            <div style={{ display: 'flex', gap: 24, alignItems: 'center', marginTop: 14, flexWrap: 'wrap' }}>
+              <label style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+                Temperature:{' '}
+                <span style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>
+                  {temperature.toFixed(2)}
+                </span>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={1.5}
+                  step={0.05}
+                  value={temperature}
+                  onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                  style={{ display: 'block', width: 200, marginTop: 4 }}
+                />
+              </label>
+              <label style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+                Max new tokens:{' '}
+                <span style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>{maxTokens}</span>
+                <input
+                  type="range"
+                  min={64}
+                  max={400}
+                  step={16}
+                  value={maxTokens}
+                  onChange={(e) => setMaxTokens(parseInt(e.target.value))}
+                  style={{ display: 'block', width: 200, marginTop: 4 }}
+                />
+              </label>
+            </div>
+
+            <button className="btn" onClick={generateGpt} disabled={gptLoading || !prompt.trim()}>
+              {gptLoading ? 'Generating Advisory Recommendations…' : 'Generate Recommendations'}
+            </button>
+          </div>
+
+          {gptError && (
+            <div className="card" style={{ borderColor: 'var(--danger)', color: 'var(--danger)', marginBottom: 24 }}>
+              {gptError}
+            </div>
+          )}
+
+          {result && (
+            <div className="card">
+              <div className="card-title">
+                Generated Policy Draft
+                <span style={{ color: 'var(--muted)', fontWeight: 400 }}>
+                  {result.num_tokens} tokens · T={result.temperature}
+                </span>
+              </div>
+              <pre
+                style={{
+                  whiteSpace: 'pre-wrap',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '0.85rem',
+                  lineHeight: 1.6,
+                  color: 'var(--text)',
+                  margin: 0,
+                }}
+              >
+                <span style={{ color: 'var(--muted)' }}>{result.prompt}</span>
+                <span>{result.continuation}</span>
+              </pre>
+            </div>
+          )}
+
+          <div className="card" style={{ marginTop: 24 }}>
+            <div className="card-title">How MiniGPT Works</div>
+            <div style={{ color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
+              Each character is embedded and added to a <em>learned positional embedding</em> so the model knows token
+              order. Four pre-norm blocks apply <em>causal multi-head self-attention</em> (each position attends only to
+              earlier positions) followed by an MLP. A weight-tied head predicts the next character; sampling with
+              temperature and top-k repeats this autoregressively. Trained from scratch on Pune urban bylaws and GIS
+              zoning corpora.
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

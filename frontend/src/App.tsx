@@ -21,9 +21,7 @@ import {
   Presentation,
   Menu,
 } from 'lucide-react';
-import { apiFetch, b64ToBlob } from './lib/api';
-import { SAMPLE_TILES } from './lib/sampleData';
-import { TRAINING_HISTORIES } from './lib/trainingHistoryData';
+import { apiFetch } from './lib/api';
 import InferenceTrace from './components/InferenceTrace';
 import ModelUseCaseCard from './components/ModelUseCaseCard';
 import { useAppStore, ViewType } from './store';
@@ -103,54 +101,54 @@ const MODEL_META: Record<
   }
 > = {
   ae: {
-    title: 'Denoising Autoencoder — Satellite Image Cleaner',
+    title: 'U-Net Denoising Autoencoder — Satellite Image Cleaner',
     description:
-      'Cleans noisy or grainy satellite photos so roads, roofs, and trees look sharp again before other models analyze them (29.65 dB PSNR, 0.8649 SSIM).',
+      'Cleans noisy or grainy satellite photos so roads, roofs, and trees look sharp again before other models analyze them (30.70 dB PSNR, 0.9160 SSIM on AID).',
     resultTitle: 'Denoising Reconstruction',
     panelLabels: ['Original (Your Upload)', 'Noisy Input (σ=0.15)', 'Cleaned Output'],
-    sampleEndpoint: '/sample/ucmerced',
+    sampleEndpoint: '/sample/aid',
     sampleHint:
-      'Trained on UCMerced aerial tiles (roads, buildings, farms, etc.) — upload an aerial photo or load a real sample below.',
+      'Trained on AID aerial tiles (30 classes) — upload an aerial photo or load a real sample below.',
     inferEndpoint: '/infer/ae',
     datasetRole:
-      'Learned from 2,100 real aerial photos (21 land-use types) with added static/sensor noise so it knows how to remove grain while keeping real buildings and roads intact.',
+      'Learned from 7,000 AID training aerial tiles (30 scene categories, 100 epochs) with additive Gaussian noise (σ=0.15).',
     inferenceAction:
-      'Adds simulated sensor noise to your image, compresses it, and rebuilds a clean version — then shows the reconstruction error (MSE) and clarity score (PSNR).',
+      'Adds sensor noise to your image, encodes it, and reconstructs a clean version — reporting live MSE and PSNR.',
     projectValue:
-      'Acts as the cleanup step in UrbanGen AI so blurry or noisy satellite tiles are restored before land-use classification or planning.',
+      'Acts as the restoration step in UrbanGen AI so degraded aerial tiles are cleaned prior to downstream analysis.',
   },
   vae: {
     title: 'Spatial β-VAE — Anomaly Detector & Land-Use Explorer',
     description:
-      'Checks whether a satellite tile looks normal or unusual compared to 294 real land-use tiles, and lets you blend tiles or preview how undeveloped land could look when urbanized.',
+      'Evaluates latent reconstruction consistency and structural anomalies against held-out AID aerial tiles, and supports spatial interpolation.',
     resultTitle: 'VAE Reconstruction & Anomaly Check',
     panelLabels: ['Original Input', 'Blended Variation', 'VAE Reconstruction'],
-    sampleEndpoint: '/sample/ucmerced/undeveloped',
+    sampleEndpoint: '/sample/aid/undeveloped',
     sampleHint:
-      'Trained on UCMerced aerial tiles — upload an image or load an undeveloped land sample below to test anomaly detection and urbanization preview.',
+      'Trained on AID aerial tiles — upload an image or load a real held-out AID tile below.',
     inferEndpoint: '/infer/vae',
     datasetRole:
-      'Learned what "normal" aerial tiles look like across 21 land-use categories, setting a 294-tile baseline for normal vs. unusual terrain.',
+      'Trained across all 30 AID scene categories (33.29 dB clean PSNR, 0.9724 SSIM) with a live AID reconstruction error baseline.',
     inferenceAction:
-      'Rebuilds your uploaded tile, scores how unusual it is (Typical, Unusual, or Highly Anomalous), and lets you blend it with other tiles or preview urbanization.',
+      'Reconstructs your uploaded tile via the 64×8×8 latent manifold and lateral skips, computing live MSE and KL divergence.',
     projectValue:
-      'Helps city planners quickly spot unexpected changes (like irregular construction or unusual terrain) and preview gradual land-use transitions.',
+      'Supports automated quality auditing and latent traversal experiments across urban and natural scenes.',
   },
   classifier: {
-    title: 'Land-Use Classifier — Automatic Zoning Detector',
+    title: 'ResNet-18 Evaluation Probe — 30-Class Scene Classifier',
     description:
-      'Identifies what type of land is shown in an aerial photo (such as dense residential, forest, highway, or industrial) with 98.10% validation accuracy.',
+      'Identifies AID aerial scene categories across 30 classes with 96.73% held-out test accuracy (0.9659 Macro F1).',
     resultTitle: 'Land-Use Classification',
     panelLabels: [],
-    sampleEndpoint: '/sample/ucmerced',
-    sampleHint: 'Trained on UCMerced aerial tiles — upload an aerial photo or load a real sample below.',
+    sampleEndpoint: '/sample/aid',
+    sampleHint: 'Trained on AID aerial tiles (30 classes) — upload an aerial photo or load a real sample below.',
     inferEndpoint: '/infer/classifier',
     datasetRole:
-      'Trained on 21 real municipal land-use categories from the UCMerced dataset so it can recognize roads, houses, farms, water, and factories from above.',
+      'Trained on 7,000 AID training tiles across 30 global aerial scene categories (1,498 held-out test tiles).',
     inferenceAction:
-      'Scans your uploaded aerial photo and ranks the top 5 most likely land-use categories with confidence percentages.',
+      'Runs the live ResNet-18 probe at 224×224 resolution and ranks the top 5 predicted AID classes.',
     projectValue:
-      'Automates land-use mapping for city surveys and independently checks whether images created by our GAN and Diffusion models actually match the requested zone.',
+      'Serves as both an automated land-use classifier and an independent semantic auditor for generated tiles.',
   },
 };
 
@@ -253,14 +251,14 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [fetchStatus]);
 
-  // Load model training curves when active image view changes
+  // Load model training curves when active image view changes (live backend only)
   useEffect(() => {
     const key = HISTORY_KEY[activeView];
     if (key) {
       apiFetch(`/history/${key}`)
         .then((res) => (res.ok ? res.json() : []))
-        .then((data) => setHistory(Array.isArray(data) && data.length > 0 ? data : (TRAINING_HISTORIES[key] || [])))
-        .catch(() => setHistory(TRAINING_HISTORIES[key] || []));
+        .then((data) => setHistory(Array.isArray(data) ? data : []))
+        .catch(() => setHistory([]));
     }
   }, [activeView]);
 
@@ -277,7 +275,7 @@ export default function App() {
     }
   };
 
-  // Load verified benchmark sample from dataset
+  // Load real sample from live backend dataset split
   const handleLoadSample = async () => {
     const meta = MODEL_META[activeView];
     if (!meta) return;
@@ -286,21 +284,15 @@ export default function App() {
       const res = await apiFetch(meta.sampleEndpoint);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
-      const cls = res.headers.get('X-Class') || (activeView === 'vae' ? 'agricultural' : 'denseresidential');
+      const cls = res.headers.get('X-Class') || 'aid_sample';
       const f = new File([blob], `${cls}.jpg`, { type: 'image/jpeg' });
       setFile(f);
-      addToast({ type: 'success', message: `Loaded benchmark sample (${cls})` });
+      addToast({ type: 'success', message: `Loaded real AID sample (${cls})` });
     } catch (err: any) {
-      try {
-        const defaultSample = activeView === 'vae' ? SAMPLE_TILES.ucmerced_undeveloped : SAMPLE_TILES.ucmerced_sample;
-        const defaultClass = activeView === 'vae' ? 'agricultural' : 'denseresidential';
-        const blob = b64ToBlob(defaultSample);
-        const f = new File([blob], `${defaultClass}.jpg`, { type: 'image/jpeg' });
-        setFile(f);
-        addToast({ type: 'success', message: `Loaded benchmark sample (${defaultClass})` });
-      } catch (fallbackErr) {
-        addToast({ type: 'error', message: 'Failed to load real sample image.' });
-      }
+      addToast({
+        type: 'error',
+        message: `Backend offline or sample unavailable: ${err?.message || 'Unknown error'}`,
+      });
     } finally {
       setLoading(false);
     }

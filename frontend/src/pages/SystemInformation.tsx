@@ -1,27 +1,23 @@
 import { useState, useEffect } from 'react';
-import { Cpu, HardDrive, Terminal } from 'lucide-react';
+import { Cpu, HardDrive, Terminal, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 
-const DEFAULT_SYS_INFO = {
-  cpu: 'Intel(R) Core(TM) i5-13500H @ 2.60 GHz (16 Threads)',
-  ram: '16 GB DDR5 System Memory',
-  gpu: 'NVIDIA GeForce RTX 4050 Laptop GPU (6GB GDDR6, 75W TGP)',
-  cuda: '12.1 (Compute Capability 8.9)',
-  pytorch: '2.1.2+cu121',
-  os: 'Windows 11 Home / Edge Deployment Gateway'
-};
-
 export default function SystemInformation() {
-  const [sysInfo, setSysInfo] = useState<any>(DEFAULT_SYS_INFO);
+  const [sysInfo, setSysInfo] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch('/system')
-      .then(res => res.json())
-      .then(d => {
-        if (d && d.cpu) setSysInfo(d);
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
       })
-      .catch(err => {
-        console.warn('System API offline, using verified hardware fallback', err);
+      .then((d) => {
+        setSysInfo(d);
+        setError(null);
+      })
+      .catch((err) => {
+        setError(err?.message || 'Unable to fetch live hardware telemetry from /system');
       });
   }, []);
 
@@ -29,8 +25,17 @@ export default function SystemInformation() {
     <>
       <div className="panel-header">
         <h1 className="panel-title">System Information</h1>
-        <div className="panel-desc">Hardware and environment details running UrbanGen AI.</div>
+        <div className="panel-desc">Live hardware and software environment probed from the backend host.</div>
       </div>
+
+      {error && (
+        <div className="card" style={{ borderColor: 'var(--danger)', marginBottom: 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--danger)' }}>
+            <AlertCircle size={18} />
+            <span>Live system probe unavailable: {error}</span>
+          </div>
+        </div>
+      )}
 
       <div className="grid-2">
         {/* CPU & Memory */}

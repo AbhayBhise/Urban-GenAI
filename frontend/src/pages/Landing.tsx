@@ -17,67 +17,67 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 
-// 6 Pipeline Stages aligned strictly with the submitted research paper
+// 6 Pipeline Stages aligned with the AID 30-class benchmark & MiniGPT
 const PIPELINE_STAGES = [
   {
     id: 'ae',
     stage: 'Stage 01',
     role: 'Restoration',
-    title: 'Denoising Autoencoder',
+    title: 'U-Net Denoising Autoencoder',
     model: 'U-Net Architecture',
-    metric: '29.65 dB PSNR (MSE: 0.00617)',
+    metric: 'AID 30-Class Restoration (σ=0.15)',
     icon: Layers,
     color: '#00D4FF',
     accentVar: 'var(--accent)',
-    desc: 'Removes atmospheric scattering and sensor Gaussian noise with skip-connected convolutional encoder-decoder.',
+    desc: 'Removes atmospheric scattering and Gaussian sensor noise with skip-connected convolutional encoder-decoder.',
   },
   {
     id: 'vae',
     stage: 'Stage 02',
-    role: 'Anomaly Detection',
+    role: 'Manifold & Anomaly',
     title: 'Spatial β-VAE',
-    model: '128-Dim Latent Code',
-    metric: '27.49 dB PSNR · Manifold Traversal',
+    model: '64×8×8 Spatial Latent',
+    metric: 'Latent Manifold Interpolation',
     icon: Compass,
     color: '#8B5CF6',
     accentVar: 'var(--accent-violet)',
-    desc: 'Learns smooth normal land-use manifold; detects structural anomalies and enables urbanization projections.',
+    desc: 'Learns spatial latent representations across 30 scene categories; evaluates clean reconstruction and morphing.',
   },
   {
     id: 'classifier',
     stage: 'Stage 03',
-    role: 'Classification',
-    title: 'Land-Use Classifier',
-    model: 'ResNet-18 Transfer Learning',
-    metric: '98.10% Val Acc (Macro F1: 0.9784)',
+    role: 'Semantic Audit',
+    title: 'ResNet-18 Evaluation Probe',
+    model: 'ResNet-18 (30 AID Classes)',
+    metric: 'Frozen Semantic Auditor',
     icon: Cpu,
     color: '#10B981',
     accentVar: 'var(--text-success)',
-    desc: 'Categorizes parcels across 21 municipal zoning classes with deep spatial feature extraction.',
+    desc: 'Categorizes aerial tiles across 30 AID scene categories and audits synthetic tile class recognizability.',
   },
   {
     id: 'gan',
     stage: 'Stage 04',
-    role: 'Adversarial Augment',
-    title: 'Conditional DCGAN',
-    model: 'cDCGAN (D=1.67, G=1.19)',
-    metric: '99.4% Class Fidelity · 168 Tiles',
+    role: 'Single-Pass Gen',
+    title: 'Projection cDCGAN',
+    model: 'Projection Discriminator + EMA',
+    metric: 'Fast Conditional Synthesis',
     icon: ImageIcon,
     color: '#F59E0B',
     accentVar: 'var(--warn)',
-    desc: 'Generates class-conditioned synthetic satellite imagery for under-represented territorial zones.',
+    desc: 'Generates class-conditioned 128×128 aerial tiles in a single forward pass using EMA generator weights.',
   },
   {
     id: 'diffusion',
     stage: 'Stage 05',
-    role: 'Photorealistic Gen',
-    title: 'DDPM Diffusion',
-    model: '20-Step DDIM Sampler',
-    metric: '0.0304 Noise MSE Convergence',
+    role: 'Iterative Gen',
+    title: 'Conditional DDPM',
+    model: 'Pure FP32 DDIM-50 Sampler',
+    metric: 'Stochastic Score-Based Diffusion',
     icon: Sparkles,
     color: '#EC4899',
     accentVar: '#EC4899',
-    desc: 'High-fidelity probabilistic synthesis with iterative reverse-diffusion for complex urban textures.',
+    desc: 'Score-based synthesis with 50-step deterministic DDIM reverse diffusion in FP32 with x₀ clamping.',
   },
   {
     id: 'plan-generator',
@@ -85,11 +85,11 @@ const PIPELINE_STAGES = [
     role: 'Policy Generation',
     title: 'Urban Policy MiniGPT',
     model: 'Causal Decoder Transformer',
-    metric: '1.110 Perplexity · Pune PMC Data',
+    metric: 'Statutory Directive Drafting',
     icon: FileText,
     color: '#06B6D4',
     accentVar: 'var(--accent)',
-    desc: 'Translates classified parcel stats into actionable municipal zoning bylaws and environmental mandates.',
+    desc: 'Translates municipal ward statistics into structured sustainability directives and engineering evaluations.',
   },
 ];
 
@@ -98,41 +98,41 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
   const [liveStats, setLiveStats] = useState<{
     classifier?: number;
     aePsnr?: number;
+    ddpmFid?: number;
+    gptPerplexity?: number;
     tiles?: number;
     modelsLoaded?: number;
-  }>({
-    classifier: 0.9810, // Verified Paper Fallback
-    aePsnr: 29.65,      // Verified Paper Fallback
-    tiles: 2100,        // Verified Paper Fallback
-    modelsLoaded: 6,
-  });
+  }>({});
 
   useEffect(() => {
     apiFetch('/status')
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((d) => {
         const trainedCount = Object.values(d).filter((v) => v === 'Trained').length;
         setAllTrained(trainedCount >= 5);
         setLiveStats((prev) => ({ ...prev, modelsLoaded: trainedCount }));
       })
-      .catch(() => setAllTrained(true)); // Fallback to verified project state
+      .catch(() => setAllTrained(false));
   }, []);
 
   useEffect(() => {
-    Promise.all([
-      apiFetch('/evaluate/classifier').then((r) => (r.ok ? r.json() : null)),
-      apiFetch('/evaluate/ae').then((r) => (r.ok ? r.json() : null)),
+    Promise.allSettled([
+      apiFetch('/aid/benchmark').then((r) => (r.ok ? r.json() : null)),
+      apiFetch('/evaluate/gpt').then((r) => (r.ok ? r.json() : null)),
       apiFetch('/datasets').then((r) => (r.ok ? r.json() : null)),
-    ])
-      .then(([classifier, ae, datasets]) => {
-        setLiveStats((prev) => ({
-          ...prev,
-          classifier: classifier?.accuracy ?? prev.classifier,
-          aePsnr: ae?.psnr?.mean ?? prev.aePsnr,
-          tiles: datasets?.ucmerced?.tiles ?? prev.tiles,
-        }));
-      })
-      .catch(() => {});
+    ]).then(([aidRes, gptRes, dsRes]) => {
+      const aid = aidRes.status === 'fulfilled' ? aidRes.value : null;
+      const gpt = gptRes.status === 'fulfilled' ? gptRes.value : null;
+      const ds = dsRes.status === 'fulfilled' ? dsRes.value : null;
+      setLiveStats((prev) => ({
+        ...prev,
+        classifier: typeof aid?.probe?.test_acc_pct === 'number' ? aid.probe.test_acc_pct / 100.0 : prev.classifier,
+        aePsnr: Array.isArray(aid?.dae?.psnr) ? aid.dae.psnr[0] : prev.aePsnr,
+        ddpmFid: Array.isArray(aid?.ddpm?.fid) ? aid.ddpm.fid[0] : prev.ddpmFid,
+        gptPerplexity: typeof gpt?.perplexity === 'number' ? gpt.perplexity : prev.gptPerplexity,
+        tiles: typeof ds?.aid?.tiles === 'number' ? ds.aid.tiles : prev.tiles,
+      }));
+    });
   }, []);
 
   return (
@@ -308,13 +308,13 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
       >
         <div className="card" style={{ padding: '20px 22px', position: 'relative', overflow: 'hidden' }}>
           <div style={{ fontSize: '0.72rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>
-            Territorial Accuracy (ResNet-18)
+            Probe Accuracy (ResNet-18)
           </div>
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.9rem', fontWeight: 800, color: 'var(--accent)', lineHeight: 1.1 }}>
-            {liveStats.classifier ? `${(liveStats.classifier * 100).toFixed(2)}%` : '98.10%'}
+            {typeof liveStats.classifier === 'number' ? `${(liveStats.classifier * 100).toFixed(2)}%` : '—'}
           </div>
           <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 6 }}>
-            Macro F1: 0.9784 · 21 Zoning Classes
+            AID Held-Out Test · 30 Classes
           </div>
         </div>
 
@@ -323,22 +323,22 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
             Restoration PSNR (Denoising AE)
           </div>
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.9rem', fontWeight: 800, color: 'var(--text-success)', lineHeight: 1.1 }}>
-            {liveStats.aePsnr ? `${Number(liveStats.aePsnr).toFixed(2)} dB` : '29.65 dB'}
+            {typeof liveStats.aePsnr === 'number' ? `${Number(liveStats.aePsnr).toFixed(2)} dB` : '—'}
           </div>
           <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 6 }}>
-            Noise MSE: 0.00617 · 50 Epochs
+            σ=0.15 Gaussian · 100 Epochs
           </div>
         </div>
 
         <div className="card" style={{ padding: '20px 22px', position: 'relative', overflow: 'hidden' }}>
           <div style={{ fontSize: '0.72rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>
-            Diffusion Convergence (DDPM)
+            Diffusion FID (DDIM-50)
           </div>
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.9rem', fontWeight: 800, color: '#EC4899', lineHeight: 1.1 }}>
-            0.0304
+            {typeof liveStats.ddpmFid === 'number' ? Number(liveStats.ddpmFid).toFixed(2) : '—'}
           </div>
           <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 6 }}>
-            Noise MSE · 20-Step DDIM Sampling
+            Pure FP32 · 50-Step DDIM
           </div>
         </div>
 
@@ -347,10 +347,10 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
             Policy Perplexity (MiniGPT)
           </div>
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.9rem', fontWeight: 800, color: 'var(--accent-violet)', lineHeight: 1.1 }}>
-            1.110
+            {typeof liveStats.gptPerplexity === 'number' ? Number(liveStats.gptPerplexity).toFixed(3) : '—'}
           </div>
           <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 6 }}>
-            Causal Transformer · PMC Mandates
+            Causal Transformer · Live Eval
           </div>
         </div>
       </div>
