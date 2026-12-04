@@ -62,6 +62,7 @@ from rag_pipeline import PUNE_STATS, query_rag
 from sustainability import (
     SustainabilityPlanRequest, SustainabilityReport,
     evaluate_sustainability_plan, get_pune_ward_baselines,
+    build_image_sustainability_plan,
 )
 from security import (
     ALLOWED_ORIGINS, AUTH_ENABLED, RATE_LIMIT, limiter,
@@ -2093,6 +2094,226 @@ def post_sustainability_evaluate(request: Request, req: SustainabilityPlanReques
     hydrological, carbon sequestration, and solar PV environmental models."""
     report = evaluate_sustainability_plan(req)
     return report.model_dump()
+
+
+def _make_anomaly_heatmap_b64(clean_x: torch.Tensor, recon_x: torch.Tensor) -> str:
+    """Builds a visual spatial disparity heatmap (0..1 jet-like red/amber overlay) from VAE residuals."""
+    import numpy as np
+    diff = torch.abs(clean_x[0] - recon_x[0]).mean(dim=0).detach().cpu().numpy()  # (128, 128)
+    d_max = float(np.percentile(diff, 99.0)) if diff.size > 0 else 1.0
+    norm = np.clip(diff / max(d_max, 1e-5), 0.0, 1.0)
+    # Warm thermal palette: dark navy -> amber -> crimson
+    r = np.clip(norm * 2.0, 0.0, 1.0)
+    g = np.clip(np.where(norm < 0.5, norm * 1.4, (1.0 - norm) * 2.0), 0.0, 1.0)
+    b = np.clip(1.0 - norm * 1.8, 0.0, 1.0)
+    heat = (np.stack([r, g, b], axis=-1) * 255.0).astype(np.uint8)
+    orig = ((clean_x[0].permute(1, 2, 0).detach().cpu().numpy() * 0.5 + 0.5).clip(0, 1) * 255.0).astype(np.uint8)
+    blended = (0.55 * orig + 0.45 * heat).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(blended).save(buf, format="JPEG", quality=90)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+@app.post("/pipeline/sustainable-plan", dependencies=GUARDED)
+@limiter.limit(RATE_LIMIT)
+async def run_end_to_end_sustainable_plan(
+    request: Request,
+    file: UploadFile = File(...),
+    gsd_m_per_px: float = Form(1.0),
+    ward_name: str = Form("Uploaded Site Parcel"),
+    scenario_mode: str = Form("fast"),
+    population: int | None = Form(None),
+):
+    """
+    End-to-End Image-to-Sustainable-Plan Pipeline:
+    Ingests an uploaded place photograph / satellite tile and orchestrates all 6 neural
+    architectures (DAE -> ResNet-18 -> Spatial beta-VAE -> cDCGAN/DDIM -> Biophysical &
+    Dimensional Physics -> MiniGPT) with full edge-case and OOD handling.
+    """
+    import numpy as np
+
+    t_start = time.time()
+    img = await read_image_upload(file)
+    orig_w, orig_h = img.size
+    if orig_w < 16 or orig_h < 16:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Image resolution ({orig_w}x{orig_h}) is too small for spatial feature extraction (minimum 16x16 px).",
+        )
+
+    rgb_img = img.convert("RGB")
+    rgb_arr = np.asarray(rgb_img, dtype=np.float32)
+    if float(np.std(rgb_arr)) < 2.0:
+        raise HTTPException(
+            status_code=422,
+            detail="Uploaded image has near-zero spatial variance (blank or solid-color frame). Please upload a valid aerial or site photograph.",
+        )
+
+    gsd_val = max(0.1, min(float(gsd_m_per_px), 25.0))
+    mode = (scenario_mode or "fast").strip().lower()
+    if mode not in {"fast", "photorealistic", "both"}:
+        mode = "fast"
+
+    # 1. Stage 1: U-Net Denoising Autoencoder (Optical Signal Restoration)
+    if not ae_loaded:
+        raise HTTPException(status_code=503, detail="U-Net Denoising Autoencoder checkpoint is not loaded.")
+    _use_model("ae")
+    clean_x = ae_transform(rgb_img).unsqueeze(0).to(device)
+    noisy_x = add_noise(clean_x)
+    with torch.no_grad():
+        ae_recon = ae(noisy_x)
+        ae_mse = F.mse_loss(ae_recon, clean_x).item()
+        ae_psnr = 10.0 * math.log10(4.0 / ae_mse) if ae_mse > 0 else 100.0
+
+    restored_np = ((ae_recon[0].permute(1, 2, 0).detach().cpu().numpy() * 0.5 + 0.5).clip(0, 1) * 255.0).astype(np.uint8)
+    restored_pil = Image.fromarray(restored_np)
+
+    # 2. Stage 2: ResNet-18 Territorial Classifier + OOD Entropy Gate
+    if not trans_loaded:
+        raise HTTPException(status_code=503, detail="ResNet-18 Territorial Classifier checkpoint is not loaded.")
+    _use_model("transformer")
+    cls_in = transformer_transform(restored_pil).unsqueeze(0).to(device)
+    with torch.no_grad():
+        logits = transformer(cls_in)
+        probs = F.softmax(logits, dim=1)[0]
+        top_probs, top_idx = probs.topk(5)
+        entropy = -torch.sum(probs * torch.log(probs.clamp(min=1e-9))).item()
+        entropy_norm = round(entropy / math.log(len(AID_CLASSES)), 4)
+
+    predictions = [
+        {"class": AID_CLASSES[idx.item()], "confidence": round(prob.item() * 100.0, 2)}
+        for prob, idx in zip(top_probs, top_idx)
+    ]
+    predicted_class = predictions[0]["class"]
+    top1_conf = predictions[0]["confidence"]
+    ood_warning = (top1_conf < 35.0) or (entropy_norm > 0.72)
+
+    # 3. Stage 3: Spatial beta-VAE (3D Manifold + Disparity Anomaly Heatmap)
+    if not vae_loaded:
+        raise HTTPException(status_code=503, detail="Spatial beta-VAE checkpoint is not loaded.")
+    _use_model("vae")
+    vae_in = vae_transform(restored_pil).unsqueeze(0).to(device)
+    with torch.no_grad():
+        mu, logvar, skips = vae.encode_with_skips(vae_in)
+        vae_recon = vae.decode(mu, skips)
+        vae_mse = F.mse_loss(vae_recon, vae_in).item()
+        display_vae_recon = sharpen_vae_reconstruction(vae_recon, vae_in)
+
+    kl_total, kl_per_dim = kl_divergence(mu, logvar)
+    anomaly_score, anomaly_level, anomaly_pct_diff, anomaly_reason = score_anomaly(vae_mse)
+    anomaly_heatmap_b64 = _make_anomaly_heatmap_b64(vae_in, vae_recon)
+
+    # 4. Stage 4: Biophysical Land-Cover + Dimensional Engineering + Physics Plan
+    plan_payload = build_image_sustainability_plan(
+        predicted_class=predicted_class,
+        confidence_pct=top1_conf,
+        entropy_norm=entropy_norm,
+        ood_warning=ood_warning,
+        anomaly_score=anomaly_score,
+        anomaly_level=anomaly_level,
+        dae_psnr=ae_psnr,
+        rgb_array=np.asarray(rgb_img.resize((128, 128), Image.Resampling.BILINEAR)),
+        orig_width_px=orig_w,
+        orig_height_px=orig_h,
+        gsd_m_per_px=gsd_val,
+        ward_name=ward_name,
+        population_override=population,
+    )
+    target_scenario = plan_payload["zoning_and_engineering_envelope"]["target_counterfactual_class"]
+    target_idx = AID_CLASSES.index(target_scenario) if target_scenario in AID_CLASSES else 0
+
+    # 5. Stage 5: Counterfactual Sustainable Scenario Synthesis (cDCGAN &/or DDIM)
+    scenarios: Dict[str, Any] = {"target_class": target_scenario}
+    if mode in {"fast", "both"} and gan_loaded:
+        _use_model("gan")
+        t_gan0 = time.time()
+        z = torch.randn(1, GAN_LATENT_DIM, device=device)
+        lbl = torch.tensor([target_idx], dtype=torch.long, device=device)
+        gan_generator.eval()
+        with torch.no_grad():
+            g_img = gan_generator(z, lbl)
+        scenarios["cdcgan"] = {
+            "image": f"data:image/jpeg;base64,{tensor_to_b64(g_img[0])}",
+            "latency_ms": round((time.time() - t_gan0) * 1000.0, 1),
+            "method": "1-Step Residual cDCGAN (EMA)",
+        }
+
+    if mode in {"photorealistic", "both"} and refresh_diffusion_checkpoint():
+        t_ddim0 = time.time()
+        c_tensor = torch.tensor([target_idx], device=device)
+        candidates = await asyncio.to_thread(_sample_diffusion_candidates, c_tensor, target_idx, 20, 0.0)
+        if candidates:
+            best = max(candidates, key=lambda item: item["selection_score"])
+            buf = io.BytesIO()
+            best["image"].save(buf, format="JPEG", quality=92)
+            scenarios["ddim"] = {
+                "image": f"data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}",
+                "latency_ms": round((time.time() - t_ddim0) * 1000.0, 1),
+                "verified_confidence_pct": best["verified_class_confidence"],
+                "method": "20-Step Deterministic DDIM (FP32)",
+            }
+
+    # 6. Stage 6: MiniGPT Causal Transformer Grounded Policy Directive
+    minigpt_directive = None
+    if gpt_loaded:
+        _use_model("gpt")
+        dim = plan_payload["site_dimensions_and_scale"]
+        env = plan_payload["environmental_metrics"]
+        zon = plan_payload["zoning_and_engineering_envelope"]
+        seed_prompt = (
+            f"Zone: {predicted_class} | Area: {dim['total_area_hectares']:.2f} ha | "
+            f"Impervious: {plan_payload['measured_land_cover']['total_impervious_pct']}% | "
+            f"Max FSI: {zon['recommended_sustainable_fsi']} | "
+            f"RWH Tank: {zon['recommended_rwh_retention_tank_m3']} m3 | "
+            f"Recommendations:\n-"
+        )
+        ids = [gpt_stoi[c] for c in seed_prompt if c in gpt_stoi] or [gpt_stoi.get(" ", 0)]
+        idx_t = torch.tensor([ids], dtype=torch.long, device=device)
+        with torch.no_grad():
+            out_ids = gpt.generate(idx_t, max_new_tokens=220, temperature=0.7, top_k=40)[0].tolist()
+        raw_txt = "".join(gpt_itos.get(i, "") for i in out_ids)
+        if "\n===" in raw_txt[len(seed_prompt):]:
+            raw_txt = raw_txt[:raw_txt.index("\n===", len(seed_prompt))]
+        minigpt_directive = {
+            "prompt": seed_prompt,
+            "generated_text": raw_txt,
+            "continuation": raw_txt[len(seed_prompt):].strip(),
+        }
+
+    total_ms = round((time.time() - t_start) * 1000.0, 1)
+
+    return {
+        "status": "success",
+        "pipeline_latency_ms": total_ms,
+        "visuals": {
+            "noisy_input": f"data:image/jpeg;base64,{tensor_to_b64(noisy_x[0])}",
+            "dae_restored": f"data:image/jpeg;base64,{tensor_to_b64(ae_recon[0])}",
+            "vae_reconstructed": f"data:image/jpeg;base64,{tensor_to_b64(display_vae_recon[0])}",
+            "vae_anomaly_heatmap": f"data:image/jpeg;base64,{anomaly_heatmap_b64}",
+        },
+        "neural_telemetry": {
+            "dae": {"mse": round(ae_mse, 6), "psnr_db": round(ae_psnr, 2)},
+            "classifier": {
+                "predicted_class": predicted_class,
+                "confidence_pct": top1_conf,
+                "normalized_entropy": entropy_norm,
+                "ood_warning": ood_warning,
+                "top5": predictions,
+            },
+            "vae": {
+                "mse": round(vae_mse, 6),
+                "kl_total": round(kl_total, 2),
+                "kl_per_dim": round(kl_per_dim, 4),
+                "anomaly_score": round(anomaly_score, 3),
+                "anomaly_level": anomaly_level,
+                "anomaly_percent_diff": round(anomaly_pct_diff, 1),
+                "anomaly_reason": anomaly_reason,
+            },
+        },
+        "scenarios": scenarios,
+        "minigpt_policy": minigpt_directive,
+        "sustainable_plan": plan_payload,
+    }
 
 
 @app.get("/aid/benchmark")

@@ -14,6 +14,12 @@ import {
   TrendingUp,
   Activity,
   Layers,
+  Upload,
+  AlertTriangle,
+  Ruler,
+  Sparkles,
+  Loader2,
+  Download,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import TransparencyBanner from '../lib/TransparencyBanner';
@@ -72,7 +78,18 @@ interface SustainabilityReport {
 }
 
 export default function PlanGenerator() {
-  const [activeTab, setActiveTab] = useState<'sustainability' | 'minigpt'>('sustainability');
+  const [activeTab, setActiveTab] = useState<'e2e-image' | 'sustainability' | 'minigpt'>('e2e-image');
+
+  // End-to-End Picture-to-Sustainable-Plan State
+  const [e2eFile, setE2eFile] = useState<File | null>(null);
+  const [e2ePreviewUrl, setE2ePreviewUrl] = useState<string | null>(null);
+  const [e2eGsd, setE2eGsd] = useState<number>(1.0);
+  const [e2eWard, setE2eWard] = useState<string>('Uploaded Site Parcel');
+  const [e2eScenarioMode, setE2eScenarioMode] = useState<'fast' | 'photorealistic' | 'both'>('fast');
+  const [e2eLoading, setE2eLoading] = useState(false);
+  const [e2eError, setE2eError] = useState<string | null>(null);
+  const [e2eResult, setE2eResult] = useState<any>(null);
+  const e2eInputRef = useRef<HTMLInputElement>(null);
 
   // Sustainability Planning State
   const [zonePresets, setZonePresets] = useState<ZonePreset[]>([]);
@@ -237,6 +254,74 @@ export default function PlanGenerator() {
     reader.readAsText(f);
   };
 
+  const handleE2EFile = (f: File | null) => {
+    if (!f) return;
+    setE2eError(null);
+    setE2eResult(null);
+    setE2eFile(f);
+    setE2ePreviewUrl(URL.createObjectURL(f));
+  };
+
+  const loadSampleForE2E = async () => {
+    setE2eError(null);
+    try {
+      const res = await apiFetch('/sample/aid');
+      if (!res.ok) throw new Error(await res.text());
+      const d = await res.json();
+      const b64 = d.image;
+      const byteString = atob(b64);
+      const ab = new ArrayBuffer(byteString.length);
+      const ia = new Uint8Array(ab);
+      for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+      const blob = new Blob([ab], { type: 'image/jpeg' });
+      const file = new File([blob], `${d.class || 'sample_tile'}.jpg`, { type: 'image/jpeg' });
+      setE2eFile(file);
+      setE2ePreviewUrl(`data:image/jpeg;base64,${b64}`);
+      setE2eWard(`Sample ${d.class || 'AID'} Site`);
+      setE2eResult(null);
+    } catch (e: any) {
+      setE2eError(`Could not load sample tile: ${e?.message || e}`);
+    }
+  };
+
+  const runE2EPipeline = async () => {
+    if (!e2eFile) {
+      setE2eError('Please upload an aerial/site photograph or load a sample tile first.');
+      return;
+    }
+    setE2eLoading(true);
+    setE2eError(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', e2eFile);
+      fd.append('gsd_m_per_px', String(e2eGsd));
+      fd.append('ward_name', e2eWard || 'Uploaded Site Parcel');
+      fd.append('scenario_mode', e2eScenarioMode);
+      const res = await apiFetch('/pipeline/sustainable-plan', { method: 'POST', body: fd });
+      if (!res.ok) {
+        const txt = await res.text();
+        setE2eError(res.status === 401 ? 'API key required — configure in the sidebar.' : txt);
+        return;
+      }
+      setE2eResult(await res.json());
+    } catch (e: any) {
+      setE2eError(String(e?.message || e));
+    } finally {
+      setE2eLoading(false);
+    }
+  };
+
+  const downloadE2EReport = () => {
+    if (!e2eResult) return;
+    const blob = new Blob([JSON.stringify(e2eResult, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `urbangen_sustainable_plan_${e2eResult?.neural_telemetry?.classifier?.predicted_class || 'site'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div>
       {/* Page Header */}
@@ -285,12 +370,31 @@ export default function PlanGenerator() {
       <div
         style={{
           display: 'flex',
+          flexWrap: 'wrap',
           gap: 12,
           marginBottom: 24,
           borderBottom: '1px solid var(--border)',
           paddingBottom: 8,
         }}
       >
+        <button
+          onClick={() => setActiveTab('e2e-image')}
+          className="btn"
+          style={{
+            width: 'auto',
+            padding: '8px 18px',
+            fontSize: '0.88rem',
+            background: activeTab === 'e2e-image' ? 'var(--accent)' : 'transparent',
+            color: activeTab === 'e2e-image' ? 'var(--btn-text)' : 'var(--text)',
+            border: activeTab === 'e2e-image' ? '1px solid var(--accent)' : '1px solid var(--border)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <Sparkles size={16} /> Picture-to-Sustainable-Plan (All 6 Models)
+        </button>
+
         <button
           onClick={() => setActiveTab('sustainability')}
           className="btn"
@@ -327,6 +431,316 @@ export default function PlanGenerator() {
           <FileText size={16} /> MiniGPT Advisory Policy Text
         </button>
       </div>
+
+      {/* ------------------------------------------------------------------------- */}
+      {/* TAB 0: END-TO-END PICTURE-TO-SUSTAINABLE-PLAN (ALL 6 MODELS) */}
+      {/* ------------------------------------------------------------------------- */}
+      {activeTab === 'e2e-image' && (
+        <div>
+          {/* What Sustainable Planning Means */}
+          <div className="card" style={{ marginBottom: 20, borderLeft: '4px solid #10b981' }}>
+            <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Leaf size={18} style={{ color: '#10b981' }} /> What Sustainable Urban Planning Means in Practice
+            </div>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text)', lineHeight: 1.55, marginBottom: 12 }}>
+              Sustainable urban planning balances compact human development (Transit-Oriented Development &amp; optimized Floor Space Index)
+              with measurable ecological carrying capacity: maintaining <strong>&ge; 9 m&sup2;/person</strong> of green canopy (WHO),
+              capturing peak <strong>50 mm/hr</strong> monsoon runoff on-site via Sponge City permeable surfaces (USDA NRCS TR-55),
+              attenuating Urban Heat Island thermal loads (<strong>1.0–2.5 &deg;C</strong> cooling via Oke&apos;s energy balance), and
+              generating decentralized rooftop solar PV power — all executed locally on edge hardware for full municipal data sovereignty.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+              {[
+                { title: '1. Compact TOD Density', val: 'FSI 1.8–2.4 (Transit) | 0.0–0.2 (Buffer)' },
+                { title: '2. Sponge City Hydrology', val: 'TR-55 Curve Number 92 -> 55–68' },
+                { title: '3. Microclimate Relief', val: 'SRI >= 78 Cool Roofs + >= 20% Canopy' },
+                { title: '4. Clean Energy & Edge AI', val: '0.20 kWp/m2 Solar + Air-Gapped Compute' },
+              ].map((p) => (
+                <div key={p.title} style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-elevated, rgba(16,185,129,0.06))', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent)' }}>{p.title}</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 3 }}>{p.val}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Input & Scale Configuration Card */}
+          <div className="card" style={{ marginBottom: 20 }}>
+            <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Upload size={18} style={{ color: 'var(--accent)' }} /> Upload Site / Satellite Picture &amp; Configure Scale
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, alignItems: 'start' }}>
+              <div>
+                <input
+                  ref={e2eInputRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => handleE2EFile(e.target.files?.[0] || null)}
+                />
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ width: 'auto', padding: '9px 16px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                    onClick={() => e2eInputRef.current?.click()}
+                  >
+                    <Upload size={15} /> Upload Site Photo
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ width: 'auto', padding: '9px 16px', background: 'transparent', color: 'var(--text)', border: '1px solid var(--border)' }}
+                    onClick={loadSampleForE2E}
+                  >
+                    Load Sample AID Tile
+                  </button>
+                </div>
+                {e2ePreviewUrl && (
+                  <div style={{ marginTop: 8 }}>
+                    <img
+                      src={e2ePreviewUrl}
+                      alt="Uploaded Site Preview"
+                      style={{ width: 160, height: 160, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }}
+                    />
+                    <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 4 }}>
+                      {e2eFile?.name}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gap: 12 }}>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                    Site / Ward Name
+                  </label>
+                  <input
+                    type="text"
+                    value={e2eWard}
+                    onChange={(e) => setE2eWard(e.target.value)}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                    Map Scale / GSD (meters per pixel): <strong>{e2eGsd.toFixed(2)} m/px</strong>
+                  </label>
+                  <input
+                    type="range"
+                    min={0.3}
+                    max={5.0}
+                    step={0.1}
+                    value={e2eGsd}
+                    onChange={(e) => setE2eGsd(parseFloat(e.target.value))}
+                    style={{ width: '100%' }}
+                  />
+                  <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                    Controls physical footprint scaling (e.g., 128&times;128 px @ 1.0 m/px = 128 m &times; 128 m = 1.64 ha).
+                  </div>
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                    Counterfactual Scenario Synthesizer
+                  </label>
+                  <select
+                    value={e2eScenarioMode}
+                    onChange={(e) => setE2eScenarioMode(e.target.value as any)}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
+                  >
+                    <option value="fast">Fast Edge Mode (Residual cDCGAN — ~32 ms)</option>
+                    <option value="photorealistic">Photorealistic Mode (20-Step DDIM Diffusion)</option>
+                    <option value="both">Dual Comparison (cDCGAN + DDIM Diffusion)</option>
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={e2eLoading || !e2eFile}
+                  onClick={runE2EPipeline}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '10px 18px' }}
+                >
+                  {e2eLoading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                  {e2eLoading ? 'Running 6-Model Sustainable Pipeline...' : 'Generate Full 6-Model Sustainable Plan'}
+                </button>
+              </div>
+            </div>
+            {e2eError && (
+              <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 8, background: 'rgba(225,29,72,0.1)', border: '1px solid rgba(225,29,72,0.35)', color: '#fb7185', fontSize: '0.85rem' }}>
+                {e2eError}
+              </div>
+            )}
+          </div>
+
+          {/* Pipeline Output */}
+          {e2eResult && (
+            <div style={{ display: 'grid', gap: 20 }}>
+              {/* Edge-Case & OOD Guardrail Alerts */}
+              {e2eResult.sustainable_plan?.edge_cases_and_guardrails?.length > 0 && (
+                <div className="card" style={{ borderLeft: '4px solid #f59e0b', background: 'rgba(245,158,11,0.08)' }}>
+                  <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#fbbf24' }}>
+                    <AlertTriangle size={18} /> Edge-Case &amp; Out-of-Distribution Guardrails Triggered
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.84rem', lineHeight: 1.5 }}>
+                    {e2eResult.sustainable_plan.edge_cases_and_guardrails.map((msg: string, i: number) => (
+                      <li key={i} style={{ marginBottom: 4 }}>{msg}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Stage-by-Stage Visual Pipeline Strip */}
+              <div className="card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                  <div className="card-title" style={{ margin: 0 }}>
+                    Multi-Model Visual Telemetry ({e2eResult.pipeline_latency_ms} ms total)
+                  </div>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ width: 'auto', padding: '6px 14px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={downloadE2EReport}
+                  >
+                    <Download size={14} /> Export JSON Report
+                  </button>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 600, marginBottom: 4 }}>1. Noisy Sensor Input (&sigma;=0.15)</div>
+                    <img src={e2eResult.visuals.noisy_input} alt="Noisy Input" style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)' }} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 600, marginBottom: 4 }}>
+                      2. U-Net DAE Restored ({e2eResult.neural_telemetry.dae.psnr_db} dB)
+                    </div>
+                    <img src={e2eResult.visuals.dae_restored} alt="DAE Restored" style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)' }} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 600, marginBottom: 4 }}>
+                      3. Spatial VAE Anomaly ({e2eResult.neural_telemetry.vae.anomaly_level})
+                    </div>
+                    <img src={e2eResult.visuals.vae_anomaly_heatmap} alt="VAE Anomaly Heatmap" style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)' }} />
+                  </div>
+                  {e2eResult.scenarios?.cdcgan && (
+                    <div>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 600, marginBottom: 4 }}>
+                        4a. cDCGAN Target ({e2eResult.scenarios.target_class}, {e2eResult.scenarios.cdcgan.latency_ms} ms)
+                      </div>
+                      <img src={e2eResult.scenarios.cdcgan.image} alt="cDCGAN Target" style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)' }} />
+                    </div>
+                  )}
+                  {e2eResult.scenarios?.ddim && (
+                    <div>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 600, marginBottom: 4 }}>
+                        4b. DDIM-20 Target ({e2eResult.scenarios.ddim.verified_confidence_pct?.toFixed(1)}% verified)
+                      </div>
+                      <img src={e2eResult.scenarios.ddim.image} alt="DDIM Target" style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)' }} />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Site Dimensions, Scale & Zoning Envelope */}
+              <div className="card">
+                <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Ruler size={18} style={{ color: 'var(--accent)' }} /> Site Dimensions, Scale &amp; Engineering Zoning Envelope
+                </div>
+                <div style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: 12 }}>
+                  Detected Land-Use: <strong style={{ color: 'var(--text)' }}>{e2eResult.neural_telemetry.classifier.predicted_class}</strong> ({e2eResult.neural_telemetry.classifier.confidence_pct}% confidence) &bull; {e2eResult.sustainable_plan.zoning_and_engineering_envelope.zone_category}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+                  {[
+                    ['Parcel Footprint', e2eResult.sustainable_plan.site_dimensions_and_scale.parcel_footprint_m],
+                    ['Total Site Area', `${e2eResult.sustainable_plan.site_dimensions_and_scale.total_area_m2.toLocaleString()} m² (${e2eResult.sustainable_plan.site_dimensions_and_scale.total_area_hectares} ha)`],
+                    ['Recommended FSI / FAR', `${e2eResult.sustainable_plan.zoning_and_engineering_envelope.recommended_sustainable_fsi} (Base ${e2eResult.sustainable_plan.zoning_and_engineering_envelope.base_fsi})`],
+                    ['Max Height / Floors', `${e2eResult.sustainable_plan.zoning_and_engineering_envelope.max_building_height_m} m (${e2eResult.sustainable_plan.zoning_and_engineering_envelope.max_floors} floors)`],
+                    ['Setbacks (F / S / R)', `${e2eResult.sustainable_plan.zoning_and_engineering_envelope.setbacks_m.front}m / ${e2eResult.sustainable_plan.zoning_and_engineering_envelope.setbacks_m.side}m / ${e2eResult.sustainable_plan.zoning_and_engineering_envelope.setbacks_m.rear}m`],
+                    ['Ground Coverage Cap', `${e2eResult.sustainable_plan.zoning_and_engineering_envelope.max_ground_coverage_pct}% (Road >= ${e2eResult.sustainable_plan.zoning_and_engineering_envelope.min_abutting_road_width_m}m)`],
+                    ['RWH Tank (50mm/hr)', `${e2eResult.sustainable_plan.zoning_and_engineering_envelope.recommended_rwh_retention_tank_m3} m³ + ${e2eResult.sustainable_plan.zoning_and_engineering_envelope.recommended_bioswale_length_m} m bioswale`],
+                    ['Solar PV Capacity', `${e2eResult.sustainable_plan.zoning_and_engineering_envelope.recommended_solar_pv_kwp} kWp`],
+                  ].map(([k, v]) => (
+                    <div key={String(k)} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)' }}>
+                      <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>{k}</div>
+                      <div style={{ fontSize: '0.88rem', fontWeight: 700, marginTop: 2 }}>{v}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Biophysical Land Cover & Sustainability Impact */}
+              <div className="card">
+                <div className="card-title">
+                  Sustainability Score: {e2eResult.sustainable_plan.sustainability_index_score}/100 ({e2eResult.sustainable_plan.sustainability_grade})
+                </div>
+                <p style={{ fontSize: '0.86rem', lineHeight: 1.55, marginBottom: 12 }}>
+                  {e2eResult.sustainable_plan.executive_summary}
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, marginBottom: 14 }}>
+                  <div style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>Measured Green Canopy</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#10b981' }}>
+                      {e2eResult.sustainable_plan.measured_land_cover.green_canopy_pct}% ({e2eResult.sustainable_plan.measured_land_cover.green_canopy_m2.toLocaleString()} m²)
+                    </div>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>Total Imperviousness</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 700 }}>
+                      {e2eResult.sustainable_plan.measured_land_cover.total_impervious_pct}% ({(e2eResult.sustainable_plan.measured_land_cover.built_roof_m2 + e2eResult.sustainable_plan.measured_land_cover.paved_impervious_m2).toLocaleString()} m²)
+                    </div>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>UHI Cooling Relief</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 700 }}>
+                      -{e2eResult.sustainable_plan.environmental_metrics.temperature_reduction_celsius} &deg;C
+                    </div>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>Annual Stormwater Retained</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 700 }}>
+                      {e2eResult.sustainable_plan.environmental_metrics.annual_stormwater_retained_m3.toLocaleString()} m³/yr
+                    </div>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>Clean Solar Yield</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 700 }}>
+                      {e2eResult.sustainable_plan.environmental_metrics.annual_solar_clean_mwh} MWh/yr
+                    </div>
+                  </div>
+                  <div style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border)' }}>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>Annual Carbon Offset</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 700 }}>
+                      {e2eResult.sustainable_plan.environmental_metrics.annual_carbon_offset_tons} tCO2e/yr
+                    </div>
+                  </div>
+                </div>
+
+                {/* Phased Action Plan */}
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {e2eResult.sustainable_plan.policy_action_plan.map((item: any, idx: number) => (
+                    <div key={idx} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)' }}>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent)' }}>
+                        {item.phase} ({item.timeline}) — {item.title}
+                      </div>
+                      <div style={{ fontSize: '0.82rem', marginTop: 4 }}>{item.recommendation}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>Impact: {item.expected_impact}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* MiniGPT Grounded Municipal Directive */}
+              {e2eResult.minigpt_policy && (
+                <div className="card">
+                  <div className="card-title">MiniGPT Causal Transformer — Grounded Bylaw Synthesis</div>
+                  <pre style={{ whiteSpace: 'pre-wrap', fontSize: '0.82rem', lineHeight: 1.5, margin: 0, fontFamily: 'inherit' }}>
+                    {e2eResult.minigpt_policy.generated_text}
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ------------------------------------------------------------------------- */}
       {/* TAB 1: SUSTAINABLE URBAN PLANNING ENGINE */}

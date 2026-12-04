@@ -1,0 +1,74 @@
+"""
+Tests for Image-Grounded End-to-End Sustainable Urban Planning Engine & Edge Cases.
+"""
+
+import numpy as np
+from backend.sustainability import (
+    WHAT_IS_SUSTAINABLE_PLANNING,
+    extract_biophysical_land_cover,
+    build_image_sustainability_plan,
+)
+
+
+def test_sustainable_definition_and_pillars():
+    assert "definition" in WHAT_IS_SUSTAINABLE_PLANNING
+    assert len(WHAT_IS_SUSTAINABLE_PLANNING["pillars"]) == 4
+
+
+def test_biophysical_land_cover_conservation_and_bounds():
+    # Pure green image
+    green_img = np.zeros((128, 128, 3), dtype=np.uint8)
+    green_img[:, :, 1] = 180
+    green_img[:, :, 0] = 40
+    green_img[:, :, 2] = 40
+    lc = extract_biophysical_land_cover(green_img, "Forest")
+    total = lc["green_ratio"] + lc["built_roof_ratio"] + lc["paved_ratio"] + lc["water_open_ratio"]
+    assert abs(total - 1.0) < 1e-3
+    assert lc["green_ratio"] >= 0.45
+
+
+def test_riparian_edge_case_enforces_zero_fsi_buffer():
+    water_img = np.zeros((128, 128, 3), dtype=np.uint8)
+    water_img[:, :, 2] = 160
+    water_img[:, :, 1] = 80
+    water_img[:, :, 0] = 30
+    plan = build_image_sustainability_plan(
+        predicted_class="River",
+        confidence_pct=92.0,
+        entropy_norm=0.15,
+        ood_warning=False,
+        anomaly_score=0.5,
+        anomaly_level="Normal",
+        dae_psnr=30.5,
+        rgb_array=water_img,
+        orig_width_px=256,
+        orig_height_px=256,
+        gsd_m_per_px=0.5,
+    )
+    assert plan["zoning_and_engineering_envelope"]["recommended_sustainable_fsi"] == 0.0
+    assert plan["zoning_and_engineering_envelope"]["setbacks_m"]["front"] >= 30.0
+    assert any("RIPARIAN_CRZ_BUFFER" in g for g in plan["edge_cases_and_guardrails"])
+    assert plan["site_dimensions_and_scale"]["parcel_footprint_m"] == "128.0 m x 128.0 m"
+
+
+def test_ood_and_anomaly_guardrails_trigger_cleanly():
+    gray_img = np.full((128, 128, 3), 120, dtype=np.uint8)
+    plan = build_image_sustainability_plan(
+        predicted_class="DenseResidential",
+        confidence_pct=18.5,
+        entropy_norm=0.88,
+        ood_warning=True,
+        anomaly_score=3.4,
+        anomaly_level="High Anomaly",
+        dae_psnr=27.1,
+        rgb_array=gray_img,
+        orig_width_px=128,
+        orig_height_px=128,
+        gsd_m_per_px=1.0,
+    )
+    guardrails = " ".join(plan["edge_cases_and_guardrails"])
+    assert "OUT_OF_DISTRIBUTION_INPUT" in guardrails
+    assert "SPATIAL_VAE_ANOMALY" in guardrails
+    assert "CRITICAL_IMPERVIOUS_UHI_ALERT" in guardrails
+    assert plan["zoning_and_engineering_envelope"]["recommended_rwh_retention_tank_m3"] > 0
+    assert plan["zoning_and_engineering_envelope"]["recommended_bioswale_length_m"] > 0
