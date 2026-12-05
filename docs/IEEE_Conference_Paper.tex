@@ -13,6 +13,7 @@
 \usepackage{array}
 \usepackage{url}
 \usepackage{hyperref}
+\usepackage{flushend}
 
 \graphicspath{{figures/}{docs/figures/}}
 
@@ -39,6 +40,7 @@
 \def\IEEEbibitemsep{-1.5pt plus 0.2pt}
 
 \begin{document}
+\raggedbottom
 
 \title{A Budget-Matched Comparative Study of Edge-Trainable Generative Models for Aerial Scene Restoration, Synthesis, and Planning Text}
 
@@ -404,22 +406,21 @@ Local edge execution preserves data sovereignty by avoiding external transmissio
 \section{Conclusion}
 This study benchmarked five edge-trainable generative model families under a uniform 100-epoch budget (21,900 steps) across three random seeds on a single 6\,GB consumer GPU. Our empirical metrics clearly separate which models are deployment-ready at the edge and which remain inadequate:
 
-\begin{itemize}
-    \item \textbf{Best-Performing Edge Models:}
-    \begin{itemize}
-        \item \textit{U-Net DAE (Strongest Overall):} Delivers reliable optical restoration under $\sigma=0.15$ noise, improving PSNR by $+8.13$\,dB (to $30.70 \pm 0.06$\,dB) and SSIM to $0.9160 \pm 0.0006$ at $5.93$\,ms latency and only $6.89$\,Wh training energy.
-        \item \textit{ResNet-18 Evaluation Probe:} Serves as a highly accurate semantic auditor on held-out aerial tiles ($96.73\%$ test accuracy, $0.9659$ Macro F1, $9.90$\,Wh).
-        \item \textit{Spatial $\beta$-VAE (Strong Reconstruction Only):} Achieves $33.29 \pm 0.85$\,dB PSNR and $0.9724$ SSIM at $7.01$\,ms latency ($7.48$\,Wh), making it effective for clean compression, though 16-channel skip connections bypass the latent bottleneck during interpolation ($34.09$\,dB vs. linear pixel blends).
-    \end{itemize}
-    \item \textbf{Underperforming / Not Yet Adequate Models:}
-    \begin{itemize}
-        \item \textit{Projection cDCGAN:} Offers the fastest synthesis ($3.71$\,ms), but suffers from poor distributional quality ($222.82$ FID, $0.1294$ KID), boundary blurring, and weak class recognizability ($15.91\%$ probe accuracy).
-        \item \textit{Conditional DDIM-50:} Outperforms cDCGAN in feature alignment ($163.47$ FID, $0.1002$ KID), yet requires $176.9\times$ higher inference latency ($656.24$\,ms) and the highest training energy ($94.71$\,Wh), while still yielding low semantic recognition ($18.60\%$ vs. $96.73\%$ real).
-        \item \textit{CharLSTM \& MiniGPT (On Small Statutory Text):} Although both achieve low test perplexity ($1.096$ and $1.113$), $100\%$ (173/173) of test bullet lines appear verbatim in training templates—indicating template memorization rather than generalizable planning reasoning.
-    \end{itemize}
+\noindent\textbf{Best-Performing Edge Models:}
+\begin{itemize}\setlength{\topsep}{2pt}\setlength{\itemsep}{1.5pt}\setlength{\parsep}{0pt}
+    \item \textit{U-Net DAE (Strongest Overall):} Delivers reliable optical restoration under $\sigma=0.15$ noise, improving PSNR by $+8.13$\,dB (to $30.70 \pm 0.06$\,dB) and SSIM to $0.9160 \pm 0.0006$ at $5.93$\,ms latency and only $6.89$\,Wh training energy.
+    \item \textit{ResNet-18 Evaluation Probe:} Serves as a highly accurate semantic auditor on held-out aerial tiles ($96.73\%$ test accuracy, $0.9659$ Macro F1, $9.90$\,Wh).
+    \item \textit{Spatial $\beta$-VAE (Strong Reconstruction Only):} Achieves $33.29 \pm 0.85$\,dB PSNR and $0.9724$ SSIM at $7.01$\,ms latency ($7.48$\,Wh), making it effective for clean compression, though 16-channel skip connections bypass the latent bottleneck during interpolation ($34.09$\,dB vs. linear pixel blends).
 \end{itemize}
 
-In summary, lightweight skip-connected restoration networks are immediately practical for consumer edge hardware, whereas from-scratch 100-epoch GAN and diffusion models remain insufficient for high-precision, class-faithful aerial parcel synthesis. Future work will explore synthetic parcels for classifier data augmentation~\cite{kharkate2026skingen}, extend to multi-spectral foundation backbones~\cite{jakubik2023foundation}, and evaluate classifier-free guidance with bottleneck-preserving latent regularizers.
+\noindent\textbf{Underperforming / Not Yet Adequate Models:}
+\begin{itemize}\setlength{\topsep}{2pt}\setlength{\itemsep}{1.5pt}\setlength{\parsep}{0pt}
+    \item \textit{Projection cDCGAN:} Offers the fastest synthesis ($3.71$\,ms), but suffers from poor distributional quality ($222.82$ FID, $0.1294$ KID), boundary blurring, and weak class recognizability ($15.91\%$ probe accuracy).
+    \item \textit{Conditional DDIM-50:} Outperforms cDCGAN in feature alignment ($163.47$ FID, $0.1002$ KID), yet requires $176.9\times$ higher inference latency ($656.24$\,ms) and the highest training energy ($94.71$\,Wh), while still yielding low semantic recognition ($18.60\%$ vs. $96.73\%$ real).
+    \item \textit{CharLSTM \& MiniGPT (On Small Statutory Text):} Although both achieve low test perplexity ($1.096$ and $1.113$), $100\%$ (173/173) of test bullet lines appear verbatim in training templates—indicating template memorization rather than generalizable planning reasoning.
+\end{itemize}
+
+\noindent In summary, lightweight skip-connected restoration networks are immediately practical for consumer edge hardware, whereas from-scratch 100-epoch GAN and diffusion models remain insufficient for high-precision, class-faithful aerial parcel synthesis. Future work will explore synthetic parcels for classifier data augmentation~\cite{kharkate2026skingen}, extend to multi-spectral foundation backbones~\cite{jakubik2023foundation}, and evaluate classifier-free guidance with bottleneck-preserving latent regularizers.
 
 \section*{Acknowledgment}
 The authors thank the Department of Computer Engineering at MIT Academy of Engineering, Pune, India, for providing computational facilities and experimental workstation access. Reproducible training scripts and checkpoints are maintained in the project repository.
