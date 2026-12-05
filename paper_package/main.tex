@@ -271,6 +271,13 @@ Spatial $\beta$-VAE & $33.29$ & $0.9724$ & $0.000475$ & $7.01$ \\
 \raggedright\scriptsize Note: Noisy input evaluated at $\sigma=0.15$ in $[-1,1]$. Second line reports sample std ($\text{ddof}=1$) or latency median (IQR). Evaluated on 1,498 test tiles across 3 seeds on an NVIDIA RTX 4050 GPU.\par
 \end{table}
 
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.98\columnwidth]{figures/fig_aid_restoration_bar.pdf}
+\caption{Quantitative restoration and clean reconstruction comparison (Tasks 1 \& 2) across 1,498 held-out AID test tiles (3 seeds, $\pm$std error bars).}
+\label{fig:restoration_bar}
+\end{figure}
+
 \subsection{Class-Conditional Aerial Synthesis (Task 3)}
 \begin{table}[!t]
 \caption{Class-Conditional Synthesis Benchmark (Task 3)}
@@ -306,6 +313,13 @@ Evaluating class discrimination via the frozen ResNet-18 probe yields $15.91 \pm
 \label{fig:gen_comp}
 \end{figure}
 
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.98\columnwidth]{figures/fig_aid_synthesis_tradeoff.pdf}
+\caption{Synthesis trade-offs on AID (Task 3): (a) GPU inference latency vs. FID/KID showing the $176.9\times$ speed gap; (b) frozen ResNet-18 probe recognition highlighting the semantic gap against real test tiles ($96.73\%$).}
+\label{fig:synth_tradeoff}
+\end{figure}
+
 \subsection{Document-Split Planning Text (Task 4)}
 Table~\ref{tab:text} summarizes sequence modeling benchmarks across the 43 held-out test documents ($24,456$ characters). The 1-layer CharLSTM attains $0.0914 \pm 0.0011$ cross-entropy ($1.096 \pm 0.001$ perplexity), yielding lower perplexity than the 4-layer MiniGPT ($0.1071 \pm 0.0013$ cross-entropy, $1.113 \pm 0.001$ perplexity). Both neural models outperform the 5-gram baseline ($0.3737$ cross-entropy) and bigram baseline ($2.3007$ cross-entropy). In structural format validation, MiniGPT generates valid recommendation bullet structures in $19.0 \pm 1.0$ out of 20 test prompts ($95.0\%$). However, lexical analysis indicates that 100\% (173/173) of recommendation bullet sentences in test documents appear verbatim within training documents under different ward identifiers. Low perplexity in both models reflects memorization of repetitive regulatory templates rather than generalizable planning reasoning.
 
@@ -335,6 +349,13 @@ MiniGPT (4L) & $3.23$\,M & $0.1071$ & $1.113$ & $0.1546$ \\
 \raggedright\scriptsize Note: Evaluated on 43 held-out test documents ($24,456$ chars). Second line reports sample std ($\text{ddof}=1$). Template format pass: MiniGPT achieves $19.0 \pm 1.0 / 20$ ($95.0\%$). BPC denotes bits-per-character.\par
 \end{table}
 
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.98\columnwidth]{figures/fig_aid_text_perplexity.pdf}
+\caption{Planning text sequence modeling benchmarks (Task 4) across 43 held-out statutory documents comparing $n$-gram baselines against CharLSTM and MiniGPT.}
+\label{fig:text_ppl}
+\end{figure}
+
 \subsection{Hardware Telemetry and Computational Footprint}
 Table~\ref{tab:hardware} reports continuous NVML hardware logging across all training runs. Runtime and average power varied across seeds, but cumulative training energy remained consistent: $6.89 \pm 0.37$\,Wh for U-Net AE and $7.48 \pm 1.20$\,Wh for Spatial $\beta$-VAE, compared to $62.75 \pm 0.06$\,Wh for cDCGAN and $94.71 \pm 13.10$\,Wh for Conditional DDPM. Text sequence models completed 1,000 optimization steps with minimal footprint ($0.11 \pm 0.02$\,Wh for CharLSTM and $0.72 \pm 0.02$\,Wh for MiniGPT).
 
@@ -362,6 +383,13 @@ ResNet-18 Probe & 50 ep & $23.13$ & $25.67$ & $9.90$ \\
 
 \raggedright\scriptsize Note: Continuous NVML logging at 0.5\,s intervals across 3 seeds on an NVIDIA GeForce RTX 4050 Laptop GPU (50\,W TGP). ResNet-18 probe trained once.\par
 \end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.98\columnwidth]{figures/fig_aid_energy_pareto.pdf}
+\caption{NVML hardware energy (Wh, $\pm$std) and wall-clock training runtime (min) across all evaluated models on an NVIDIA RTX 4050 Laptop GPU.}
+\label{fig:energy_pareto}
+\end{figure}
 
 \section{Discussion}
 \textit{Distributional Scores vs. Classifier Probing}: A marked divergence emerges between feature metrics and semantic recognition. Conditional DDIM-50 achieves lower KID ($0.1002$ vs. $0.1294$) and FID ($163.47$ vs. $222.82$) than Projection cDCGAN, indicating closer Inception feature alignment. However, audited by the frozen ResNet-18 probe, DDIM-50 achieves $18.60 \pm 0.52\%$ recognition and cDCGAN attains $15.91 \pm 4.35\%$, both low relative to clean test accuracy ($96.73\%$, with random chance at $3.33\%$). This indicates that under edge training horizons from scratch, reverse diffusion prioritizes local textural patterns over globally coherent parcel layouts.
