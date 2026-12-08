@@ -237,3 +237,24 @@ class TestLowMemoryGuards:
         assert res.status_code == 200
         assert res.headers.get("content-type") == "application/pdf"
         assert res.content.startswith(b"%PDF-")
+
+    def test_sample_aid_cloud_fallback(self, client, monkeypatch):
+        from pathlib import Path
+        import splits as splits_runtime
+        import backend.api as api_mod
+
+        fake_root = Path("__nonexistent_aid__")
+        monkeypatch.setattr(api_mod, "AID_ROOT", fake_root)
+        monkeypatch.setattr(splits_runtime, "AID_ROOT", fake_root)
+
+        res = client.get("/sample/aid", headers={"Origin": "https://urbangen-ai.vercel.app"})
+        assert res.status_code == 200
+        assert res.headers.get("content-type") == "image/jpeg"
+        assert res.headers.get("access-control-allow-origin") == "https://urbangen-ai.vercel.app"
+        assert res.headers.get("X-Class") in api_mod.AID_CLASSES
+
+        res_u = client.get("/sample/aid/undeveloped", headers={"Origin": "https://urbangen-ai.vercel.app"})
+        assert res_u.status_code == 200
+        assert res_u.headers.get("content-type") == "image/jpeg"
+        assert res_u.headers.get("access-control-allow-origin") == "https://urbangen-ai.vercel.app"
+        assert res_u.headers.get("X-Class") in {"Farmland", "Forest"}

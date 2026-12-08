@@ -15,6 +15,8 @@ services:
         value: "1"
       - key: MALLOC_ARENA_MAX
         value: "2"
+      - key: MALLOC_MMAP_THRESHOLD_
+        value: "65536"
       - key: URBANGEN_MAX_UPLOAD_MB
         value: "8"
       - key: URBANGEN_ALLOWED_ORIGINS

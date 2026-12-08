@@ -832,33 +832,64 @@ def compute_gan_evaluation(n_per_class=8):
     total_n = 0
 
     with _MODEL_LOCK:
-        _use_model("gan")
-        generated_batches = []
-        with torch.random.fork_rng(devices=[0] if device.type == "cuda" else []):
-            torch.manual_seed(2026)
-            with torch.no_grad():
-                for class_idx, cls in enumerate(AID_CLASSES):
-                    z = torch.randn(n_per_class, GAN_LATENT_DIM, device=device)
-                    labels = torch.full((n_per_class,), class_idx, device=device, dtype=torch.long)
-                    fake_imgs = gan_generator(z, labels)  # [-1, 1], 128x128
-                    generated_batches.append((class_idx, cls, fake_imgs.cpu()))
-
-        if LOW_MEMORY_MODE:
-            _use_model("transformer")
-
         mean = torch.tensor([0.485, 0.456, 0.406], device=device).view(1, 3, 1, 1)
         std = torch.tensor([0.229, 0.224, 0.225], device=device).view(1, 3, 1, 1)
-        with torch.no_grad():
-            for class_idx, cls, fake_cpu in generated_batches:
-                resized = F.interpolate(fake_cpu.to(device), size=(224, 224), mode='bilinear', align_corners=False)
-                normed = (((resized + 1.0) * 0.5) - mean) / std
-                logits = transformer(normed)
-                preds = logits.argmax(dim=1)
-                correct = int((preds == class_idx).sum().item())
+        group_size = 5 if LOW_MEMORY_MODE else n_classes
+        eval_chunk = 1 if LOW_MEMORY_MODE else n_per_class
 
-                per_class[cls] = {"recognized": correct, "n": n_per_class, "rate": correct / n_per_class}
-                total_correct += correct
-                total_n += n_per_class
+        class_list = list(enumerate(AID_CLASSES))
+        for g_start in range(0, n_classes, group_size):
+            group = class_list[g_start:g_start + group_size]
+            _use_model("gan")
+            generated_batches = []
+            with torch.no_grad():
+                for class_idx, cls in group:
+                    with torch.random.fork_rng(devices=[0] if device.type == "cuda" else []):
+                        torch.manual_seed(2026 + class_idx)
+                        if LOW_MEMORY_MODE:
+                            # Generate 1 tile at a time to avoid batch-8 Self-Attention & ConvTranspose2d spike
+                            per_item = []
+                            lbl1 = torch.tensor([class_idx], device=device, dtype=torch.long)
+                            for _ in range(n_per_class):
+                                z1 = torch.randn(1, GAN_LATENT_DIM, device=device)
+                                f1 = gan_generator(z1, lbl1)
+                                per_item.append(((f1.clamp(-1.0, 1.0) * 0.5 + 0.5) * 255.0).round().to(torch.uint8).cpu())
+                            stored = torch.cat(per_item, dim=0)
+                        else:
+                            z = torch.randn(n_per_class, GAN_LATENT_DIM, device=device)
+                            labels = torch.full((n_per_class,), class_idx, device=device, dtype=torch.long)
+                            stored = gan_generator(z, labels).cpu()
+                        generated_batches.append((class_idx, cls, stored))
+
+            if LOW_MEMORY_MODE:
+                _use_model("transformer")
+
+            with torch.no_grad():
+                for class_idx, cls, fake_cpu in generated_batches:
+                    correct = 0
+                    for start_i in range(0, fake_cpu.shape[0], eval_chunk):
+                        slice_t = fake_cpu[start_i:start_i + eval_chunk]
+                        if slice_t.dtype == torch.uint8:
+                            imgs_01 = slice_t.float().to(device) / 255.0
+                        else:
+                            imgs_01 = slice_t.float().to(device) * 0.5 + 0.5
+                        resized = F.interpolate(imgs_01, size=(224, 224), mode='bilinear', align_corners=False)
+                        normed = (resized - mean) / std
+                        logits = transformer(normed)
+                        preds = logits.argmax(dim=1)
+                        correct += int((preds == class_idx).sum().item())
+
+                    per_class[cls] = {"recognized": correct, "n": n_per_class, "rate": correct / n_per_class}
+                    total_correct += correct
+                    total_n += n_per_class
+
+            del generated_batches
+            if LOW_MEMORY_MODE:
+                gc.collect()
+                _malloc_trim()
+
+        if LOW_MEMORY_MODE:
+            _use_model("none")
 
     GAN_EVAL_METRICS = {
         "n_samples": total_n,
@@ -1272,11 +1303,21 @@ async def infer_vae(request: Request, file: UploadFile = File(...)):
     return await asyncio.to_thread(_run_vae_sync, img)
 
 
+_BUILTIN_SAMPLE_CLASS_MAP = {
+    "agricultural": "Farmland",
+    "buildings": "Commercial",
+    "denseresidential": "DenseResidential",
+    "forest": "Forest",
+}
+
+
 def _random_aid_path(undeveloped_only=False):
     import random
+    from pathlib import Path
+
     aid_natural = {"BareLand", "Desert", "Farmland", "Forest", "Meadow", "Mountain"}
     try:
-        test_paths = split_aid_paths("test", seed=42)
+        test_paths = [p for p in split_aid_paths("test", seed=42) if p.is_file()]
     except Exception as exc:
         print(f"Warning: AID test split lookup failed: {exc}")
         test_paths = []
@@ -1291,21 +1332,37 @@ def _random_aid_path(undeveloped_only=False):
         candidates = list((AID_ROOT / cls).glob("*.jpg"))
         if candidates:
             return random.choice(candidates)
+
+    sample_dir = Path(_BACKEND_DIR) / "sample_tiles"
+    if sample_dir.is_dir():
+        builtin = sorted(sample_dir.glob("*.jpg"))
+        if undeveloped_only:
+            undev_builtin = [
+                p for p in builtin if p.stem.split("_")[0] in {"agricultural", "forest"}
+            ]
+            if undev_builtin:
+                return random.choice(undev_builtin)
+        if builtin:
+            return random.choice(builtin)
     raise FileNotFoundError("AID dataset tiles unavailable on disk.")
 
 
 def _class_name_for_sample(path):
+    if path.parent.name == "sample_tiles":
+        prefix = path.stem.split("_")[0].lower()
+        return _BUILTIN_SAMPLE_CLASS_MAP.get(prefix, "AID")
     return path.parent.name
 
 
 @app.get("/sample/aid")
 def sample_aid():
-    """A random real held-out AID tile."""
+    """A random real held-out AID tile (falling back to shipped AID sample tiles in slim cloud containers)."""
     try:
         path = _random_aid_path(undeveloped_only=False)
+        with Image.open(path) as raw:
+            img = raw.convert('RGB')
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
-    img = Image.open(path).convert('RGB')
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
     return Response(content=buf.getvalue(), media_type="image/jpeg", headers={"X-Class": _class_name_for_sample(path)})
@@ -1316,9 +1373,10 @@ def sample_aid_undeveloped():
     """A random real held-out AID tile from natural/low-development classes."""
     try:
         path = _random_aid_path(undeveloped_only=True)
+        with Image.open(path) as raw:
+            img = raw.convert('RGB')
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
-    img = Image.open(path).convert('RGB')
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
     return Response(content=buf.getvalue(), media_type="image/jpeg", headers={"X-Class": _class_name_for_sample(path)})
@@ -1334,12 +1392,20 @@ def _run_vae_interpolate_sync(img: Image.Image) -> bytes:
             mu0, _, skips0 = vae.encode_with_skips(clean_x)
             mu1, _, skips1 = vae.encode_with_skips(other_x)
             alphas = torch.linspace(0, 1, 8, device=device)
-            interp_z = torch.cat([(1 - a) * mu0 + a * mu1 for a in alphas], dim=0)
-            interp_skips = tuple(
-                torch.cat([(1 - a) * s0 + a * s1 for a in alphas], dim=0)
-                for s0, s1 in zip(skips0, skips1)
-            )
-            interp_imgs = vae.decode(interp_z, interp_skips)
+            if LOW_MEMORY_MODE:
+                frames = []
+                for a in alphas:
+                    z_a = (1 - a) * mu0 + a * mu1
+                    skips_a = tuple((1 - a) * s0 + a * s1 for s0, s1 in zip(skips0, skips1))
+                    frames.append(vae.decode(z_a, skips_a).cpu())
+                interp_imgs = torch.cat(frames, dim=0)
+            else:
+                interp_z = torch.cat([(1 - a) * mu0 + a * mu1 for a in alphas], dim=0)
+                interp_skips = tuple(
+                    torch.cat([(1 - a) * s0 + a * s1 for a in alphas], dim=0)
+                    for s0, s1 in zip(skips0, skips1)
+                )
+                interp_imgs = vae.decode(interp_z, interp_skips)
     return tensor_to_image_bytes(interp_imgs)
 
 
@@ -1642,7 +1708,13 @@ def infer_gan(request: Request, req: GANRequest):
             z = torch.randn(n, GAN_LATENT_DIM, device=device)
             labels = torch.full((n,), class_idx, dtype=torch.long, device=device)
             with torch.no_grad():
-                gen_imgs = gan_generator(z, labels).cpu()
+                if LOW_MEMORY_MODE and n > 1:
+                    gen_imgs = torch.cat(
+                        [gan_generator(z[i:i + 1], labels[i:i + 1]).cpu() for i in range(n)],
+                        dim=0,
+                    )
+                else:
+                    gen_imgs = gan_generator(z, labels).cpu()
 
     nrow = min(n, 4)
     grid = make_grid(gen_imgs, nrow=nrow, padding=2, normalize=True, value_range=(-1, 1))
@@ -2051,10 +2123,18 @@ def evaluate_diffusion():
         raise HTTPException(status_code=503, detail="Verified AID DDPM summary (outputs/aid_results/results_ddpm_summary.json) is missing.")
     with open(ddpm_summary_path, encoding='utf-8') as f:
         ddpm_summary = json.load(f)
-    with _MODEL_LOCK:
-        if diffusion_unet is None:
-            _use_model("diffusion")
+    if diffusion_unet is not None:
         params_m = round(sum(p.numel() for p in diffusion_unet.parameters()) / 1e6, 2)
+    elif LOW_MEMORY_MODE:
+        # Count architecture parameters without loading full checkpoint weights on metadata GET
+        tmp_unet = DiffusionUNet(base_ch=32, num_classes=ACTIVE_NUM_CLASSES, condition_channels=0)
+        params_m = round(sum(p.numel() for p in tmp_unet.parameters()) / 1e6, 2)
+        del tmp_unet
+        gc.collect()
+    else:
+        with _MODEL_LOCK:
+            _use_model("diffusion")
+            params_m = round(sum(p.numel() for p in diffusion_unet.parameters()) / 1e6, 2)
     res = {
         "model": "Conditional DDPM (Pure FP32 DDIM-50 Sampler)",
         "status": "trained",

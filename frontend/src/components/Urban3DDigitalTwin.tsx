@@ -1624,10 +1624,16 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
     }
   };
 
-  const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    setZoom((prev) => clamp(prev - e.deltaY * 0.0012, 0.55, 2.8));
-  };
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setZoom((prev) => clamp(prev - e.deltaY * 0.0012, 0.55, 2.8));
+    };
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', handleWheel);
+  }, []);
 
   const cellCounts = activeGrid.grid_stats?.cell_counts;
   const peakAnom = activeGrid.grid_stats?.peak_anomaly_cell;
@@ -2133,7 +2139,6 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           onContextMenu={(e) => e.preventDefault()}
-          onWheel={onWheel}
           style={{
             width: '100%',
             height: effectiveHeight,

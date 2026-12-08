@@ -32,6 +32,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     OMP_NUM_THREADS=1 \
     MKL_NUM_THREADS=1 \
     MALLOC_ARENA_MAX=2 \
+    MALLOC_MMAP_THRESHOLD_=65536 \
     PATH="/home/appuser/.local/bin:${PATH}"
 
 # Install curl for cloud healthcheck probes
