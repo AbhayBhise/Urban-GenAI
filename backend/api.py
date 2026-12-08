@@ -1429,6 +1429,11 @@ async def infer_vae_urbanize(request: Request, file: UploadFile = File(...), alp
 
 def _run_vae_random_sync() -> dict:
     import random
+    if not refresh_diffusion_checkpoint():
+        raise HTTPException(
+            status_code=503,
+            detail="Conditional DDPM checkpoint is unavailable; random scenario synthesis cannot be completed.",
+        )
     with _MODEL_LOCK:
         _use_model("vae")
         with torch.no_grad():
@@ -1442,62 +1447,52 @@ def _run_vae_random_sync() -> dict:
         target_class = random.choice(valid_targets) if valid_targets else AID_CLASSES[0]
         target_idx = AID_CLASSES.index(target_class)
 
-        if refresh_diffusion_checkpoint():
-            _use_model("diffusion")
-            guidance_clf = transformer if (trans_loaded and not LOW_MEMORY_MODE) else None
-            c_tensor = torch.tensor([target_idx], device=device, dtype=torch.long)
-            with torch.amp.autocast(device.type, enabled=False):
-                refined = diffusion_model.ddim_sample(
-                    shape=(1, 3, 128, 128),
-                    c=c_tensor,
-                    steps=24,
-                    eta=0.0,
-                    classifier=guidance_clf,
-                    classifier_guidance_scale=0.015 if guidance_clf is not None else 0.0,
-                    init_image=vae_macro_cpu.to(device),
-                    strength=0.86,
-                ).float()
-            if ae_loaded:
-                _use_model("ae")
-                with torch.no_grad():
-                    ae_clean = ae(refined)
-                    refined = (0.55 * ae_clean + 0.45 * refined).clamp(-1.0, 1.0)
+        _use_model("diffusion")
+        guidance_clf = transformer if (trans_loaded and not LOW_MEMORY_MODE) else None
+        c_tensor = torch.tensor([target_idx], device=device, dtype=torch.long)
+        with torch.amp.autocast(device.type, enabled=False):
+            refined = diffusion_model.ddim_sample(
+                shape=(1, 3, 128, 128),
+                c=c_tensor,
+                steps=24,
+                eta=0.0,
+                classifier=guidance_clf,
+                classifier_guidance_scale=0.015 if guidance_clf is not None else 0.0,
+                init_image=vae_macro_cpu.to(device),
+                strength=0.86,
+            ).float()
+        if ae_loaded:
+            _use_model("ae")
+            with torch.no_grad():
+                ae_clean = ae(refined)
+                refined = (0.55 * ae_clean + 0.45 * refined).clamp(-1.0, 1.0)
 
-            predicted_class = target_class
-            predicted_conf = None
-            if trans_loaded:
-                _use_model("transformer")
-                with torch.no_grad():
-                    logits = transformer(F.interpolate(refined, size=(224, 224), mode="bilinear", align_corners=False))
-                    probs = F.softmax(logits, dim=1)[0]
-                    top_p, top_i = probs.max(dim=0)
-                    predicted_class = AID_CLASSES[top_i.item()]
-                    predicted_conf = round(float(top_p.item() * 100.0), 1)
+        predicted_class = target_class
+        predicted_conf = None
+        if trans_loaded:
+            _use_model("transformer")
+            with torch.no_grad():
+                logits = transformer(F.interpolate(refined, size=(224, 224), mode="bilinear", align_corners=False))
+                probs = F.softmax(logits, dim=1)[0]
+                top_p, top_i = probs.max(dim=0)
+                predicted_class = AID_CLASSES[top_i.item()]
+                predicted_conf = round(float(top_p.item() * 100.0), 1)
 
-            final_display = enhance_generated_urban_image(refined, target=None)
-            return {
-                "generated": tensor_to_b64(final_display[0]),
-                "vae_macro": tensor_to_b64(macro_up[0]),
-                "sampling_method": "vae_prior_ddpm_dae_cascade",
-                "target_class": target_class,
-                "predicted_class": predicted_class,
-                "predicted_confidence": predicted_conf,
-                "z_mean": round(float(z_prior.mean().item()), 4),
-                "z_std": round(float(z_prior.std().item()), 4),
-                "note": (
-                    "Stage 1 decoded pure Gaussian noise z ~ N(0, I) through Spatial β-VAE (skips=None, zero dataset images). "
-                    "Stage 2 refined that macro composition via 24-step deterministic DDIM SDEdit + ResNet-18 guidance, and "
-                    "Stage 3 denoised residual grain with U-Net DAE."
-                ),
-            }
-
+        final_display = enhance_generated_urban_image(refined, target=None)
         return {
-            "generated": tensor_to_b64(macro_up[0]),
+            "generated": tensor_to_b64(final_display[0]),
             "vae_macro": tensor_to_b64(macro_up[0]),
-            "sampling_method": "pure_prior_no_skips",
+            "sampling_method": "vae_prior_ddpm_dae_cascade",
+            "target_class": target_class,
+            "predicted_class": predicted_class,
+            "predicted_confidence": predicted_conf,
             "z_mean": round(float(z_prior.mean().item()), 4),
             "z_std": round(float(z_prior.std().item()), 4),
-            "note": "DDPM checkpoint unavailable; returning raw zero-skip VAE N(0, I) prior decode.",
+            "note": (
+                "Stage 1 decoded pure Gaussian noise z ~ N(0, I) through Spatial β-VAE (skips=None, zero dataset images). "
+                "Stage 2 refined that macro composition via 24-step deterministic DDIM SDEdit + ResNet-18 guidance, and "
+                "Stage 3 denoised residual grain with U-Net DAE."
+            ),
         }
 
 
@@ -2753,6 +2748,16 @@ async def run_end_to_end_sustainable_plan(
                 "verified_confidence_pct": best["verified_class_confidence"],
                 "method": "20-Step Deterministic DDIM (FP32)",
             }
+
+    # Do not report a successful sustainable-plan run when the requested
+    # counterfactual renderer was unavailable.  A plan without its requested
+    # scenario image is an incomplete result, not a valid fallback.
+    if mode == "fast" and "cdcgan" not in scenarios:
+        raise HTTPException(status_code=503, detail="cDCGAN checkpoint is unavailable; fast scenario synthesis cannot be completed.")
+    if mode == "photorealistic" and "ddim" not in scenarios:
+        raise HTTPException(status_code=503, detail="DDPM checkpoint is unavailable; photorealistic scenario synthesis cannot be completed.")
+    if mode == "both" and not ({"cdcgan", "ddim"} & scenarios.keys()):
+        raise HTTPException(status_code=503, detail="No requested scenario generator is available; sustainable-plan run cannot be completed.")
 
     # 6. Stage 6: MiniGPT Causal Transformer Grounded Policy Directive
     minigpt_directive = None
