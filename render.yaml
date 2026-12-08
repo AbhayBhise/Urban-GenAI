@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: urbangen-ai-api
+    env: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: URBANGEN_LOW_MEMORY
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      - key: URBANGEN_MAX_UPLOAD_MB
+        value: "8"
+      - key: URBANGEN_ALLOWED_ORIGINS
+        sync: false
+      - key: URBANGEN_API_KEY
+        sync: false

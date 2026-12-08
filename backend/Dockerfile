@@ -28,6 +28,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8000 \
     WEB_CONCURRENCY=4 \
+    URBANGEN_LOW_MEMORY=1 \
+    OMP_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    MALLOC_ARENA_MAX=2 \
     PATH="/home/appuser/.local/bin:${PATH}"
 
 # Install curl for cloud healthcheck probes
@@ -48,6 +52,26 @@ COPY --from=builder /root/.local /home/appuser/.local
 COPY backend /app/backend
 COPY outputs /app/outputs
 COPY docs /app/docs
+
+# Fail the image build if Git LFS artifacts were not hydrated. Starting a
+# container with pointer files produces a misleadingly healthy HTTP process
+# but no usable inference models.
+RUN python - <<'PY'
+from pathlib import Path
+
+required = [
+    Path('/app/outputs/aid_results/ae_best_seed42.pth'),
+    Path('/app/outputs/aid_results/vae_best_seed42.pth'),
+    Path('/app/outputs/aid_results/probe_resnet18.pth'),
+    Path('/app/outputs/aid_results/gan_best_ema_seed42.pth'),
+    Path('/app/outputs/aid_results/ddpm_best_seed42.pth'),
+    Path('/app/outputs/gpt/model.pth'),
+]
+missing = [str(p) for p in required if not p.is_file()]
+pointers = [str(p) for p in required if p.is_file() and p.read_bytes()[:64].startswith(b'version https://git-lfs.github.com/spec/v1')]
+if missing or pointers:
+    raise SystemExit(f'Model artifacts are incomplete. missing={missing}; git_lfs_pointers={pointers}')
+PY
 
 # Set ownership to unprivileged user
 RUN chown -R appuser:appgroup /app /home/appuser
