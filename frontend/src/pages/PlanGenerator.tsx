@@ -24,6 +24,22 @@ import {
 import { apiFetch } from '../lib/api';
 import TransparencyBanner from '../lib/TransparencyBanner';
 import ModelUseCaseCard from '../components/ModelUseCaseCard';
+import Urban3DDigitalTwin from '../components/Urban3DDigitalTwin';
+
+function parseParcelFootprint(footprint?: string, areaM2 = 16384): { width: number; height: number } {
+  if (footprint) {
+    const m = footprint.match(/([\d.]+)\s*m\s*x\s*([\d.]+)\s*m/i);
+    if (m) {
+      const w = parseFloat(m[1]);
+      const h = parseFloat(m[2]);
+      if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+        return { width: w, height: h };
+      }
+    }
+  }
+  const side = Math.sqrt(Math.max(areaM2, 100));
+  return { width: side, height: side };
+}
 
 interface ZonePreset {
   ward_name: string;
@@ -640,6 +656,48 @@ export default function PlanGenerator() {
                 </div>
               </div>
 
+              {/* Interactive 3D Digital Twin & Zoning Envelope */}
+              {(() => {
+                const dim = e2eResult.sustainable_plan.site_dimensions_and_scale;
+                const lc = e2eResult.sustainable_plan.measured_land_cover;
+                const zon = e2eResult.sustainable_plan.zoning_and_engineering_envelope;
+                const parsed = parseParcelFootprint(dim?.parcel_footprint_m, dim?.total_area_m2);
+                const roofArea = Math.max(lc?.built_roof_m2 || 1, 1);
+                const inferredSolarRatio = Math.min(1, Math.max(0.2, (zon?.recommended_solar_pv_kwp || 0) / (roofArea * 0.15)));
+                return (
+                  <Urban3DDigitalTwin
+                    title="3D Site Digital Twin — Biophysical Massing, Zoning Envelope & VAE Anomaly Relief"
+                    wardName={e2eWard || 'Uploaded Site Parcel'}
+                    predictedClass={e2eResult.neural_telemetry?.classifier?.predicted_class}
+                    widthMeters={parsed.width}
+                    heightMeters={parsed.height}
+                    maxHeightMeters={zon?.max_building_height_m ?? 18}
+                    maxFloors={zon?.max_floors ?? 6}
+                    fsi={zon?.recommended_sustainable_fsi ?? 1.8}
+                    setbacks={zon?.setbacks_m}
+                    greenRatio={(lc?.green_canopy_pct ?? 15) / 100}
+                    roofRatio={(lc?.built_roof_pct ?? 35) / 100}
+                    pavedRatio={(lc?.paved_impervious_pct ?? 35) / 100}
+                    waterRatio={(lc?.water_or_open_pct ?? 0) / 100}
+                    greenAdditionRatio={0.12}
+                    coolRoofRatio={0.55}
+                    solarRoofRatio={inferredSolarRatio}
+                    permeablePavementRatio={0.45}
+                    rainwaterRatio={0.6}
+                    rwhTankM3={zon?.recommended_rwh_retention_tank_m3 ?? 0}
+                    bioswaleLengthM={zon?.recommended_bioswale_length_m ?? 0}
+                    solarKwp={zon?.recommended_solar_pv_kwp ?? 0}
+                    spatialGrid={e2eResult.spatial_3d_grid ?? null}
+                    textures={{
+                      dae: e2eResult.visuals?.dae_restored,
+                      heatmap: e2eResult.visuals?.vae_anomaly_heatmap,
+                      cdcgan: e2eResult.scenarios?.cdcgan?.image,
+                      ddim: e2eResult.scenarios?.ddim?.image,
+                    }}
+                  />
+                );
+              })()}
+
               {/* Site Dimensions, Scale & Zoning Envelope */}
               <div className="card">
                 <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1079,6 +1137,33 @@ export default function PlanGenerator() {
                   </div>
                 </div>
               </div>
+
+              {/* Interactive 3D Ward Simulation synced to Sliders */}
+              {(() => {
+                const sideM = Math.sqrt(Math.max(totalAreaHa, 1) * 10000);
+                return (
+                  <Urban3DDigitalTwin
+                    title="3D Ward Retrofit Twin (Live Slider Simulation)"
+                    wardName={wardName}
+                    widthMeters={sideM}
+                    heightMeters={sideM}
+                    maxHeightMeters={24}
+                    maxFloors={8}
+                    fsi={2.0}
+                    greenRatio={baselineGreen}
+                    roofRatio={baselineRoof}
+                    pavedRatio={baselinePaved}
+                    waterRatio={Math.max(0, 1 - baselineGreen - baselineRoof - baselinePaved)}
+                    greenAdditionRatio={greenAddition}
+                    coolRoofRatio={coolRoofRatio}
+                    solarRoofRatio={solarRoofRatio}
+                    permeablePavementRatio={permeablePavementRatio}
+                    rainwaterRatio={rainwaterRatio}
+                    rwhTankM3={Math.round(sReport.environmental_metrics.annual_stormwater_retained_m3 / 40)}
+                    solarKwp={Math.round(totalAreaHa * 10000 * baselineRoof * solarRoofRatio * 0.15)}
+                  />
+                );
+              })()}
 
               {/* 4 Quantified Environmental Impact Metrics */}
               <div

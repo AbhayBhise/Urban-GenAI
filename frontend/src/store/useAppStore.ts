@@ -21,7 +21,8 @@ export type ViewType =
   | 'glossary'
   | 'future-scope'
   | 'system-architecture'
-  | 'poster';
+  | 'poster'
+  | '3d-view';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -139,11 +140,12 @@ const getInitialView = (): ViewType => {
   if (hash.startsWith('governance')) return 'governance';
   if (hash.startsWith('plan')) return 'plan-generator';
   if (hash.startsWith('gan')) return 'gan';
+  if (hash === '3d' || hash.startsWith('3d-view')) return '3d-view';
   const valid: ViewType[] = [
     'landing', 'ae', 'vae', 'classifier', 'plan-generator', 'governance',
     'gan', 'datasets', 'system', 'model-explorer', 'model-comparison',
     'training', 'evaluation', 'diffusion', 'research', 'glossary',
-    'future-scope', 'system-architecture', 'poster'
+    'future-scope', 'system-architecture', 'poster', '3d-view'
   ];
   return valid.includes(hash as ViewType) ? (hash as ViewType) : 'landing';
 };

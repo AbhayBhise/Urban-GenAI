@@ -14,6 +14,7 @@ import {
   BarChart3,
   HardDrive,
   BookOpen,
+  Box,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 
@@ -256,6 +257,21 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
               onClick={() => onEnter('model-explorer')}
             >
               Enter Model Dashboard <ArrowRight size={17} />
+            </button>
+
+            <button
+              className="btn"
+              style={{
+                width: 'auto',
+                margin: 0,
+                padding: '12px 20px',
+                fontSize: '0.92rem',
+                background: 'linear-gradient(135deg, #0ea5e9 0%, #10b981 100%)',
+                color: '#ffffff',
+              }}
+              onClick={() => onEnter('3d-view')}
+            >
+              <Box size={16} /> Open 3D Digital Twin
             </button>
 
             <button
