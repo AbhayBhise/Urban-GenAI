@@ -2770,6 +2770,11 @@ async def _execute_sustainable_pipeline(
     scenario_mode: str = "fast",
     population: int | None = None,
     grid_size: int = 16,
+    target_green_expansion_ratio: float | None = None,
+    cool_roof_adoption_ratio: float | None = None,
+    solar_rooftop_adoption_ratio: float | None = None,
+    permeable_pavement_ratio: float | None = None,
+    rainwater_harvesting_ratio: float | None = None,
 ) -> dict:
     """Core 6-model image-to-sustainable-plan & 3D Digital Twin orchestrator."""
     import numpy as np
@@ -2831,6 +2836,7 @@ async def _execute_sustainable_pipeline(
             ]
             predicted_class = predictions[0]["class"]
             top1_conf = predictions[0]["confidence"]
+            top2_margin_pct = round(top1_conf - predictions[1]["confidence"], 2) if len(predictions) > 1 else top1_conf
             ood_warning = (top1_conf < 35.0) or (entropy_norm > 0.72)
 
             if not vae_loaded:
@@ -2864,13 +2870,13 @@ async def _execute_sustainable_pipeline(
             dae_b64 = f"data:image/jpeg;base64,{tensor_to_b64(ae_recon[0])}"
             vae_b64 = f"data:image/jpeg;base64,{tensor_to_b64(display_vae_recon[0])}"
         return (
-            ae_mse, ae_psnr, dae_ms, predictions, predicted_class, top1_conf, entropy_norm, ood_warning, cls_ms,
+            ae_mse, ae_psnr, dae_ms, predictions, predicted_class, top1_conf, top2_margin_pct, entropy_norm, ood_warning, cls_ms,
             vae_mse, kl_total, kl_per_dim, anomaly_score, anomaly_level, anomaly_pct_diff, anomaly_reason,
             anomaly_heatmap_b64, spatial_3d_grid, vae_ms, orig_b64, noisy_b64, dae_b64, vae_b64,
         )
 
     (
-        ae_mse, ae_psnr, dae_ms, predictions, predicted_class, top1_conf, entropy_norm, ood_warning, cls_ms,
+        ae_mse, ae_psnr, dae_ms, predictions, predicted_class, top1_conf, top2_margin_pct, entropy_norm, ood_warning, cls_ms,
         vae_mse, kl_total, kl_per_dim, anomaly_score, anomaly_level, anomaly_pct_diff, anomaly_reason,
         anomaly_heatmap_b64, spatial_3d_grid, vae_ms, orig_b64, noisy_b64, dae_b64, vae_b64,
     ) = await asyncio.to_thread(_run_stages_1_to_3)
@@ -2890,6 +2896,12 @@ async def _execute_sustainable_pipeline(
         gsd_m_per_px=gsd_val,
         ward_name=ward_name,
         population_override=population,
+        top2_margin_pct=top2_margin_pct,
+        target_green_expansion_ratio=target_green_expansion_ratio,
+        cool_roof_adoption_ratio=cool_roof_adoption_ratio,
+        solar_rooftop_adoption_ratio=solar_rooftop_adoption_ratio,
+        permeable_pavement_ratio=permeable_pavement_ratio,
+        rainwater_harvesting_ratio=rainwater_harvesting_ratio,
     )
     target_scenario = plan_payload["zoning_and_engineering_envelope"]["target_counterfactual_class"]
     target_idx = AID_CLASSES.index(target_scenario) if target_scenario in AID_CLASSES else 0
@@ -3040,6 +3052,7 @@ async def _execute_sustainable_pipeline(
             "classifier": {
                 "predicted_class": predicted_class,
                 "confidence_pct": top1_conf,
+                "top2_margin_pct": top2_margin_pct,
                 "normalized_entropy": entropy_norm,
                 "ood_warning": ood_warning,
                 "top5": predictions,
@@ -3130,6 +3143,11 @@ async def infer_3d_digital_twin(
     scenario_mode: str = Form("fast"),
     population: int | None = Form(default=None),
     grid_size: int = Form(20),
+    target_green_expansion_ratio: float | None = Form(default=None),
+    cool_roof_adoption_ratio: float | None = Form(default=None),
+    solar_rooftop_adoption_ratio: float | None = Form(default=None),
+    permeable_pavement_ratio: float | None = Form(default=None),
+    rainwater_harvesting_ratio: float | None = Form(default=None),
 ):
     """
     Dedicated 3D Urban Digital Twin Inference Endpoint:
@@ -3156,6 +3174,11 @@ async def infer_3d_digital_twin(
         scenario_mode=scenario_mode,
         population=population,
         grid_size=grid_size,
+        target_green_expansion_ratio=target_green_expansion_ratio,
+        cool_roof_adoption_ratio=cool_roof_adoption_ratio,
+        solar_rooftop_adoption_ratio=solar_rooftop_adoption_ratio,
+        permeable_pavement_ratio=permeable_pavement_ratio,
+        rainwater_harvesting_ratio=rainwater_harvesting_ratio,
     )
 
 

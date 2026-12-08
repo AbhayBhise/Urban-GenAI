@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Box,
-  Upload,
-  Sparkles,
-  Loader2,
-  Sliders,
-  Ruler,
-  Leaf,
-  Sun,
-  Droplets,
-  ShieldCheck,
   AlertTriangle,
+  Box,
   Cpu,
+  Droplets,
+  GitBranch,
   Image as ImageIcon,
+  Leaf,
+  Loader2,
+  RotateCcw,
+  Ruler,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Sun,
+  Upload,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import Urban3DDigitalTwin from '../components/Urban3DDigitalTwin';
@@ -47,27 +49,33 @@ export default function DigitalTwin3D() {
   const [gsd, setGsd] = useState(1.0);
   const [scenarioMode, setScenarioMode] = useState<'fast' | 'photorealistic' | 'both'>('fast');
 
-  // Interactive 3D intervention sliders (also used for live 3D simulation before/alongside inference)
-  const [greenAdd, setGreenAdd] = useState(0.14);
-  const [coolRoof, setCoolRoof] = useState(0.6);
-  const [solarRoof, setSolarRoof] = useState(0.5);
-  const [permPave, setPermPave] = useState(0.45);
-  const [rwhRatio, setRwhRatio] = useState(0.65);
+  // Synchronized 3D intervention sliders (populated from backend site-adaptive optimal on inference)
+  const [greenAdd, setGreenAdd] = useState<number>(0.1);
+  const [coolRoof, setCoolRoof] = useState<number>(0.45);
+  const [solarRoof, setSolarRoof] = useState<number>(0.4);
+  const [permPave, setPermPave] = useState<number>(0.35);
+  const [rwhRatio, setRwhRatio] = useState<number>(0.55);
+  const [customSliders, setCustomSliders] = useState<boolean>(false);
 
   const [loading, setLoading] = useState(false);
+  const [simulatingPhysics, setSimulatingPhysics] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<any>(null);
+  const [liveReport, setLiveReport] = useState<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const autoRanRef = useRef(false);
+  const debounceRef = useRef<number | null>(null);
 
   const run3DInference = async (opts?: {
     sampleName?: string;
     fileOverride?: File | null;
     wardOverride?: string;
+    forceAdaptive?: boolean;
   }) => {
     const targetFile = opts?.fileOverride !== undefined ? opts.fileOverride : uploadedFile;
     const targetSample = opts?.sampleName ?? selectedSample;
     const targetWard = opts?.wardOverride ?? wardName;
+    const useAdaptive = opts?.forceAdaptive ? true : !customSliders;
 
     if (!targetFile && !targetSample) return;
 
@@ -84,6 +92,13 @@ export default function DigitalTwin3D() {
       fd.append('ward_name', targetWard || '3D Digital Twin Parcel');
       fd.append('scenario_mode', scenarioMode);
       fd.append('grid_size', '20');
+      if (!useAdaptive) {
+        fd.append('target_green_expansion_ratio', String(greenAdd));
+        fd.append('cool_roof_adoption_ratio', String(coolRoof));
+        fd.append('solar_rooftop_adoption_ratio', String(solarRoof));
+        fd.append('permeable_pavement_ratio', String(permPave));
+        fd.append('rainwater_harvesting_ratio', String(rwhRatio));
+      }
 
       const res = await apiFetch('/infer/3d', { method: 'POST', body: fd, timeoutMs: 180000 });
       if (!res.ok) {
@@ -93,6 +108,16 @@ export default function DigitalTwin3D() {
       }
       const data = await res.json();
       setResult(data);
+      setLiveReport(null);
+      const applied = data?.sustainable_plan?.applied_interventions;
+      if (applied && useAdaptive) {
+        setGreenAdd(applied.target_green_expansion_ratio ?? 0.1);
+        setCoolRoof(applied.cool_roof_adoption_ratio ?? 0.45);
+        setSolarRoof(applied.solar_rooftop_adoption_ratio ?? 0.4);
+        setPermPave(applied.permeable_pavement_ratio ?? 0.35);
+        setRwhRatio(applied.rainwater_harvesting_ratio ?? 0.55);
+        setCustomSliders(false);
+      }
     } catch (e: any) {
       setError(String(e?.message || e));
     } finally {
@@ -116,7 +141,7 @@ export default function DigitalTwin3D() {
           const nextWard = `Pune 3D Site (${preferred.label})`;
           setSelectedSample(preferred.name);
           setWardName(nextWard);
-          run3DInference({ sampleName: preferred.name, fileOverride: null, wardOverride: nextWard });
+          run3DInference({ sampleName: preferred.name, fileOverride: null, wardOverride: nextWard, forceAdaptive: true });
         }
       })
       .catch(() => {});
@@ -127,14 +152,103 @@ export default function DigitalTwin3D() {
       if (previewUrl && previewUrl.startsWith('blob:')) {
         try { URL.revokeObjectURL(previewUrl); } catch {}
       }
+      if (debounceRef.current) window.clearTimeout(debounceRef.current);
     };
   }, [previewUrl]);
+
+  // Synchronize sliders with genuine backend sustainability physics (/sustainability/evaluate)
+  const triggerLivePhysicsSync = (next: {
+    greenAdd: number;
+    coolRoof: number;
+    solarRoof: number;
+    permPave: number;
+    rwhRatio: number;
+  }) => {
+    if (!result?.sustainable_plan) return;
+    const sp = result.sustainable_plan;
+    const dimS = sp.site_dimensions_and_scale;
+    const lcS = sp.measured_land_cover;
+    const cls = result.neural_telemetry?.classifier;
+    const vae = result.neural_telemetry?.vae;
+    if (!dimS || !lcS) return;
+
+    if (debounceRef.current) window.clearTimeout(debounceRef.current);
+    debounceRef.current = window.setTimeout(async () => {
+      setSimulatingPhysics(true);
+      try {
+        const areaHa = Math.max(Number(dimS.total_area_hectares || 1), 0.01);
+        const scaleFactor = areaHa >= 1.0 ? 1.0 : areaHa / 1.0;
+        const reqAreaHa = Math.max(1.0, areaHa);
+        const estPop = Number(dimS.estimated_population || 100);
+        const reqPop = areaHa < 1.0 ? Math.max(100, Math.round(estPop / Math.max(scaleFactor, 1e-4))) : estPop;
+
+        const payload = {
+          ward_name: `${wardName} (${cls?.predicted_class || 'Parcel'})`,
+          total_area_hectares: Math.min(10000, reqAreaHa),
+          population: Math.min(2000000, reqPop),
+          baseline_green_ratio: Math.min(0.9, (lcS.green_canopy_pct || 0) / 100),
+          baseline_built_roof_ratio: Math.min(0.9, (lcS.built_roof_pct || 0) / 100),
+          baseline_paved_ratio: Math.min(0.9, (lcS.paved_impervious_pct || 0) / 100),
+          target_green_expansion_ratio: next.greenAdd,
+          cool_roof_adoption_ratio: next.coolRoof,
+          solar_rooftop_adoption_ratio: next.solarRoof,
+          permeable_pavement_ratio: next.permPave,
+          rainwater_harvesting_ratio: next.rwhRatio,
+          detected_aid_class: cls?.predicted_class || null,
+          classifier_confidence: cls?.confidence_pct != null ? cls.confidence_pct / 100 : null,
+          vae_anomaly_level: vae?.anomaly_level || null,
+          vae_z_score: vae?.anomaly_score ?? null,
+        };
+
+        const r = await apiFetch('/sustainability/evaluate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!r.ok) return;
+        const report = await r.json();
+        if (areaHa < 1.0 && report?.environmental_metrics) {
+          for (const k of [
+            'annual_stormwater_retained_m3',
+            'annual_clean_solar_kwh',
+            'annual_solar_clean_mwh',
+            'annual_carbon_offset_tons',
+            'net_carbon_sequestration_tons',
+            'avoided_grid_emissions_tons',
+          ]) {
+            if (typeof report.environmental_metrics[k] === 'number') {
+              report.environmental_metrics[k] = Number((report.environmental_metrics[k] * scaleFactor).toFixed(2));
+            }
+          }
+        }
+        setLiveReport(report);
+      } catch {
+      } finally {
+        setSimulatingPhysics(false);
+      }
+    }, 250);
+  };
+
+  const updateSlider = (
+    key: 'greenAdd' | 'coolRoof' | 'solarRoof' | 'permPave' | 'rwhRatio',
+    val: number
+  ) => {
+    setCustomSliders(true);
+    const next = { greenAdd, coolRoof, solarRoof, permPave, rwhRatio, [key]: val };
+    if (key === 'greenAdd') setGreenAdd(val);
+    if (key === 'coolRoof') setCoolRoof(val);
+    if (key === 'solarRoof') setSolarRoof(val);
+    if (key === 'permPave') setPermPave(val);
+    if (key === 'rwhRatio') setRwhRatio(val);
+    triggerLivePhysicsSync(next);
+  };
 
   const handleFileChange = (f: File | null) => {
     if (!f) return;
     const nextWard = `Uploaded 3D Site (${f.name.replace(/\.[^.]+$/, '')})`;
     setUploadedFile(f);
     setSelectedSample('');
+    setCustomSliders(false);
     setPreviewUrl((prev) => {
       if (prev && prev.startsWith('blob:')) {
         try { URL.revokeObjectURL(prev); } catch {}
@@ -142,12 +256,13 @@ export default function DigitalTwin3D() {
       return URL.createObjectURL(f);
     });
     setWardName(nextWard);
-    run3DInference({ fileOverride: f, sampleName: '', wardOverride: nextWard });
+    run3DInference({ fileOverride: f, sampleName: '', wardOverride: nextWard, forceAdaptive: true });
   };
 
   const handleSelectSample = (s: SampleItem) => {
     const nextWard = `Pune 3D Site (${s.label})`;
     setUploadedFile(null);
+    setCustomSliders(false);
     setPreviewUrl((prev) => {
       if (prev && prev.startsWith('blob:')) {
         try { URL.revokeObjectURL(prev); } catch {}
@@ -156,21 +271,37 @@ export default function DigitalTwin3D() {
     });
     setSelectedSample(s.name);
     setWardName(nextWard);
-    run3DInference({ sampleName: s.name, fileOverride: null, wardOverride: nextWard });
+    run3DInference({ sampleName: s.name, fileOverride: null, wardOverride: nextWard, forceAdaptive: true });
   };
 
   const dim = result?.sustainable_plan?.site_dimensions_and_scale;
   const lc = result?.sustainable_plan?.measured_land_cover;
   const zon = result?.sustainable_plan?.zoning_and_engineering_envelope;
-  const env = result?.sustainable_plan?.environmental_metrics;
+  const env = liveReport?.environmental_metrics || result?.sustainable_plan?.environmental_metrics;
+  const activeMsiScore = liveReport?.sustainability_index_score ?? result?.sustainable_plan?.sustainability_index_score;
+  const activeGrade = liveReport?.sustainability_grade ?? result?.sustainable_plan?.sustainability_grade;
   const parsed = parseParcelFootprint(dim?.parcel_footprint_m, dim?.total_area_m2 ?? 16384);
+
+  // Compute exact engineering values synchronized with sliders when adjusted
+  const liveSolarKwp =
+    lc && customSliders
+      ? Number(((lc.built_roof_m2 || 0) * solarRoof * 0.75 * 0.2).toFixed(1))
+      : zon?.recommended_solar_pv_kwp ?? 0;
+  const liveRwhTankM3 =
+    zon && customSliders
+      ? Number(Math.max(10, (zon.design_storm_50mm_runoff_m3 || 0) * 0.35 * Math.max(0.25, rwhRatio)).toFixed(1))
+      : zon?.recommended_rwh_retention_tank_m3 ?? 0;
+  const liveBioswaleM =
+    zon && customSliders
+      ? Number(Math.max(15, (parsed.width + parsed.height) * (0.25 + 0.35 * Math.max(permPave, rwhRatio))).toFixed(1))
+      : zon?.recommended_bioswale_length_m ?? 0;
 
   return (
     <div>
       {/* Hero Banner */}
       <div className="hero-banner" style={{ marginBottom: 22 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
-          <div style={{ maxWidth: 820 }}>
+          <div style={{ maxWidth: 860 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
               <span
                 style={{
@@ -204,16 +335,16 @@ export default function DigitalTwin3D() {
                   fontWeight: 700,
                 }}
               >
-                <Cpu size={13} /> ALL 6 NEURAL MODELS UNIFIED IN 3D
+                <Cpu size={13} /> 6 NEURAL MODELS · VERIFIED PHYSICS
               </span>
             </div>
             <h1 className="panel-title" style={{ marginBottom: 6 }}>
               3D Urban Digital Twin Studio
             </h1>
             <div className="panel-desc">
-              Interactive 360° 3D visualization uniting all 6 neural pipelines: U-Net DAE ground texture restoration,
-              ResNet-18 30-class zoning envelopes, Spatial β-VAE 3D anomaly relief terrain, cDCGAN/DDIM counterfactual
-              surfaces, biophysical building massing, rooftop Solar PV, green canopy, and RWH hydrology.
+              Interactive 3D planning viewport uniting U-Net DAE ground restoration, ResNet-18 30-class DCPR zoning
+              envelopes, Spatial β-VAE 3D anomaly relief terrain, cDCGAN/DDIM counterfactual surfaces, ExG biophysical
+              massing, directional sun shadows, and live TR-55 / Oke UHI / PVWatts engineering calculations.
             </div>
           </div>
         </div>
@@ -233,6 +364,7 @@ export default function DigitalTwin3D() {
           {result && (
             <span style={{ fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: 'var(--success)' }}>
               ✓ 6-Model 3D Inference Ready ({result.pipeline_latency_ms} ms)
+              {simulatingPhysics ? ' · Recalculating Physics…' : ''}
             </span>
           )}
         </div>
@@ -361,28 +493,53 @@ export default function DigitalTwin3D() {
 
           {/* Live 3D Sustainable Retrofit Sliders */}
           <div style={{ display: 'grid', gap: 8 }}>
-            <div style={{ fontSize: '0.78rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Sliders size={14} style={{ color: 'var(--accent)' }} /> Live 3D Intervention Controls
+            <div style={{ fontSize: '0.78rem', fontWeight: 600, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Sliders size={14} style={{ color: 'var(--accent)' }} /> Live 3D Intervention Controls
+              </span>
+              {customSliders && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomSliders(false);
+                    run3DInference({ forceAdaptive: true });
+                  }}
+                  style={{
+                    fontSize: '0.68rem',
+                    padding: '2px 7px',
+                    borderRadius: 5,
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg)',
+                    color: 'var(--accent)',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <RotateCcw size={10} /> Auto Site-Optimal
+                </button>
+              )}
             </div>
             <label style={{ fontSize: '0.74rem', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <span>Green Canopy (+{(greenAdd * 100).toFixed(0)}%)</span>
-              <input type="range" min={0} max={0.3} step={0.02} value={greenAdd} onChange={(e) => setGreenAdd(parseFloat(e.target.value))} />
+              <input type="range" min={0} max={0.3} step={0.02} value={greenAdd} onChange={(e) => updateSlider('greenAdd', parseFloat(e.target.value))} />
             </label>
             <label style={{ fontSize: '0.74rem', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <span>Solar PV Roofs ({(solarRoof * 100).toFixed(0)}%)</span>
-              <input type="range" min={0} max={1} step={0.05} value={solarRoof} onChange={(e) => setSolarRoof(parseFloat(e.target.value))} />
+              <input type="range" min={0} max={1} step={0.05} value={solarRoof} onChange={(e) => updateSlider('solarRoof', parseFloat(e.target.value))} />
             </label>
             <label style={{ fontSize: '0.74rem', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <span>Cool Roof SRI≥78 ({(coolRoof * 100).toFixed(0)}%)</span>
-              <input type="range" min={0} max={1} step={0.05} value={coolRoof} onChange={(e) => setCoolRoof(parseFloat(e.target.value))} />
+              <input type="range" min={0} max={1} step={0.05} value={coolRoof} onChange={(e) => updateSlider('coolRoof', parseFloat(e.target.value))} />
             </label>
             <label style={{ fontSize: '0.74rem', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <span>RWH &amp; Bioswales ({(rwhRatio * 100).toFixed(0)}%)</span>
-              <input type="range" min={0} max={1} step={0.05} value={rwhRatio} onChange={(e) => setRwhRatio(parseFloat(e.target.value))} />
+              <input type="range" min={0} max={1} step={0.05} value={rwhRatio} onChange={(e) => updateSlider('rwhRatio', parseFloat(e.target.value))} />
             </label>
             <label style={{ fontSize: '0.74rem', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <span>Permeable Paving ({(permPave * 100).toFixed(0)}%)</span>
-              <input type="range" min={0} max={1} step={0.05} value={permPave} onChange={(e) => setPermPave(parseFloat(e.target.value))} />
+              <input type="range" min={0} max={1} step={0.05} value={permPave} onChange={(e) => updateSlider('permPave', parseFloat(e.target.value))} />
             </label>
           </div>
         </div>
@@ -404,7 +561,7 @@ export default function DigitalTwin3D() {
         )}
       </div>
 
-      {/* Live 6-Stage Neural-to-3D Execution Flow (Generated from Uploaded Image) */}
+      {/* Live 6-Stage Neural-to-3D Execution Flow */}
       {result?.flow_steps && (
         <div className="card" style={{ marginBottom: 20 }}>
           <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
@@ -440,40 +597,57 @@ export default function DigitalTwin3D() {
       )}
 
       {/* Main 3D Viewport */}
-      <Urban3DDigitalTwin
-        title="3D Urban Digital Twin — Extruded Massing, Solar PV, Hydrology & VAE Anomaly Relief"
-        wardName={wardName}
-        predictedClass={result?.neural_telemetry?.classifier?.predicted_class}
-        widthMeters={parsed.width}
-        heightMeters={parsed.height}
-        maxHeightMeters={zon?.max_building_height_m ?? 24}
-        maxFloors={zon?.max_floors ?? 8}
-        fsi={zon?.recommended_sustainable_fsi ?? 2.4}
-        setbacks={zon?.setbacks_m ?? { front: 6, side: 3, rear: 4.5 }}
-        greenRatio={lc ? lc.green_canopy_pct / 100 : 0.14}
-        roofRatio={lc ? lc.built_roof_pct / 100 : 0.38}
-        pavedRatio={lc ? lc.paved_impervious_pct / 100 : 0.36}
-        waterRatio={lc ? lc.water_or_open_pct / 100 : 0.04}
-        greenAdditionRatio={greenAdd}
-        coolRoofRatio={coolRoof}
-        solarRoofRatio={solarRoof}
-        permeablePavementRatio={permPave}
-        rainwaterRatio={rwhRatio}
-        rwhTankM3={zon?.recommended_rwh_retention_tank_m3 ?? 120}
-        bioswaleLengthM={zon?.recommended_bioswale_length_m ?? 115}
-        solarKwp={zon?.recommended_solar_pv_kwp ?? 420}
-        spatialGrid={result?.spatial_3d_grid ?? null}
-        textures={{
-          original: result?.visuals?.original,
-          noisy: result?.visuals?.noisy_input,
-          dae: result?.visuals?.dae_restored,
-          vae: result?.visuals?.vae_reconstructed,
-          heatmap: result?.visuals?.vae_anomaly_heatmap,
-          cdcgan: result?.scenarios?.cdcgan?.image,
-          ddim: result?.scenarios?.ddim?.image,
-        }}
-        viewportHeight={500}
-      />
+      {!result && loading ? (
+        <div className="card" style={{ marginBottom: 20, padding: '64px 20px', textAlign: 'center', color: 'var(--muted)' }}>
+          <Loader2 size={28} className="animate-spin" style={{ color: 'var(--accent)', marginBottom: 10 }} />
+          <div style={{ fontWeight: 600, color: 'var(--text)' }}>Synthesizing 3D Urban Digital Twin from Real Neural &amp; Biophysical Data…</div>
+          <div style={{ fontSize: '0.8rem', marginTop: 4 }}>Running U-Net DAE, ResNet-18, Spatial β-VAE, and TR-55/PVWatts sizing.</div>
+        </div>
+      ) : (
+        <Urban3DDigitalTwin
+          title="3D Urban Digital Twin — Extruded Massing, Solar PV, Hydrology & VAE Anomaly Relief"
+          wardName={wardName}
+          predictedClass={result?.neural_telemetry?.classifier?.predicted_class}
+          widthMeters={parsed.width}
+          heightMeters={parsed.height}
+          maxHeightMeters={zon?.max_building_height_m ?? 0}
+          maxFloors={zon?.max_floors ?? 0}
+          fsi={zon?.recommended_sustainable_fsi ?? 0}
+          setbacks={zon?.setbacks_m ?? { front: 6, side: 3, rear: 4.5 }}
+          greenRatio={lc ? lc.green_canopy_pct / 100 : 0}
+          roofRatio={lc ? lc.built_roof_pct / 100 : 0}
+          pavedRatio={lc ? lc.paved_impervious_pct / 100 : 0}
+          waterRatio={lc ? lc.water_or_open_pct / 100 : 0}
+          greenAdditionRatio={greenAdd}
+          coolRoofRatio={coolRoof}
+          solarRoofRatio={solarRoof}
+          permeablePavementRatio={permPave}
+          rainwaterRatio={rwhRatio}
+          rwhTankM3={liveRwhTankM3}
+          bioswaleLengthM={liveBioswaleM}
+          solarKwp={liveSolarKwp}
+          spatialGrid={result?.spatial_3d_grid ?? null}
+          telemetry={{
+            daePsnrDb: result?.neural_telemetry?.dae?.psnr_db ?? null,
+            clsConfidencePct: result?.neural_telemetry?.classifier?.confidence_pct ?? null,
+            vaeKlTotal: result?.neural_telemetry?.vae?.kl_total ?? null,
+            vaeAnomalyScore: result?.neural_telemetry?.vae?.anomaly_score ?? null,
+            vaeAnomalyLevel: result?.neural_telemetry?.vae?.anomaly_level ?? null,
+            targetClass: result?.scenarios?.target_class ?? null,
+            ddimConfidencePct: result?.scenarios?.ddim?.verified_confidence_pct ?? null,
+          }}
+          textures={{
+            original: result?.visuals?.original,
+            noisy: result?.visuals?.noisy_input,
+            dae: result?.visuals?.dae_restored,
+            vae: result?.visuals?.vae_reconstructed,
+            heatmap: result?.visuals?.vae_anomaly_heatmap,
+            cdcgan: result?.scenarios?.cdcgan?.image,
+            ddim: result?.scenarios?.ddim?.image,
+          }}
+          viewportHeight={500}
+        />
+      )}
 
       {/* Live 6-Model Telemetry & Engineering Output */}
       {result && (
@@ -488,6 +662,55 @@ export default function DigitalTwin3D() {
                   <li key={i}>{msg}</li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {/* Strengthened Quantitative Reasoning Chain */}
+          {result.sustainable_plan?.spatial_reasoning && (
+            <div className="card">
+              <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <GitBranch size={17} style={{ color: 'var(--accent)' }} />
+                  Verifiable 3D Spatial &amp; Engineering Reasoning Chain
+                </span>
+                {result.spatial_3d_grid?.grid_stats && (
+                  <span style={{ fontSize: '0.73rem', fontFamily: 'var(--font-mono)', color: 'var(--muted)' }}>
+                    Built Clustering: {Math.round((result.spatial_3d_grid.grid_stats.built_clustering_ratio ?? 0) * 100)}% ·
+                    Mean VAE Residual: {(result.spatial_3d_grid.grid_stats.mean_anomaly ?? 0).toFixed(3)}
+                  </span>
+                )}
+              </div>
+              <div style={{ display: 'grid', gap: 10 }}>
+                {result.sustainable_plan.spatial_reasoning.map((item: any, idx: number) => (
+                  <div
+                    key={idx}
+                    style={{
+                      padding: '11px 14px',
+                      borderRadius: 8,
+                      background: 'var(--bg)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent)', marginBottom: 6 }}>
+                      {item.step}
+                    </div>
+                    <div style={{ display: 'grid', gap: 4, fontSize: '0.78rem', lineHeight: 1.48 }}>
+                      <div>
+                        <strong style={{ color: 'var(--text)' }}>Measured Evidence:</strong>{' '}
+                        <span style={{ color: 'var(--muted)' }}>{item.evidence}</span>
+                      </div>
+                      <div>
+                        <strong style={{ color: 'var(--text)' }}>Physical / Model Mechanism:</strong>{' '}
+                        <span style={{ color: 'var(--muted)' }}>{item.mechanism}</span>
+                      </div>
+                      <div>
+                        <strong style={{ color: 'var(--accent-green)' }}>3D Twin Consequence:</strong>{' '}
+                        <span style={{ color: 'var(--text)' }}>{item.twin_effect}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -531,11 +754,16 @@ export default function DigitalTwin3D() {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: '0.82rem' }}>
                 <div style={{ padding: 10, borderRadius: 6, border: '1px solid var(--border)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>Detected Class</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>Detected Class &amp; Margin</div>
                   <strong>
                     {result.neural_telemetry?.classifier?.predicted_class} (
                     {result.neural_telemetry?.classifier?.confidence_pct}%)
                   </strong>
+                  {result.neural_telemetry?.classifier?.top2_margin_pct != null && (
+                    <div style={{ fontSize: '0.7rem', color: 'var(--muted)', marginTop: 2 }}>
+                      Top-2 margin: +{result.neural_telemetry.classifier.top2_margin_pct}%
+                    </div>
+                  )}
                 </div>
                 <div style={{ padding: 10, borderRadius: 6, border: '1px solid var(--border)' }}>
                   <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>Parcel Dimensions</div>
@@ -561,7 +789,7 @@ export default function DigitalTwin3D() {
             <div className="card">
               <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <ShieldCheck size={17} style={{ color: 'var(--accent-green)' }} /> Sustainability Impact (MSI{' '}
-                {result.sustainable_plan?.sustainability_index_score}/100)
+                {activeMsiScore}/100{customSliders ? ' · Live Sliders' : ''})
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: '0.82rem' }}>
                 <div style={{ padding: 10, borderRadius: 6, border: '1px solid var(--border)' }}>
@@ -577,7 +805,7 @@ export default function DigitalTwin3D() {
                     <Droplets size={12} /> Stormwater &amp; RWH
                   </div>
                   <strong>
-                    {env?.annual_stormwater_retained_m3?.toLocaleString()} m³/yr · {zon?.recommended_rwh_retention_tank_m3} m³ tank
+                    {env?.annual_stormwater_retained_m3?.toLocaleString()} m³/yr · {liveRwhTankM3} m³ tank
                   </strong>
                 </div>
                 <div style={{ padding: 10, borderRadius: 6, border: '1px solid var(--border)' }}>
@@ -585,12 +813,12 @@ export default function DigitalTwin3D() {
                     <Leaf size={12} /> Carbon &amp; Canopy
                   </div>
                   <strong>
-                    {env?.annual_carbon_offset_tons} tCO₂/yr · {lc?.green_canopy_pct}% green
+                    {env?.annual_carbon_offset_tons} tCO₂/yr · {lc?.green_canopy_pct}% base green
                   </strong>
                 </div>
                 <div style={{ padding: 10, borderRadius: 6, border: '1px solid var(--border)' }}>
                   <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>Grade</div>
-                  <strong>{result.sustainable_plan?.sustainability_grade}</strong>
+                  <strong>{activeGrade}</strong>
                 </div>
               </div>
             </div>

@@ -994,6 +994,12 @@ def extract_spatial_grid_3d(
     elevation_weights: List[List[float]] = []
     anomaly_grid: List[List[float]] = []
 
+    cell_counts = {"paved": 0, "green": 0, "roof": 0, "water": 0}
+    code_names = ("paved", "green", "roof", "water")
+    peak_anomaly_val = -1.0
+    peak_anomaly_cell: Optional[Dict[str, Any]] = None
+    anomaly_sum = 0.0
+
     for r_idx in range(grid_size):
         y0 = int(r_idx * h / grid_size)
         y1 = max(y0 + 1, int((r_idx + 1) * h / grid_size))
@@ -1011,6 +1017,7 @@ def extract_spatial_grid_3d(
             )
             cell_cls = int(max(range(4), key=lambda i: counts[i]))
             lc_row.append(cell_cls)
+            cell_counts[code_names[cell_cls]] += 1
 
             cell_bright = float(np.mean(brightness[y0:y1, x0:x1]))
             if cell_cls == 2:
@@ -1025,7 +1032,12 @@ def extract_spatial_grid_3d(
                 ry1 = max(ry0 + 1, int((r_idx + 1) * res_arr.shape[0] / grid_size))
                 rx0 = int(c_idx * res_arr.shape[1] / grid_size)
                 rx1 = max(rx0 + 1, int((c_idx + 1) * res_arr.shape[1] / grid_size))
-                an_row.append(round(float(np.mean(res_arr[ry0:ry1, rx0:rx1])), 3))
+                val = round(float(np.mean(res_arr[ry0:ry1, rx0:rx1])), 3)
+                an_row.append(val)
+                anomaly_sum += val
+                if val > peak_anomaly_val:
+                    peak_anomaly_val = val
+                    peak_anomaly_cell = {"row": r_idx, "col": c_idx, "score": val}
             else:
                 an_row.append(0.0)
 
@@ -1033,11 +1045,35 @@ def extract_spatial_grid_3d(
         elevation_weights.append(el_row)
         anomaly_grid.append(an_row)
 
+    # Measure spatial clustering of built cells (neighbors that are also built)
+    clustered_built = 0
+    for r_idx in range(grid_size):
+        for c_idx in range(grid_size):
+            if land_cover_grid[r_idx][c_idx] != 2:
+                continue
+            neigh = 0
+            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nr, nc = r_idx + dr, c_idx + dc
+                if 0 <= nr < grid_size and 0 <= nc < grid_size and land_cover_grid[nr][nc] == 2:
+                    neigh += 1
+            if neigh >= 2:
+                clustered_built += 1
+
+    total_cells = max(grid_size * grid_size, 1)
+    built_total = max(cell_counts["roof"], 1)
     return {
         "grid_size": grid_size,
         "land_cover_grid": land_cover_grid,
         "elevation_weights": elevation_weights,
         "anomaly_grid": anomaly_grid,
+        "grid_stats": {
+            "source": "measured_raster_biophysical",
+            "total_cells": total_cells,
+            "cell_counts": cell_counts,
+            "built_clustering_ratio": round(clustered_built / built_total, 3) if cell_counts["roof"] > 0 else 0.0,
+            "mean_anomaly": round(anomaly_sum / total_cells, 3) if res_arr is not None else 0.0,
+            "peak_anomaly_cell": peak_anomaly_cell,
+        },
     }
 
 
@@ -1056,6 +1092,12 @@ def build_image_sustainability_plan(
     gsd_m_per_px: float = 1.0,
     ward_name: str = "Uploaded Site Parcel",
     population_override: int | None = None,
+    top2_margin_pct: float | None = None,
+    target_green_expansion_ratio: float | None = None,
+    cool_roof_adoption_ratio: float | None = None,
+    solar_rooftop_adoption_ratio: float | None = None,
+    permeable_pavement_ratio: float | None = None,
+    rainwater_harvesting_ratio: float | None = None,
 ) -> Dict[str, Any]:
     """
     Generates a complete, dimensionally grounded Sustainable Urban Plan directly
@@ -1129,6 +1171,29 @@ def build_image_sustainability_plan(
         perm_pave = 0.35
         rwh_ratio = 0.55
 
+    intervention_source = "site_adaptive_guardrails"
+    if any(
+        v is not None
+        for v in (
+            target_green_expansion_ratio,
+            cool_roof_adoption_ratio,
+            solar_rooftop_adoption_ratio,
+            permeable_pavement_ratio,
+            rainwater_harvesting_ratio,
+        )
+    ):
+        intervention_source = "user_custom_interventions"
+        if target_green_expansion_ratio is not None:
+            green_add = max(0.0, min(float(target_green_expansion_ratio), 0.5))
+        if cool_roof_adoption_ratio is not None:
+            cool_roof = max(0.0, min(float(cool_roof_adoption_ratio), 1.0))
+        if solar_rooftop_adoption_ratio is not None:
+            solar_roof = max(0.0, min(float(solar_rooftop_adoption_ratio), 1.0))
+        if permeable_pavement_ratio is not None:
+            perm_pave = max(0.0, min(float(permeable_pavement_ratio), 1.0))
+        if rainwater_harvesting_ratio is not None:
+            rwh_ratio = max(0.0, min(float(rainwater_harvesting_ratio), 1.0))
+
     if anomaly_score is not None and anomaly_score >= 2.0:
         edge_cases_triggered.append(
             f"SPATIAL_VAE_ANOMALY ({anomaly_level or 'Anomalous'}): Reconstruction disparity score {anomaly_score:.2f} "
@@ -1176,14 +1241,66 @@ def build_image_sustainability_plan(
     # Design-storm engineering sizing (50 mm/hr Pune 1-in-10-year peak cloudburst)
     design_storm_mm_hr = 50.0
     peak_runoff_m3 = round((design_storm_mm_hr / 1000.0) * area_m2 * (impervious_pct / 100.0) * 0.85, 1)
-    recommended_rwh_tank_m3 = round(max(10.0, peak_runoff_m3 * 0.35), 1)
-    bioswale_length_m = round(max(15.0, (width_m + height_m) * 0.45), 1)
+    recommended_rwh_tank_m3 = round(max(10.0, peak_runoff_m3 * 0.35 * max(0.25, rwh_ratio)), 1)
+    bioswale_length_m = round(max(15.0, (width_m + height_m) * (0.25 + 0.35 * max(perm_pave, rwh_ratio))), 1)
     solar_capacity_kwp = round(roof_area_m2 * solar_roof * 0.75 * 0.20, 1)  # 200 Wp/m2
     max_floors = int(prior["max_height_m"] // 3.0) if prior["max_height_m"] > 0 else 0
     permissible_built_up_m2 = round(area_m2 * prior["max_fsi"], 1)
 
+    margin_note = (
+        f"; Top-1 vs Top-2 margin {top2_margin_pct:.1f}%"
+        if top2_margin_pct is not None
+        else ""
+    )
+    anomaly_note = (
+        f"z-score {anomaly_score:.2f} ({anomaly_level})"
+        if anomaly_score is not None
+        else f"{anomaly_level or 'Unavailable'} (live AID baseline absent on slim container; raw pixel residual map still rendered in 3D)"
+    )
+    spatial_reasoning = [
+        {
+            "step": "01 · Spatial Scale & Parcel Geometry",
+            "evidence": f"{orig_width_px}×{orig_height_px} px image calibrated at {gsd:.2f} m/px GSD -> {width_m:.1f} m × {height_m:.1f} m ({area_ha:.2f} ha), est. {est_population:,} residents ({prior['pop_per_ha']} / ha prior).",
+            "mechanism": "Maps pixel coordinates to metric parcel frontage/depth so every 3D setback, bioswale span, and building height ratio reflects real scale.",
+            "twin_effect": f"Plinth scaled to {width_m:.0f}m × {height_m:.0f}m with {prior['setbacks_m']['front']}m front / {prior['setbacks_m']['side']}m side / {prior['setbacks_m']['rear']}m rear DCPR setbacks.",
+        },
+        {
+            "step": "02 · Biophysical ExG & Surface Classification",
+            "evidence": f"Green {round(land_cover['green_ratio']*100,1)}% ({green_area_m2:,.0f} m²), Roofs {round(land_cover['built_roof_ratio']*100,1)}% ({roof_area_m2:,.0f} m²), Paved {round(land_cover['paved_ratio']*100,1)}% ({paved_area_m2:,.0f} m²), Water {round(land_cover['water_open_ratio']*100,1)}% ({water_open_area_m2:,.0f} m²).",
+            "mechanism": "Computes Excess Green Index (ExG = 2G - R - B), water chromaticity (B > R + 0.04), and luminance/saturation roof separation on DAE-restored RGB tiles.",
+            "twin_effect": f"Directly populates 3D trees, extruded building heights (scaled by cell luminance), porous road cells, and riparian buffers without random mock geometry.",
+        },
+        {
+            "step": "03 · ResNet-18 Zoning Prior & Decisiveness",
+            "evidence": f"Predicted '{predicted_class}' at {confidence_pct:.1f}% confidence (entropy H={entropy_norm:.2f}{margin_note}) -> '{prior['zone_category']}'.",
+            "mechanism": f"Enforces DCPR/TOD envelope (Base FSI {prior['base_fsi']} -> Max FSI {prior['max_fsi']}, ≤{prior['max_height_m']}m / {max_floors} floors) and triggers {edge_tag} rules if applicable.",
+            "twin_effect": f"Draws the 3D dashed {prior['max_height_m']}m ({max_floors}F) volumetric wireframe and caps building extrusions inside statutory setbacks.",
+        },
+        {
+            "step": "04 · Spatial β-VAE Anomaly Relief Audit",
+            "evidence": f"DAE restored PSNR={dae_psnr:.2f} dB; Spatial β-VAE anomaly verdict: {anomaly_note}.",
+            "mechanism": "Measures per-pixel reconstruction disparity |x - x̂| between restored aerial structure and the learned 64×8×8 spatial manifold.",
+            "twin_effect": "Projects exact normalized per-cell disparity onto the '3D VAE Anomaly Relief' elevation mesh so irregular/dense hotspots rise visually as crimson peaks.",
+        },
+        {
+            "step": "05 · Coupled Microclimate, TR-55 & PV Sizing",
+            "evidence": f"Cooling ΔT=-{env['temperature_reduction_celsius']:.2f}°C, Stormwater +{env['annual_stormwater_retained_m3']:,.0f} m³/yr, Solar {solar_capacity_kwp:,.1f} kWp ({env['annual_solar_clean_mwh']:,.1f} MWh/yr), MSI {report.sustainability_index_score}/100 ({report.sustainability_grade}).",
+            "mechanism": f"Evaluates Oke/Akbari UHI attenuation, NRCS TR-55 Curve Number runoff, NREL PVWatts (200 Wp/m² × 0.75 usable roof × {round(solar_roof*100)}% adoption), and 50 mm/hr cloudburst sizing ({peak_runoff_m3:.0f} m³ peak).",
+            "twin_effect": f"Places cool roofs ({round(cool_roof*100)}%), tilted PV panels ({solar_capacity_kwp:.1f} kWp), +{round(green_add*100)}% retrofit trees, {bioswale_length_m:.0f}m bioswale, and {recommended_rwh_tank_m3:.1f}m³ RWH cistern.",
+        },
+    ]
+
     return {
         "what_is_sustainable_planning": WHAT_IS_SUSTAINABLE_PLANNING,
+        "applied_interventions": {
+            "source": intervention_source,
+            "target_green_expansion_ratio": round(green_add, 4),
+            "cool_roof_adoption_ratio": round(cool_roof, 4),
+            "solar_rooftop_adoption_ratio": round(solar_roof, 4),
+            "permeable_pavement_ratio": round(perm_pave, 4),
+            "rainwater_harvesting_ratio": round(rwh_ratio, 4),
+        },
+        "spatial_reasoning": spatial_reasoning,
         "site_dimensions_and_scale": {
             "image_resolution_px": f"{orig_width_px} x {orig_height_px} px",
             "ground_sample_distance_m_per_px": gsd,

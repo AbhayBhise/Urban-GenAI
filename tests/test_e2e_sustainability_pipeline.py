@@ -94,6 +94,10 @@ def test_spatial_grid_3d_extraction_and_none_anomaly_guard():
     assert grid["land_cover_grid"][0][0] == 2
     assert grid["land_cover_grid"][15][15] == 1
     assert grid["anomaly_grid"][0][0] > 0.5
+    assert grid["grid_stats"]["source"] == "measured_raster_biophysical"
+    assert sum(grid["grid_stats"]["cell_counts"].values()) == 256
+    assert grid["grid_stats"]["peak_anomaly_cell"] is not None
+    assert grid["grid_stats"]["peak_anomaly_cell"]["score"] > 0.5
 
     plan = build_image_sustainability_plan(
         predicted_class="Commercial",
@@ -107,5 +111,10 @@ def test_spatial_grid_3d_extraction_and_none_anomaly_guard():
         orig_width_px=128,
         orig_height_px=128,
         gsd_m_per_px=1.0,
+        top2_margin_pct=62.5,
+        solar_rooftop_adoption_ratio=0.75,
     )
     assert plan["sustainability_index_score"] > 0
+    assert plan["applied_interventions"]["source"] == "user_custom_interventions"
+    assert plan["applied_interventions"]["solar_rooftop_adoption_ratio"] == 0.75
+    assert len(plan["spatial_reasoning"]) == 5

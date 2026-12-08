@@ -844,9 +844,12 @@ export default function PlanGenerator() {
                 const dim = e2eResult.sustainable_plan.site_dimensions_and_scale;
                 const lc = e2eResult.sustainable_plan.measured_land_cover;
                 const zon = e2eResult.sustainable_plan.zoning_and_engineering_envelope;
+                const applied = e2eResult.sustainable_plan.applied_interventions;
                 const parsed = parseParcelFootprint(dim?.parcel_footprint_m, dim?.total_area_m2);
                 const roofArea = Math.max(lc?.built_roof_m2 || 1, 1);
-                const inferredSolarRatio = Math.min(1, Math.max(0.2, (zon?.recommended_solar_pv_kwp || 0) / (roofArea * 0.15)));
+                const inferredSolarRatio =
+                  applied?.solar_rooftop_adoption_ratio ??
+                  Math.min(1, Math.max(0, (zon?.recommended_solar_pv_kwp || 0) / (roofArea * 0.15)));
                 return (
                   <Urban3DDigitalTwin
                     title="3D Site Digital Twin — Biophysical Massing, Zoning Envelope & VAE Anomaly Relief"
@@ -862,17 +865,29 @@ export default function PlanGenerator() {
                     roofRatio={(lc?.built_roof_pct ?? 35) / 100}
                     pavedRatio={(lc?.paved_impervious_pct ?? 35) / 100}
                     waterRatio={(lc?.water_or_open_pct ?? 0) / 100}
-                    greenAdditionRatio={0.12}
-                    coolRoofRatio={0.55}
+                    greenAdditionRatio={applied?.target_green_expansion_ratio ?? 0.1}
+                    coolRoofRatio={applied?.cool_roof_adoption_ratio ?? 0.45}
                     solarRoofRatio={inferredSolarRatio}
-                    permeablePavementRatio={0.45}
-                    rainwaterRatio={0.6}
+                    permeablePavementRatio={applied?.permeable_pavement_ratio ?? 0.35}
+                    rainwaterRatio={applied?.rainwater_harvesting_ratio ?? 0.55}
                     rwhTankM3={zon?.recommended_rwh_retention_tank_m3 ?? 0}
                     bioswaleLengthM={zon?.recommended_bioswale_length_m ?? 0}
                     solarKwp={zon?.recommended_solar_pv_kwp ?? 0}
                     spatialGrid={e2eResult.spatial_3d_grid ?? null}
+                    telemetry={{
+                      daePsnrDb: e2eResult.neural_telemetry?.dae?.psnr_db ?? null,
+                      clsConfidencePct: e2eResult.neural_telemetry?.classifier?.confidence_pct ?? null,
+                      vaeKlTotal: e2eResult.neural_telemetry?.vae?.kl_total ?? null,
+                      vaeAnomalyScore: e2eResult.neural_telemetry?.vae?.anomaly_score ?? null,
+                      vaeAnomalyLevel: e2eResult.neural_telemetry?.vae?.anomaly_level ?? null,
+                      targetClass: e2eResult.scenarios?.target_class ?? null,
+                      ddimConfidencePct: e2eResult.scenarios?.ddim?.verified_confidence_pct ?? null,
+                    }}
                     textures={{
+                      original: e2eResult.visuals?.original,
+                      noisy: e2eResult.visuals?.noisy_input,
                       dae: e2eResult.visuals?.dae_restored,
+                      vae: e2eResult.visuals?.vae_reconstructed,
                       heatmap: e2eResult.visuals?.vae_anomaly_heatmap,
                       cdcgan: e2eResult.scenarios?.cdcgan?.image,
                       ddim: e2eResult.scenarios?.ddim?.image,
@@ -1401,7 +1416,11 @@ export default function PlanGenerator() {
 
               {/* Interactive 3D Ward Simulation synced to Sliders */}
               {(() => {
-                const sideM = Math.sqrt(Math.max(totalAreaHa, 1) * 10000);
+                const areaM2 = Math.max(totalAreaHa, 1) * 10000;
+                const sideM = Math.sqrt(areaM2);
+                const peakRunoffM3 = 0.05 * areaM2 * (baselineRoof + baselinePaved) * 0.85;
+                const rwhSizingM3 = Math.round(Math.max(10, peakRunoffM3 * 0.35 * Math.max(0.25, rainwaterRatio)));
+                const bioswaleM = Math.round(Math.max(15, 2 * sideM * (0.25 + 0.35 * Math.max(permeablePavementRatio, rainwaterRatio))));
                 return (
                   <Urban3DDigitalTwin
                     title="3D Ward Retrofit Twin (Live Slider Simulation)"
@@ -1420,8 +1439,9 @@ export default function PlanGenerator() {
                     solarRoofRatio={solarRoofRatio}
                     permeablePavementRatio={permeablePavementRatio}
                     rainwaterRatio={rainwaterRatio}
-                    rwhTankM3={Math.round(sReport.environmental_metrics.annual_stormwater_retained_m3 / 40)}
-                    solarKwp={Math.round(totalAreaHa * 10000 * baselineRoof * solarRoofRatio * 0.15)}
+                    rwhTankM3={rwhSizingM3}
+                    bioswaleLengthM={bioswaleM}
+                    solarKwp={Math.round(areaM2 * baselineRoof * solarRoofRatio * 0.15)}
                   />
                 );
               })()}
