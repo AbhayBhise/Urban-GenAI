@@ -10,9 +10,10 @@ class VGGPerceptualLoss(nn.Module):
         # full 4-block stack at native resolution (no 224 upsample) still
         # captures useful low/mid-level structure at a fraction of the cost.
         all_slices = [(0, 4), (4, 9), (9, 16), (16, 23)]
+        vgg_features = vgg16(weights=VGG16_Weights.IMAGENET1K_V1).features.eval()
         blocks = []
         for start, end in all_slices[:num_blocks]:
-            blocks.append(vgg16(weights=VGG16_Weights.IMAGENET1K_V1).features[start:end].eval())
+            blocks.append(vgg_features[start:end].eval())
         for bl in blocks:
             for p in bl.parameters():
                 p.requires_grad = False

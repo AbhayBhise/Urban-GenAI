@@ -50,7 +50,6 @@ Urban-GenAI/
 │   ├── train_vae.py                    # Spatial VAE training script
 │   ├── Dockerfile                      # Production container deployment definition
 │   └── requirements.txt                # Python backend dependencies
-├── demo_prompts/                       # Sample planning prompt text files
 ├── docs/
 │   ├── figures/                        # High-resolution paper and evaluation figures
 │   │   ├── fig_ae_convergence.png
@@ -216,7 +215,7 @@ npm run build
 - **Checkpoint**: `outputs/gpt/model.pth` (`3,225,088` parameters), `outputs/gpt/meta.json`
 - **Architecture**: Character-level 4-layer, 4-head decoder-only causal Transformer (`vocab_size = 64`, `block_size = 192`, `n_embd = 256`).
 - **Empirical Results (1,000 steps × 3 seeds, `outputs/paper_results/results_text_summary.json`)**:
-  - Val Cross-Entropy `0.1071 ± 0.0011`, Perplexity `1.1131 ± 0.0012`, BPC `0.1546 ± 0.0016`, `format_pass_20 = 19.0 ± 0.82` (`95.0%`), `0.72 ± 0.02 Wh`.
+  - Val Cross-Entropy `0.1071 ± 0.0013`, Perplexity `1.1131 ± 0.0015`, BPC `0.1546 ± 0.0019`, `format_pass_20 = 19.0 ± 1.0` (`95.0%`), `0.72 ± 0.02 Wh`.
 
 ---
 
@@ -306,8 +305,8 @@ The current 30-class AID camera-ready IEEE paper (`paper_package/main.tex` and `
    - At the final reverse step where $\bar{\alpha}_{\text{prev}} = 1.0$, unclamped variance formulas evaluate $(1 - \bar{\alpha}_{\text{prev}} - \eta^2) < 0$, emitting `NaN`s that produce black images.
    - Solution: Handled by `direction_variance = torch.clamp(1.0 - alpha_bar_prev - eta**2, min=0.0)` in `backend/models/diffusion.py`.
 3. **VAE Skip Channel Dimension Mismatch**:
-   - The trained VAE checkpoint was trained with `skip_channels=64, skip0_channels=16`. Instantiating with default parameters will cause a state dictionary shape mismatch on `skip2.weight`.
-   - Solution: Always instantiate with `VAE(latent_channels=64, skip_channels=64, skip0_channels=16)`.
+   - The trained AID Spatial $\beta$-VAE checkpoint was trained with `skip_channels=16, skip0_channels=16`. Instantiating with mismatched skip channel sizes will cause a state dictionary shape mismatch.
+   - Solution: Always instantiate with `VAE(latent_channels=64, skip_channels=16, skip0_channels=16)`.
 4. **Git LFS Pointers**:
    - If large model files are cloned without Git LFS, PyTorch will fail with an invalid header error.
    - Solution: Run `git lfs pull` to replace pointer files with binary model weights.
@@ -320,7 +319,6 @@ The current 30-class AID camera-ready IEEE paper (`paper_package/main.tex` and `
 
 To execute the automated end-to-end verification and test suite:
 ```powershell
-python scratch/verify_real_inference.py
-python -m unittest tests/test_urbangenai_e2e.py -v
-pytest tests/test_api_endpoints.py -v
+python scripts/validate_system.py
+python -m pytest tests/ -v
 ```

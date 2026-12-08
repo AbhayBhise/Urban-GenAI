@@ -274,7 +274,7 @@ export default function SystemApproach() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={{ background: 'var(--success-wash)', border: '1px solid var(--success)', borderRadius: '6px', padding: '16px' }}>
               <div style={{ color: 'var(--success)', fontWeight: 600, fontSize: '0.9rem', marginBottom: '4px' }}>
-                Status: Implemented &amp; Verified (outputs/aid_results/cdcgan_best_seed42.pth)
+                Status: Implemented &amp; Verified (outputs/aid_results/gan_best_ema_seed42.pth)
               </div>
               <p style={{ color: 'var(--text)', fontSize: '0.85rem', lineHeight: 1.55 }}>
                 Implemented in <code style={{ color: 'var(--accent)' }}>backend/models/gan.py</code> and benchmarked over 100 epochs (3 seeds) on AID (30 classes). Uses a class-conditional generator with spectral normalization, projection discriminator + AC-GAN auxiliary classifier, hinge loss, and EMA (decay 0.999) — FID 222.82 ± 5.61, KID 0.1294 ± 0.0132, 3.71 ms GPU latency.
@@ -290,7 +290,7 @@ export default function SystemApproach() {
                 Status: Implemented &amp; Verified (outputs/aid_results/ddpm_best_seed42.pth)
               </div>
               <p style={{ color: 'var(--text)', fontSize: '0.85rem', lineHeight: 1.55 }}>
-                Implemented in <code style={{ color: 'var(--accent)' }}>backend/models/diffusion.py</code> and trained 100 epochs (3 seeds) on 30-class AID. Uses a residual UNet (2.80M params) with time and class embeddings, EMA weights, pure FP32 DDIM-50 sampling (FID 163.47 ± 1.09, KID 0.1002 ± 0.0049, Diversity L2 43.14), and ResNet-18 classifier-guided SDEdit in UrbanVisualStudio.
+                Implemented in <code style={{ color: 'var(--accent)' }}>backend/models/diffusion.py</code> and trained 100 epochs (3 seeds) on 30-class AID. Uses a residual UNet (2.80M params) with time and class embeddings, EMA weights, pure FP32 DDIM-50 sampling (FID 163.47 ± 1.09, KID 0.1002 ± 0.0005, Diversity L2 43.14), and ResNet-18 classifier-guided SDEdit in UrbanVisualStudio.
               </p>
             </div>
           </div>

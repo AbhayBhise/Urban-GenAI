@@ -137,8 +137,39 @@ class MetricsCollector:
         self.total_duration_sec: Dict[str, float] = {}
         self.start_time = time.time()
 
+    _KNOWN_PREFIXES = (
+        "/healthz", "/readyz", "/metrics", "/status", "/config", "/privacy",
+        "/datasets", "/system", "/audit/logs", "/aid/benchmark", "/pune/wards",
+        "/evaluate/", "/infer/", "/generate/", "/sample/", "/urban-studio/",
+        "/pipeline/", "/sustainability/", "/transformer/", "/governance/",
+        "/aid/charts/", "/pune/ward/",
+    )
+
+    @classmethod
+    def _normalize_path(cls, path: str) -> str:
+        clean = (path or "/").split("?", 1)[0]
+        if clean.startswith("/evaluate/"):
+            return "/evaluate/" + clean.split("/", 2)[2][:32]
+        if clean.startswith("/aid/charts/"):
+            return "/aid/charts/{model_key}"
+        if clean.startswith("/pune/ward/"):
+            return "/pune/ward/{ward_id}/spatial"
+        if clean.startswith("/governance/"):
+            return "/governance/{doc}"
+        if clean in ("/healthz", "/readyz", "/metrics", "/status", "/config", "/privacy", "/datasets", "/system", "/audit/logs", "/aid/benchmark", "/pune/wards"):
+            return clean
+        for prefix in cls._KNOWN_PREFIXES:
+            if clean.startswith(prefix):
+                return clean[:64]
+        return "/__other__"
+
+    @staticmethod
+    def _escape_label(val: str) -> str:
+        return val.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+
     def record_request(self, method: str, path: str, status_code: int, duration: float):
-        key = f'{method} {path}'
+        norm_path = self._normalize_path(path)
+        key = f'{method} {norm_path}'
         status_key = f'{status_code}'
         with self._lock:
             self.request_counts[key] = self.request_counts.get(key, 0) + 1
@@ -148,6 +179,9 @@ class MetricsCollector:
 
     def generate_prometheus_output(self) -> str:
         uptime = time.time() - self.start_time
+        with api_cache._lock:
+            cache_hits = api_cache.hits
+            cache_misses = api_cache.misses
         lines = [
             "# HELP urbangen_uptime_seconds Total runtime in seconds.",
             "# TYPE urbangen_uptime_seconds gauge",
@@ -155,11 +189,11 @@ class MetricsCollector:
             "",
             "# HELP urbangen_cache_hits_total Total in-memory cache hits.",
             "# TYPE urbangen_cache_hits_total counter",
-            f"urbangen_cache_hits_total {api_cache.hits}",
+            f"urbangen_cache_hits_total {cache_hits}",
             "",
             "# HELP urbangen_cache_misses_total Total in-memory cache misses.",
             "# TYPE urbangen_cache_misses_total counter",
-            f"urbangen_cache_misses_total {api_cache.misses}",
+            f"urbangen_cache_misses_total {cache_misses}",
             "",
             "# HELP urbangen_http_requests_total Total HTTP requests handled.",
             "# TYPE urbangen_http_requests_total counter",
@@ -167,8 +201,8 @@ class MetricsCollector:
         with self._lock:
             for endpoint, count in self.request_counts.items():
                 parts = endpoint.split(" ", 1)
-                method = parts[0]
-                path = parts[1] if len(parts) > 1 else ""
+                method = self._escape_label(parts[0])
+                path = self._escape_label(parts[1] if len(parts) > 1 else "")
                 lines.append(f'urbangen_http_requests_total{{method="{method}",path="{path}"}} {count}')
 
             lines.append("")
@@ -176,8 +210,8 @@ class MetricsCollector:
             lines.append("# TYPE urbangen_http_request_duration_seconds_total counter")
             for endpoint, duration in self.total_duration_sec.items():
                 parts = endpoint.split(" ", 1)
-                method = parts[0]
-                path = parts[1] if len(parts) > 1 else ""
+                method = self._escape_label(parts[0])
+                path = self._escape_label(parts[1] if len(parts) > 1 else "")
                 lines.append(f'urbangen_http_request_duration_seconds_total{{method="{method}",path="{path}"}} {duration:.4f}')
 
             lines.append("")
@@ -196,14 +230,12 @@ metrics = MetricsCollector()
 # Enterprise Security Headers & Request Tracing Middlewares
 # -----------------------------------------------------------------------------
 class EnterpriseSecurityMiddleware(BaseHTTPMiddleware):
-    """Injects OWASP enterprise security headers, enforces strict Content Security
-
-    Policy, and provides distributed request tracing with response timing.
-    """
+    """Injects OWASP security headers and request tracing telemetry."""
 
     async def dispatch(self, request: Request, call_next):
         start_time = time.time()
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        request.state.request_id = request_id
 
         response = await call_next(request)
 
@@ -223,16 +255,18 @@ class EnterpriseSecurityMiddleware(BaseHTTPMiddleware):
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        forwarded_proto = request.headers.get("x-forwarded-proto", "").lower()
+        if request.url.scheme == "https" or forwarded_proto == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
-        # Content-Security-Policy
+        # Content-Security-Policy (API backend responses)
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "img-src 'self' data: blob: *; "
+            "img-src 'self' data: blob:; "
             "style-src 'self' 'unsafe-inline' fonts.googleapis.com; "
             "font-src 'self' fonts.gstatic.com data:; "
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
-            "connect-src 'self' *;"
+            "script-src 'self'; "
+            "connect-src 'self';"
         )
 
         return response
@@ -241,11 +275,20 @@ class EnterpriseSecurityMiddleware(BaseHTTPMiddleware):
 # -----------------------------------------------------------------------------
 # Authentication & Upload Controls
 # -----------------------------------------------------------------------------
+Image.MAX_IMAGE_PIXELS = 25_000_000
+
+
 def require_api_key(x_api_key: str = Header(default="")):
     """FastAPI dependency. No-op unless URBANGEN_API_KEY is configured."""
     if not AUTH_ENABLED:
         return
-    if not x_api_key or not hmac.compare_digest(x_api_key, API_KEY):
+    if not x_api_key:
+        raise HTTPException(status_code=401, detail="Missing or invalid X-API-Key header.")
+    try:
+        valid = hmac.compare_digest(x_api_key.encode("utf-8"), API_KEY.encode("utf-8"))
+    except Exception:
+        valid = False
+    if not valid:
         raise HTTPException(
             status_code=401,
             detail="Missing or invalid X-API-Key header.",

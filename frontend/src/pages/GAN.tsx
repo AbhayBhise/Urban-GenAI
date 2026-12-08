@@ -817,6 +817,14 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
     }
   }, [ganTrained]);
 
+  useEffect(() => {
+    return () => {
+      if (gridImg && gridImg.startsWith('blob:')) {
+        try { URL.revokeObjectURL(gridImg); } catch {}
+      }
+    };
+  }, [gridImg]);
+
   // 30-Class Diversity Benchmark Loader
   const handleLoadBenchmarkGrid = useCallback(async () => {
     setActiveMode('benchmark');

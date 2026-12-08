@@ -9,14 +9,15 @@ from __future__ import annotations
 
 import io
 import textwrap
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Tuple
 
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.backends.backend_pdf import PdfPages
+from matplotlib.backends.backend_pdf import FigureCanvasPdf, PdfPages
+from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
 from sustainability import SustainabilityReport
@@ -32,22 +33,22 @@ def _wrap(value: object, width: int = 100) -> str:
 
 
 def _new_page(title: str, subtitle: str = ""):
-    fig = plt.figure(figsize=PAGE_SIZE, facecolor="white")
+    fig = Figure(figsize=PAGE_SIZE, facecolor="white")
+    FigureCanvasPdf(fig)
     fig.text(LEFT, 0.955, "URBANGEN AI", fontsize=9, color=TEAL, weight="bold")
     fig.text(RIGHT, 0.955, "SUSTAINABILITY DECISION REPORT", fontsize=8, color=MUTED, ha="right")
     fig.text(LEFT, 0.925, title, fontsize=16, color="#111827", weight="bold")
     if subtitle:
         fig.text(LEFT, 0.900, subtitle, fontsize=8.5, color=MUTED)
-    fig.add_artist(plt.Line2D([LEFT, RIGHT], [0.885, 0.885], color=TEAL, linewidth=1.2))
+    fig.add_artist(Line2D([LEFT, RIGHT], [0.885, 0.885], color=TEAL, linewidth=1.2))
     return fig, TOP
 
 
-def _finish_page(pdf: PdfPages, fig, page_number: int):
-    fig.add_artist(plt.Line2D([LEFT, RIGHT], [0.052, 0.052], color=BORDER, linewidth=0.6))
+def _finish_page(pdf: PdfPages, fig: Figure, page_number: int):
+    fig.add_artist(Line2D([LEFT, RIGHT], [0.052, 0.052], color=BORDER, linewidth=0.6))
     fig.text(LEFT, 0.032, "UrbanGen AI | Advisory planning analysis", fontsize=7, color=MUTED)
     fig.text(RIGHT, 0.032, f"Page {page_number}", fontsize=7, color=MUTED, ha="right")
     pdf.savefig(fig, bbox_inches="tight", pad_inches=0.08)
-    plt.close(fig)
 
 
 def _heading(fig, y: float, title: str, color: str = TEAL) -> float:
@@ -112,7 +113,7 @@ def build_sustainability_pdf_bytes(report: SustainabilityReport, total_area_ha: 
         fig, y = _new_page("Sustainable urban planning report", "Formal advisory output generated from the submitted planning parameters")
         fig.text(LEFT, y, report.ward_name, fontsize=18, color="#111827", weight="bold", va="top")
         y -= 0.040
-        y = _label_value(fig, y, "Report generated", datetime.now().strftime("%d %B %Y, %H:%M"))
+        y = _label_value(fig, y, "Report generated", datetime.now(timezone.utc).strftime("%d %B %Y, %H:%M UTC"))
         y = _label_value(fig, y, "Study area", f"{total_area_ha:,.1f} hectares")
         y = _label_value(fig, y, "Population considered", f"{population:,} residents")
         y = _label_value(fig, y, "Assessment result", f"MSI {report.sustainability_index_score:.1f}/100 | {report.sustainability_grade}")

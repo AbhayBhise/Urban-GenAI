@@ -23,7 +23,7 @@ import torch.nn.functional as F
 
 @dataclass
 class GPTConfig:
-    vocab_size: int = 128
+    vocab_size: int = 64
     block_size: int = 192
     n_layer: int = 4
     n_head: int = 4
@@ -107,6 +107,8 @@ class MiniGPT(nn.Module):
 
     def forward(self, idx, targets=None):
         B, T = idx.shape
+        if T > self.cfg.block_size:
+            raise ValueError(f"Sequence length {T} exceeds block_size {self.cfg.block_size}")
         pos = torch.arange(T, device=idx.device).unsqueeze(0)
         x = self.drop(self.tok_emb(idx) + self.pos_emb(pos))
         for block in self.blocks:
@@ -126,7 +128,7 @@ class MiniGPT(nn.Module):
             idx_cond = idx[:, -self.cfg.block_size:]
             logits, _ = self(idx_cond)
             logits = logits[:, -1, :] / max(temperature, 1e-5)
-            if top_k is not None:
+            if top_k is not None and top_k > 0:
                 v, _ = torch.topk(logits, min(top_k, logits.size(-1)))
                 logits[logits < v[:, [-1]]] = float("-inf")
             probs = F.softmax(logits, dim=-1)

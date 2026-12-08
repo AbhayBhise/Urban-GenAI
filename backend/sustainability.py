@@ -201,36 +201,39 @@ def evaluate_sustainability_plan(plan: SustainabilityPlanRequest) -> Sustainabil
     total_cooling_celsius = round(delta_t_green + delta_t_roof, 2)
 
     # 2. Hydrology: Stormwater Runoff Infiltration (TR-55 Curve Number Method)
-    # Impervious asphalt/roofs CN = 92; Permeable surfaces CN = 68; Green cover CN = 60
+    # Impervious asphalt/roofs CN = 92; Permeable surfaces CN = 68; Green cover CN = 60; Open/unallocated CN = 80
+    base_open_ratio = max(0.0, 1.0 - plan.baseline_built_roof_ratio - plan.baseline_paved_ratio - plan.baseline_green_ratio)
     baseline_cn = (
         plan.baseline_built_roof_ratio * 92.0 +
         plan.baseline_paved_ratio * 92.0 +
         plan.baseline_green_ratio * 60.0 +
-        max(0.0, 1.0 - plan.baseline_built_roof_ratio - plan.baseline_paved_ratio - plan.baseline_green_ratio) * 80.0
+        base_open_ratio * 80.0
     )
-    
+
     # Improved Curve Number after permeable pavement, rainwater capture, and green expansion
     paved_remediated = plan.baseline_paved_ratio * plan.permeable_pavement_ratio
     paved_impervious = plan.baseline_paved_ratio * (1.0 - plan.permeable_pavement_ratio)
     roof_remediated = plan.baseline_built_roof_ratio * plan.rainwater_harvesting_ratio
     roof_standard = plan.baseline_built_roof_ratio * (1.0 - plan.rainwater_harvesting_ratio)
+    post_green_ratio_cn = min(1.0 - plan.baseline_built_roof_ratio - plan.baseline_paved_ratio, plan.baseline_green_ratio + plan.target_green_expansion_ratio)
+    post_open_ratio = max(0.0, 1.0 - plan.baseline_built_roof_ratio - plan.baseline_paved_ratio - post_green_ratio_cn)
 
     improved_cn = (
         roof_standard * 92.0 +
-        roof_remediated * 55.0 +   # Harvested roofs effectively retain significant early rainfall
+        roof_remediated * 55.0 +   # Harvested roofs retain significant early rainfall
         paved_impervious * 92.0 +
         paved_remediated * 68.0 +   # Permeable interlocking pavement
-        (plan.baseline_green_ratio + plan.target_green_expansion_ratio) * 60.0 +
-        max(0.0, 1.0 - plan.baseline_built_roof_ratio - plan.baseline_paved_ratio - plan.baseline_green_ratio - plan.target_green_expansion_ratio) * 78.0
+        post_green_ratio_cn * 60.0 +
+        post_open_ratio * 80.0      # Consistent CN=80 for remaining open land (zero-intervention invariance)
     )
 
     baseline_runoff_depth_mm = calculate_tr55_runoff(ANNUAL_RAINFALL_MM, baseline_cn)
     improved_runoff_depth_mm = calculate_tr55_runoff(ANNUAL_RAINFALL_MM, improved_cn)
-    
+
     baseline_runoff_volume_m3 = (baseline_runoff_depth_mm / 1000.0) * total_area_m2
     improved_runoff_volume_m3 = (improved_runoff_depth_mm / 1000.0) * total_area_m2
     annual_retained_m3 = max(0.0, baseline_runoff_volume_m3 - improved_runoff_volume_m3)
-    retention_increase_pct = (annual_retained_m3 / max(baseline_runoff_volume_m3, 1.0)) * 100.0
+    retention_increase_pct = (annual_retained_m3 / baseline_runoff_volume_m3 * 100.0) if baseline_runoff_volume_m3 > 1e-6 else 0.0
 
     # 3. Carbon Sequestration (IPCC Tier 1 Urban Ecological Guidelines)
     # Additional green canopy sequestering 2.8 kg CO2/m^2/year
@@ -765,8 +768,8 @@ AID_ZONING_PRIORS: Dict[str, Dict[str, Any]] = {
         "setbacks_m": {"front": 15.0, "side": 15.0, "rear": 15.0}, "min_road_width_m": 9.0,
         "pop_per_ha": 25, "edge_case": "RIPARIAN_NO_BUILD_BUFFER", "target_scenario": "Park",
     },
-    "Harbor": {
-        "zone_category": "Maritime Port & Coastal Buffer Zone",
+    "Port": {
+        "zone_category": "Maritime Port & Coastal Logistics Buffer Zone",
         "base_fsi": 0.5, "max_fsi": 1.0, "max_coverage_pct": 25.0, "max_height_m": 12.0,
         "setbacks_m": {"front": 20.0, "side": 10.0, "rear": 15.0}, "min_road_width_m": 15.0,
         "pop_per_ha": 60, "edge_case": "RIPARIAN_NO_BUILD_BUFFER", "target_scenario": "Park",
@@ -794,6 +797,102 @@ AID_ZONING_PRIORS: Dict[str, Dict[str, Any]] = {
         "base_fsi": 0.05, "max_fsi": 0.15, "max_coverage_pct": 8.0, "max_height_m": 6.0,
         "setbacks_m": {"front": 10.0, "side": 6.0, "rear": 6.0}, "min_road_width_m": 9.0,
         "pop_per_ha": 30, "edge_case": "CONSERVATION_NO_ENCROACHMENT", "target_scenario": "Park",
+    },
+    "Mountain": {
+        "zone_category": "Steep Slope & Watershed Conservation Zone",
+        "base_fsi": 0.0, "max_fsi": 0.1, "max_coverage_pct": 5.0, "max_height_m": 6.0,
+        "setbacks_m": {"front": 15.0, "side": 15.0, "rear": 15.0}, "min_road_width_m": 6.0,
+        "pop_per_ha": 15, "edge_case": "CONSERVATION_NO_ENCROACHMENT", "target_scenario": "Park",
+    },
+    "BareLand": {
+        "zone_category": "Open Undeveloped Land — Compact Infill Zone",
+        "base_fsi": 0.6, "max_fsi": 1.5, "max_coverage_pct": 35.0, "max_height_m": 15.0,
+        "setbacks_m": {"front": 6.0, "side": 3.0, "rear": 4.5}, "min_road_width_m": 12.0,
+        "pop_per_ha": 140, "edge_case": "NONE", "target_scenario": "MediumResidential",
+    },
+    "Desert": {
+        "zone_category": "Arid Fringe — Xeriscape & Solar Microgrid Zone",
+        "base_fsi": 0.4, "max_fsi": 1.2, "max_coverage_pct": 30.0, "max_height_m": 12.0,
+        "setbacks_m": {"front": 6.0, "side": 4.5, "rear": 4.5}, "min_road_width_m": 12.0,
+        "pop_per_ha": 80, "edge_case": "HIGH_IMPERVIOUS_UHI", "target_scenario": "MediumResidential",
+    },
+    "Center": {
+        "zone_category": "High-Activity Civic & Commercial Core",
+        "base_fsi": 1.5, "max_fsi": 2.4, "max_coverage_pct": 42.0, "max_height_m": 30.0,
+        "setbacks_m": {"front": 9.0, "side": 6.0, "rear": 6.0}, "min_road_width_m": 18.0,
+        "pop_per_ha": 320, "edge_case": "HIGH_IMPERVIOUS_UHI", "target_scenario": "Square",
+    },
+    "Airport": {
+        "zone_category": "Aviation Noise & Safety Clearance Zone",
+        "base_fsi": 0.4, "max_fsi": 0.8, "max_coverage_pct": 25.0, "max_height_m": 12.0,
+        "setbacks_m": {"front": 15.0, "side": 10.0, "rear": 15.0}, "min_road_width_m": 18.0,
+        "pop_per_ha": 40, "edge_case": "INDUSTRIAL_BUFFER_MANDATE", "target_scenario": "Park",
+    },
+    "RailwayStation": {
+        "zone_category": "Multi-Modal Transit Hub & TOD Node",
+        "base_fsi": 1.5, "max_fsi": 2.5, "max_coverage_pct": 40.0, "max_height_m": 24.0,
+        "setbacks_m": {"front": 9.0, "side": 6.0, "rear": 6.0}, "min_road_width_m": 18.0,
+        "pop_per_ha": 280, "edge_case": "HIGH_IMPERVIOUS_UHI", "target_scenario": "Square",
+    },
+    "StorageTanks": {
+        "zone_category": "Hazardous Utility & Industrial Safety Buffer",
+        "base_fsi": 0.3, "max_fsi": 0.6, "max_coverage_pct": 20.0, "max_height_m": 12.0,
+        "setbacks_m": {"front": 20.0, "side": 15.0, "rear": 15.0}, "min_road_width_m": 15.0,
+        "pop_per_ha": 20, "edge_case": "INDUSTRIAL_BUFFER_MANDATE", "target_scenario": "Park",
+    },
+    "Viaduct": {
+        "zone_category": "Elevated Transit Corridor & Green Underpass",
+        "base_fsi": 0.5, "max_fsi": 1.2, "max_coverage_pct": 30.0, "max_height_m": 15.0,
+        "setbacks_m": {"front": 9.0, "side": 6.0, "rear": 6.0}, "min_road_width_m": 18.0,
+        "pop_per_ha": 100, "edge_case": "HIGH_IMPERVIOUS_UHI", "target_scenario": "Park",
+    },
+    "Bridge": {
+        "zone_category": "River Crossing & Riparian Approach Buffer",
+        "base_fsi": 0.0, "max_fsi": 0.2, "max_coverage_pct": 10.0, "max_height_m": 9.0,
+        "setbacks_m": {"front": 25.0, "side": 15.0, "rear": 20.0}, "min_road_width_m": 15.0,
+        "pop_per_ha": 30, "edge_case": "RIPARIAN_NO_BUILD_BUFFER", "target_scenario": "Park",
+    },
+    "Stadium": {
+        "zone_category": "Civic Assembly & Permeable Plaza Precinct",
+        "base_fsi": 1.0, "max_fsi": 1.8, "max_coverage_pct": 38.0, "max_height_m": 24.0,
+        "setbacks_m": {"front": 12.0, "side": 9.0, "rear": 9.0}, "min_road_width_m": 18.0,
+        "pop_per_ha": 150, "edge_case": "HIGH_IMPERVIOUS_UHI", "target_scenario": "Park",
+    },
+    "School": {
+        "zone_category": "Institutional Campus & Shade Corridor",
+        "base_fsi": 0.8, "max_fsi": 1.6, "max_coverage_pct": 35.0, "max_height_m": 18.0,
+        "setbacks_m": {"front": 6.0, "side": 4.5, "rear": 4.5}, "min_road_width_m": 12.0,
+        "pop_per_ha": 180, "edge_case": "NONE", "target_scenario": "Park",
+    },
+    "Church": {
+        "zone_category": "Heritage Civic & Landscaped Courtyard Precinct",
+        "base_fsi": 0.6, "max_fsi": 1.2, "max_coverage_pct": 30.0, "max_height_m": 15.0,
+        "setbacks_m": {"front": 6.0, "side": 4.5, "rear": 4.5}, "min_road_width_m": 12.0,
+        "pop_per_ha": 120, "edge_case": "NONE", "target_scenario": "Square",
+    },
+    "Square": {
+        "zone_category": "Public Plaza & Permeable Civic Commons",
+        "base_fsi": 0.2, "max_fsi": 0.5, "max_coverage_pct": 15.0, "max_height_m": 9.0,
+        "setbacks_m": {"front": 6.0, "side": 4.5, "rear": 4.5}, "min_road_width_m": 12.0,
+        "pop_per_ha": 100, "edge_case": "NONE", "target_scenario": "Park",
+    },
+    "Playground": {
+        "zone_category": "Open Recreation & Permeable Community Ground",
+        "base_fsi": 0.05, "max_fsi": 0.15, "max_coverage_pct": 8.0, "max_height_m": 6.0,
+        "setbacks_m": {"front": 6.0, "side": 4.5, "rear": 4.5}, "min_road_width_m": 9.0,
+        "pop_per_ha": 50, "edge_case": "CONSERVATION_NO_ENCROACHMENT", "target_scenario": "Park",
+    },
+    "BaseballField": {
+        "zone_category": "Sports Turf & Stormwater Detention Field",
+        "base_fsi": 0.05, "max_fsi": 0.15, "max_coverage_pct": 8.0, "max_height_m": 6.0,
+        "setbacks_m": {"front": 6.0, "side": 4.5, "rear": 4.5}, "min_road_width_m": 9.0,
+        "pop_per_ha": 40, "edge_case": "CONSERVATION_NO_ENCROACHMENT", "target_scenario": "Park",
+    },
+    "Resort": {
+        "zone_category": "Eco-Hospitality & Low-Density Green Precinct",
+        "base_fsi": 0.4, "max_fsi": 0.8, "max_coverage_pct": 25.0, "max_height_m": 12.0,
+        "setbacks_m": {"front": 9.0, "side": 6.0, "rear": 6.0}, "min_road_width_m": 12.0,
+        "pop_per_ha": 70, "edge_case": "NONE", "target_scenario": "Park",
     },
 }
 
@@ -972,8 +1071,9 @@ def build_image_sustainability_plan(
     )
     report = evaluate_sustainability_plan(plan_req)
 
-    # Rescale volume/energy metrics back to exact parcel footprint if area_ha < 1.0
+    # Rescale volume/energy metrics and humanized equivalencies back to exact parcel footprint if area_ha < 1.0
     env = report.environmental_metrics.model_dump()
+    humanized = report.humanized_equivalencies.model_dump()
     if area_ha < 1.0:
         for k in (
             "annual_stormwater_retained_m3",
@@ -984,6 +1084,9 @@ def build_image_sustainability_plan(
             "avoided_grid_emissions_tons",
         ):
             env[k] = round(env[k] * scale_factor, 2)
+        humanized["cars_removed_annually"] = int(env["annual_carbon_offset_tons"] * 1000.0 / PASSENGER_CAR_ANNUAL_CO2_KG)
+        humanized["households_powered_solar"] = int(env["annual_clean_solar_kwh"] / HOUSEHOLD_ANNUAL_KWH)
+        humanized["olympic_swimming_pools_retained"] = round(env["annual_stormwater_retained_m3"] / OLYMPIC_POOL_VOLUME_M3, 1)
 
     # Design-storm engineering sizing (50 mm/hr Pune 1-in-10-year peak cloudburst)
     design_storm_mm_hr = 50.0
@@ -1036,7 +1139,7 @@ def build_image_sustainability_plan(
         "sustainability_grade": report.sustainability_grade,
         "score_improvement_pct": report.score_improvement_pct,
         "environmental_metrics": env,
-        "humanized_equivalencies": report.humanized_equivalencies.model_dump(),
+        "humanized_equivalencies": humanized,
         "policy_action_plan": [p.model_dump() for p in report.policy_action_plan],
         "executive_summary": (
             f"For this {width_m:.0f} m × {height_m:.0f} m ({area_ha:.2f} ha) {predicted_class} site "

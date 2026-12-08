@@ -21,6 +21,16 @@
   
   --accent: #0284C7;
   --accent-rgb: 2, 132, 199;
+  --accent2: #047857;
+  --accent-wash: rgba(2, 132, 199, 0.10);
+  --accent-wash-light: rgba(2, 132, 199, 0.06);
+  --accent2-wash: rgba(4, 120, 87, 0.10);
+  --cat-a: #0284C7;
+  --cat-b: #047857;
+  --cat-c: #6D28D9;
+  --cat-d: #B45309;
+  --cat-e: #B91C1C;
+  --cat-f: #0F766E;
   --accent-green: #047857; /* WCAG AA Compliant High-Contrast Emerald */
   --accent-violet: #6D28D9;
   
@@ -79,6 +89,16 @@
   
   --accent: #00D4FF;
   --accent-rgb: 0, 212, 255;
+  --accent2: #34D399;
+  --accent-wash: rgba(0, 212, 255, 0.14);
+  --accent-wash-light: rgba(0, 212, 255, 0.08);
+  --accent2-wash: rgba(52, 211, 153, 0.14);
+  --cat-a: #38BDF8;
+  --cat-b: #34D399;
+  --cat-c: #A78BFA;
+  --cat-d: #FBBF24;
+  --cat-e: #F87171;
+  --cat-f: #2DD4BF;
   --accent-green: #34D399;
   --accent-violet: #A78BFA;
   

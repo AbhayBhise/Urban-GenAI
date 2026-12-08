@@ -139,6 +139,7 @@ def _aerial_eval_transform(size):
 
 
 def get_dataloaders(batch_size=32, val_split=0.1, seed=42):
+    use_pin = torch.cuda.is_available()
     train_base = UCMercedDataset(transform=_aerial_train_transform(128))
     val_base = UCMercedDataset(transform=_aerial_eval_transform(128))
     val_size = int(len(train_base) * val_split)
@@ -147,8 +148,8 @@ def get_dataloaders(batch_size=32, val_split=0.1, seed=42):
     train_indices, val_indices = random_split(range(len(train_base)), [train_size, val_size], generator=split_generator)
     train_ds = torch.utils.data.Subset(train_base, train_indices.indices)
     val_ds = torch.utils.data.Subset(val_base, val_indices.indices)
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=0, pin_memory=True, drop_last=True)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=0, pin_memory=True)
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=0, pin_memory=use_pin, drop_last=True)
+    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=0, pin_memory=use_pin)
     print(f"UCMerced: {len(train_base)} images | Train: {train_size} | Val: {val_size} | seed={seed}")
     return train_loader, val_loader
 
@@ -167,21 +168,24 @@ def get_split_datasets(size=128, train_aug=True):
 
 
 def get_split_dataloaders(batch_size=16, size=128, num_workers=0, train_aug=True):
+    use_pin = torch.cuda.is_available()
     train_ds, val_ds, test_ds = get_split_datasets(size=size, train_aug=train_aug)
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers, pin_memory=True, drop_last=True)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=True)
-    test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=True)
-    print(f"UCMerced stratified split | Train: {len(train_ds)} | Val: {len(val_ds)} | Test: {len(test_ds)}")
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers, pin_memory=use_pin, drop_last=True)
+    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=use_pin)
+    test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=use_pin)
+    print(f"UCMerced stratified split | Train: {len(train_ds)} | Val: {val_ds.__len__()} | Test: {len(test_ds)}")
     return train_loader, val_loader, test_loader
 
 
-def get_eurosat_dataloaders(batch_size=64, val_split=0.1):
+def get_eurosat_dataloaders(batch_size=64, val_split=0.1, seed=42):
+    use_pin = torch.cuda.is_available()
     dataset = EuroSATDataset()
     val_size = int(len(dataset) * val_split)
     train_size = len(dataset) - val_size
-    train_ds, val_ds = random_split(dataset, [train_size, val_size])
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=0, pin_memory=True)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=0, pin_memory=True)
+    gen = torch.Generator().manual_seed(seed)
+    train_ds, val_ds = random_split(dataset, [train_size, val_size], generator=gen)
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=0, pin_memory=use_pin)
+    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=0, pin_memory=use_pin)
     print(f"EuroSAT: {len(dataset)} images | Train: {train_size} | Val: {val_size}")
     return train_loader, val_loader
 
@@ -200,9 +204,10 @@ def get_aid_split_datasets(size=128, train_aug=True, seed=42):
 
 
 def get_aid_split_dataloaders(batch_size=32, size=128, num_workers=0, train_aug=True, seed=42):
+    use_pin = torch.cuda.is_available()
     train_ds, val_ds, test_ds = get_aid_split_datasets(size=size, train_aug=train_aug, seed=seed)
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers, pin_memory=True, drop_last=True)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=True)
-    test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=True)
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers, pin_memory=use_pin, drop_last=True)
+    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=use_pin)
+    test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=use_pin)
     print(f"AID stratified split | Train: {len(train_ds)} | Val: {len(val_ds)} | Test: {len(test_ds)}")
     return train_loader, val_loader, test_loader

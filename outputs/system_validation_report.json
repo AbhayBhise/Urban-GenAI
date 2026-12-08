@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-11-01 05:12:05 UTC",
+  "timestamp": "2026-12-08 12:35:28 UTC",
   "environment": {
     "python_version": "3.10.11",
     "pytorch_version": "2.14.1+cpu",
@@ -7,36 +7,39 @@
     "cuda_available": false,
     "gpu_name": "None (CPU Execution)",
     "vram_gb": 0.0,
-    "git_commit": "c98ba7b66f63f1012045c6e02ce43675a3fe3dad",
+    "git_commit": "e88707c737af6e4f777b3171a0e1ea68b9403ce7",
     "git_branch": "main",
     "node_version": "v24.12.0",
     "npm_version": "11.6.2"
   },
   "dataset": {
-    "root_path": "F:\\PROJECTS\\GEN AI PROJECT\\UrbanGenAI\\UCMerced_LandUse\\UCMerced_LandUse\\Images",
+    "dataset": "AID",
+    "root_path": "F:\\PROJECTS\\GEN AI PROJECT\\UrbanGenAI\\data\\AID",
     "exists": true,
-    "num_classes": 21,
-    "total_images": 2100,
+    "num_classes": 30,
+    "total_images": 10000,
     "classes_valid": true,
     "split_counts": {
-      "train": 1470,
-      "val": 315,
-      "test": 315
+      "train": 7000,
+      "val": 1502,
+      "test": 1498
     },
     "split_seed": 42
   },
   "models": {
     "autoencoder": {
       "available": true,
+      "checkpoint": "F:\\PROJECTS\\GEN AI PROJECT\\UrbanGenAI\\outputs\\aid_results\\ae_best_seed42.pth",
       "loaded": true,
       "parameters": 3869635,
-      "test_sample_mse": 0.001187,
-      "test_sample_psnr_db": 29.25,
-      "test_sample_ssim": 0.7749,
-      "latency_ms_per_tile": 35.55
+      "test_sample_mse": 0.000918,
+      "test_sample_psnr_db": 30.37,
+      "test_sample_ssim": 0.8931,
+      "latency_ms_per_tile": 390.17
     },
     "spatial_vae": {
       "available": true,
+      "checkpoint": "F:\\PROJECTS\\GEN AI PROJECT\\UrbanGenAI\\outputs\\aid_results\\vae_best_seed42.pth",
       "loaded": true,
       "parameters": 3752771,
       "latent_spatial_shape": [
@@ -45,53 +48,77 @@
         8
       ],
       "latent_dimensions": 4096,
-      "test_recon_mse": 0.001211,
-      "test_recon_psnr_db": 29.17,
-      "test_recon_ssim": 0.8116,
-      "test_kl_divergence": 23.99,
-      "latency_ms_per_tile": 27.36
+      "test_recon_mse": 0.000495,
+      "test_recon_psnr_db": 33.05,
+      "test_recon_ssim": 0.9337,
+      "test_kl_divergence": 47.63,
+      "latency_ms_per_tile": 178.58
     },
     "classifier": {
       "available": true,
+      "checkpoint": "F:\\PROJECTS\\GEN AI PROJECT\\UrbanGenAI\\outputs\\aid_results\\probe_resnet18.pth",
       "loaded": true,
-      "parameters": 11187285,
-      "test_split_accuracy": 87.3,
-      "test_split_size": 315,
-      "latency_ms_per_tile": 38.64
+      "parameters": 11191902,
+      "best_val_acc_pct": 96.14,
+      "test_acc_pct": 96.73,
+      "test_macro_f1": 0.9659,
+      "spot_check_samples": 60,
+      "spot_check_acc_pct": 100.0,
+      "latency_ms_per_tile": 379.53
     },
     "conditional_gan": {
       "available": true,
+      "checkpoint": "F:\\PROJECTS\\GEN AI PROJECT\\UrbanGenAI\\outputs\\aid_results\\gan_best_ema_seed42.pth",
       "generator_loaded": true,
-      "generator_params": 8821728,
-      "discriminator_params": 6971926,
+      "generator_params": 8822304,
       "generation_output_shape": [
-        5,
+        4,
         3,
         128,
         128
       ],
       "generation_nan": false,
-      "fid_status": "Requires large-sample benchmark run (torch-fidelity)",
-      "kid_status": "Requires large-sample benchmark run"
+      "total_parameters": 15803455,
+      "fid": [
+        222.82158596574342,
+        5.609620499334269
+      ],
+      "kid": [
+        0.12938843170801798,
+        0.013246563102704076
+      ],
+      "probe_rec_pct": [
+        15.911111235618591,
+        4.347327900591629
+      ]
     },
     "diffusion_scenario": {
       "available": true,
-      "best_checkpoint_available": true,
+      "checkpoint": "F:\\PROJECTS\\GEN AI PROJECT\\UrbanGenAI\\outputs\\aid_results\\ddpm_best_seed42.pth",
       "loaded": true,
-      "parameters": 2798531,
+      "parameters": 2804867,
       "ddim_nan_free_checks": {
         "eta_0.0": true,
         "eta_0.2": true,
         "eta_0.5": true,
         "eta_1.0": true
       },
-      "measured_initial_mse": 0.36231,
-      "measured_final_mse": 0.00421,
-      "measured_best_mse": 0.00384,
-      "training_wall_minutes": 16.63,
-      "average_gpu_power_w": 28.51,
-      "peak_gpu_power_w": 61.37,
-      "estimated_energy_wh": 7.9
+      "fid": [
+        163.46877930905566,
+        1.091574004169707
+      ],
+      "kid": [
+        0.10019581268231074,
+        0.0004618051118025016
+      ],
+      "diversity_l2": [
+        43.13845592074924,
+        1.3610761316382296
+      ],
+      "probe_rec_pct": [
+        18.599999944369,
+        0.5206835401664112
+      ]
     },
     "minigpt_planner": {
       "available": true,
@@ -109,15 +136,19 @@
     }
   },
   "telemetry": {
-    "diffusion_gpu_board_energy_wh": 7.9,
-    "diffusion_average_power_w": 28.51,
-    "diffusion_peak_power_w": 61.37,
-    "ae_energy": "Not measured",
-    "vae_energy": "Not measured",
-    "classifier_energy": "Not measured",
-    "gan_energy": "Not measured",
-    "gpt_energy": "Not measured",
-    "note": "Per rule 1 & 2: Only diffusion has genuinely recorded hardware power samples from nvidia-smi. All other models are unmeasured."
+    "source": "NVML 0.5s telemetry across AID 100e + Probe 50e + Text 1k-step summaries",
+    "per_model_wh": {
+      "dae_wh": 6.89410488121957,
+      "vae_wh": 7.479449473998035,
+      "gan_wh": 62.7507090564278,
+      "ddpm_wh": 94.71397972125403,
+      "probe_wh": 9.896413534503969,
+      "minigpt_wh": 0.7174097953755311,
+      "charlstm_wh": null
+    },
+    "single_seed_suite_total_wh": 182.45,
+    "single_seed_suite_kwh": 0.1825,
+    "carbon_gco2e_cea_india": 129.2
   },
   "summary": {
     "all_checkpoints_loaded": true,

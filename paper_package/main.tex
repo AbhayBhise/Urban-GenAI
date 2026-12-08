@@ -153,10 +153,12 @@ Fig.~\ref{fig:pipeline} outlines the experimental architecture. All vision model
 \end{equation}
 
 \textit{2) Spatial $\beta$-VAE}: The encoder maps clean input $\mathbf{x}$ to spatial latent parameters $\boldsymbol{\mu}, \log\boldsymbol{\sigma}^2 \in \mathbb{R}^{64\times 8\times 8}$. Lateral 16-channel skip connections are concatenated to the decoder stages. The network is optimized via the hybrid reconstruction and KL objective in Eq.~(\ref{eq:vae}):
+{\small
 \begin{equation}
-{\small \mathcal{L}_{\text{VAE}} = 0.7\|\mathbf{x} - \hat{\mathbf{x}}\|_1 + 0.3\|\mathbf{x} - \hat{\mathbf{x}}\|_2^2 + \beta D_{\text{KL}}(q_\phi(\mathbf{z}|\mathbf{x})\|p(\mathbf{z}))}
+\mathcal{L}_{\text{VAE}} = 0.7\|\mathbf{x} - \hat{\mathbf{x}}\|_1 + 0.3\|\mathbf{x} - \hat{\mathbf{x}}\|_2^2 + \beta D_{\text{KL}}(q_\phi(\mathbf{z}|\mathbf{x})\|p(\mathbf{z}))
 \label{eq:vae}
 \end{equation}
+}
 where $\beta = 10^{-4}$ is the KL weight and latent prior is $p(\mathbf{z}) = \mathcal{N}(\mathbf{0}, \mathbf{I})$.
 
 \textit{3) Projection cDCGAN}: Comprises Generator $G(\mathbf{z}, y)$ ($\mathbf{z}\sim\mathcal{N}(\mathbf{0}, \mathbf{I}_{128})$, class label $y$) and Discriminator $D(\mathbf{x}, y)$ with spectral normalization and auxiliary classifier heads. The discriminator minimizes the hinge and classification losses in Eq.~(\ref{eq:gan_d}):
@@ -221,10 +223,12 @@ MiniGPT & AdamW & $3\times 10^{-4}$ & 32 & Cross-entropy; 4 layers, 4 heads, blo
 
 \subsection{Evaluation Metrics Formulations}
 Image restoration fidelity is quantified via Peak Signal-to-Noise Ratio formulated in standard $[0, 1]$ space in Eq.~(\ref{eq:psnr}):
+{\small
 \begin{equation}
-{\small \text{PSNR}_{[0,1]} = 10\log_{10}(1/\text{MSE}_{[0,1]}) = 10\log_{10}(4/\text{MSE}_{[-1,1]})}
+\text{PSNR}_{[0,1]} = 10\log_{10}(1/\text{MSE}_{[0,1]}) = 10\log_{10}(4/\text{MSE}_{[-1,1]})
 \label{eq:psnr}
 \end{equation}
+}
 and Structural Similarity (SSIM)~\cite{wang2004image} evaluated according to Eq.~(\ref{eq:ssim}):
 \begin{equation}
 \text{SSIM}(\mathbf{x}, \hat{\mathbf{x}}) = \frac{(2\mu_{\mathbf{x}}\mu_{\hat{\mathbf{x}}} + C_1)(2\sigma_{\mathbf{x}\hat{\mathbf{x}}} + C_2)}{(\mu_{\mathbf{x}}^2 + \mu_{\hat{\mathbf{x}}}^2 + C_1)(\sigma_{\mathbf{x}}^2 + \sigma_{\hat{\mathbf{x}}}^2 + C_2)}

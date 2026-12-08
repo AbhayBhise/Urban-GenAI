@@ -89,7 +89,7 @@ This unified Model Card documents every neural and generative model integrated i
 | **Checkpoint** | `outputs/gpt/model.pth` (`3,225,088` parameters) + `outputs/gpt/meta.json` |
 | **Core Architecture** | 4-layer, 4-head character-level causal decoder-only Transformer (`n_embd = 256`, `block_size = 192`, `vocab_size = 64`), benchmarked alongside a 1-layer CharLSTM (`0.42M` params) in `outputs/paper_results/results_text_summary.json`. |
 | **Training Corpus & Horizon** | `backend/corpus/urban_planning.txt` (`build_corpus.py`), trained for **1,000 optimization steps** across 3 seeds (`42, 43, 44`). |
-| **Measured Performance (3 Seeds)** | **MiniGPT (4L):** Val CE `0.1071 ± 0.0011`, Perplexity $\mathbf{1.1131 \pm 0.0012}$, BPC `0.1546 ± 0.0016`, `format_pass_20 = 19.0 ± 0.82` (`95.0%`), `0.72 ± 0.02 Wh` <br> **CharLSTM (1L):** Val CE `0.0914 ± 0.0011`, Perplexity `1.096 ± 0.001`, `0.11 ± 0.02 Wh` |
+| **Measured Performance (3 Seeds)** | **MiniGPT (4L):** Val CE `0.1071 ± 0.0013`, Perplexity $\mathbf{1.1131 \pm 0.0015}$, BPC `0.1546 ± 0.0019`, `format_pass_20 = 19.0 ± 1.0` (`95.0%`), `0.72 ± 0.02 Wh` <br> **CharLSTM (1L):** Val CE `0.0914 ± 0.0011`, Perplexity `1.096 ± 0.001`, `0.11 ± 0.02 Wh` |
 | **Role in Pipeline** | Translates Pune OSM ward statistics (`PUNE_STATS`), land-use detections, and planning prompts into structured advisory policy briefs alongside deterministic glass-box sustainability scoring (`backend/sustainability.py`). |
 | **Limitations** | Small character-level domain model; checked for template memorization and explicitly gated as advisory text requiring qualified human urban planner review. |
 

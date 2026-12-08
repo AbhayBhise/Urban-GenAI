@@ -683,7 +683,7 @@ export default function App() {
                   <button
                     className="btn"
                     onClick={handleUpload}
-                    disabled={loading || status[statusKey] === 'Not trained'}
+                    disabled={loading || status[statusKey] !== 'Trained'}
                   >
                     {loading ? (
                       <span style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
@@ -994,7 +994,7 @@ export default function App() {
             <button
               className="btn"
               onClick={handleInterpolate}
-              disabled={interpLoading || status[statusKey] === 'Not trained'}
+              disabled={interpLoading || status[statusKey] !== 'Trained'}
             >
               {interpLoading ? (
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
@@ -1041,7 +1041,7 @@ export default function App() {
             <button
               className="btn"
               onClick={handleUrbanize}
-              disabled={urbanizeLoading || status[statusKey] === 'Not trained'}
+              disabled={urbanizeLoading || status[statusKey] !== 'Trained'}
             >
               {urbanizeLoading ? (
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
@@ -1086,7 +1086,7 @@ export default function App() {
                         cursor: 'pointer',
                         border: '1px solid var(--border)',
                         background: urbanizeViewMode === tab.id ? 'var(--accent)' : 'var(--bg)',
-                        color: urbanizeViewMode === tab.id ? '#ffffff' : 'var(--text)',
+                        color: urbanizeViewMode === tab.id ? 'var(--btn-text)' : 'var(--text)',
                       }}
                     >
                       {tab.label}
@@ -1138,7 +1138,7 @@ export default function App() {
             className="btn"
             style={{ maxWidth: '340px' }}
             onClick={handleGenerateRandom}
-            disabled={randomGenLoading || status[statusKey] === 'Not trained'}
+            disabled={randomGenLoading || status[statusKey] !== 'Trained'}
           >
             {randomGenLoading ? (
               <span style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
@@ -1485,6 +1485,11 @@ export default function App() {
               ) : isStatusLoading ? (
                 <div style={{ fontSize: '0.78rem', color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>
                   Probing weights...
+                </div>
+              ) : Object.keys(status).length > 0 ? (
+                <div className="status-badge trained">
+                  <span className="status-dot status-badge-active" />
+                  <span>AID 30-Class Pipeline Ready</span>
                 </div>
               ) : (
                 <div className="status-badge nottrained">

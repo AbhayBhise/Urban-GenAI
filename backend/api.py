@@ -93,7 +93,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 @app.exception_handler(Exception)
 async def global_unhandled_exception_handler(request: Request, exc: Exception):
-    req_id = request.headers.get("X-Request-ID", "unknown")
+    req_id = getattr(request.state, "request_id", None) or request.headers.get("X-Request-ID", "unknown")
     print(f"[ERROR] Unhandled exception on {request.method} {request.url.path} (Request ID: {req_id}): {exc}")
     return Response(
         status_code=500,
@@ -125,7 +125,6 @@ if device.type == 'cpu':
     torch.set_num_threads(1)
 RUN_STARTUP_EVALUATIONS = os.getenv("URBANGEN_STARTUP_EVALUATIONS", "0") == "1"
 
-AE_LATENT = None  # DenoisingAE has no explicit latent dim arg
 VAE_LATENT_CHANNELS = 64
 LOW_MEMORY_MODE = os.getenv("URBANGEN_LOW_MEMORY", "1" if os.getenv("RENDER") else "0") == "1"
 
@@ -209,11 +208,6 @@ else:
 
 
 _MODEL_LOCK = threading.RLock()
-
-
-def _load_required_checkpoint(model: nn.Module, path: str, label: str):
-    if not load_model_if_exists(model, path):
-        raise RuntimeError(f"Failed to load {label} checkpoint from {path}.")
 
 
 def _use_model(name: str):
@@ -353,7 +347,7 @@ def compute_vae_anomaly_baseline(n_samples=300):
 
     with _MODEL_LOCK:
         _use_model("vae")
-        random.seed(0)
+        rng = random.Random(0)
         try:
             test_paths = split_aid_paths("test", seed=42)
         except Exception as exc:
@@ -362,7 +356,7 @@ def compute_vae_anomaly_baseline(n_samples=300):
         if not test_paths:
             return
 
-        paths = random.sample(test_paths, min(n_samples, len(test_paths)))
+        paths = rng.sample(test_paths, min(n_samples, len(test_paths)))
         errors = []
         batch = []
         with torch.no_grad():
@@ -462,7 +456,7 @@ def compute_vae_evaluation(n_per_class=5):
     if not vae_loaded:
         return
     import random
-    random.seed(3)
+    rng = random.Random(3)
     if not AID_ROOT.exists():
         return
 
@@ -471,12 +465,20 @@ def compute_vae_evaluation(n_per_class=5):
     kl_per_channel_sum = torch.zeros(VAE_LATENT_CHANNELS)
     n_samples = 0
 
+    try:
+        test_by_cls = {}
+        for p in split_aid_paths("test", seed=42):
+            c_name = os.path.basename(os.path.dirname(p))
+            test_by_cls.setdefault(c_name, []).append(p)
+    except Exception:
+        test_by_cls = {}
+
     with _MODEL_LOCK:
         _use_model("vae")
         with torch.no_grad():
             for cls in AID_CLASSES:
-                candidates = sorted((AID_ROOT / cls).glob("*.jpg"))
-                paths = random.sample(candidates, min(n_per_class, len(candidates)))
+                candidates = sorted(test_by_cls.get(cls) or (AID_ROOT / cls).glob("*.jpg"))
+                paths = rng.sample(candidates, min(n_per_class, len(candidates)))
                 if not paths:
                     continue
                 cls_mse, cls_psnr, cls_ssim = [], [], []
@@ -641,7 +643,7 @@ def compute_ae_evaluation(n_per_class=5):
     if not ae_loaded:
         return
     import random
-    random.seed(4)
+    rng = random.Random(4)
     if not AID_ROOT.exists():
         return
 
@@ -649,12 +651,20 @@ def compute_ae_evaluation(n_per_class=5):
     all_mse, all_psnr, all_ssim = [], [], []
     n_samples = 0
 
+    try:
+        test_by_cls = {}
+        for p in split_aid_paths("test", seed=42):
+            c_name = os.path.basename(os.path.dirname(p))
+            test_by_cls.setdefault(c_name, []).append(p)
+    except Exception:
+        test_by_cls = {}
+
     with _MODEL_LOCK:
         _use_model("ae")
         with torch.no_grad():
             for cls in AID_CLASSES:
-                candidates = sorted((AID_ROOT / cls).glob("*.jpg"))
-                paths = random.sample(candidates, min(n_per_class, len(candidates)))
+                candidates = sorted(test_by_cls.get(cls) or (AID_ROOT / cls).glob("*.jpg"))
+                paths = rng.sample(candidates, min(n_per_class, len(candidates)))
                 if not paths:
                     continue
                 cls_mse, cls_psnr, cls_ssim = [], [], []
@@ -716,7 +726,7 @@ def compute_classifier_evaluation(n_per_class=5):
     if not trans_loaded:
         return
     import random
-    random.seed(5)
+    rng = random.Random(5)
     if not AID_ROOT.exists():
         return
 
@@ -725,12 +735,20 @@ def compute_classifier_evaluation(n_per_class=5):
     correct = 0
     total = 0
 
+    try:
+        test_by_cls = {}
+        for p in split_aid_paths("test", seed=42):
+            c_name = os.path.basename(os.path.dirname(p))
+            test_by_cls.setdefault(c_name, []).append(p)
+    except Exception:
+        test_by_cls = {}
+
     with _MODEL_LOCK:
         _use_model("transformer")
         with torch.no_grad():
             for true_idx, cls in enumerate(AID_CLASSES):
-                candidates = sorted((AID_ROOT / cls).glob("*.jpg"))
-                paths = random.sample(candidates, min(n_per_class, len(candidates)))
+                candidates = sorted(test_by_cls.get(cls) or (AID_ROOT / cls).glob("*.jpg"))
+                paths = rng.sample(candidates, min(n_per_class, len(candidates)))
                 for path in paths:
                     img = Image.open(path).convert('RGB')
                     x = transformer_transform(img).unsqueeze(0).to(device)
@@ -928,7 +946,7 @@ def tensor_to_image_bytes(t):
 
 
 def tensor_to_b64(t):
-    """Single CHW tensor in [-1, 1] -> base64-encoded PNG string."""
+    """Single CHW tensor in [-1, 1] -> base64-encoded JPEG string."""
     return base64.b64encode(tensor_to_image_bytes(t)).decode("utf-8")
 
 
@@ -1135,79 +1153,83 @@ def get_history(model_name: str):
     return []
 
 
+def _run_ae_sync(img: Image.Image) -> dict:
+    with _MODEL_LOCK:
+        _use_model("ae")
+        clean_x = ae_transform(img).unsqueeze(0).to(device)
+        noisy_x = add_noise(clean_x)
+        with torch.no_grad():
+            recon = ae(noisy_x)
+            mse = F.mse_loss(recon, clean_x).item()
+            psnr = 10 * math.log10(4.0 / mse) if mse > 0 else 100
+        return {
+            "noisy": tensor_to_b64(noisy_x[0]),
+            "reconstructed": tensor_to_b64(recon[0]),
+            "mse": mse,
+            "psnr": psnr,
+        }
+
+
 @app.post("/infer/ae", dependencies=GUARDED)
 @limiter.limit(RATE_LIMIT)
 async def infer_ae(request: Request, file: UploadFile = File(...)):
     """Returns the model-facing images only (noisy input, reconstruction) as
-    base64 — NOT a re-encoded "original", since the frontend already has the
-    user's actual uploaded file at full resolution and should display that
-    directly rather than a resized/renormalized round-trip copy."""
+    base64 JPEG strings."""
     if not ae_loaded:
-        return Response(status_code=400, content="Autoencoder not trained")
-    _use_model("ae")
+        raise HTTPException(status_code=503, detail="Denoising Autoencoder checkpoint is not loaded.")
     img = await read_image_upload(file)
-    clean_x = ae_transform(img).unsqueeze(0).to(device)
-    noisy_x = add_noise(clean_x)
-    with torch.no_grad():
-        recon = ae(noisy_x)
-        mse = F.mse_loss(recon, clean_x).item()
-        psnr = 10 * math.log10(4.0 / mse) if mse > 0 else 100
+    return await asyncio.to_thread(_run_ae_sync, img)
 
-    return {
-        "noisy": tensor_to_b64(noisy_x[0]),
-        "reconstructed": tensor_to_b64(recon[0]),
-        "mse": mse,
-        "psnr": psnr,
-    }
+
+def _run_vae_sync(img: Image.Image) -> dict:
+    with _MODEL_LOCK:
+        _use_model("vae")
+        clean_x = vae_transform(img).unsqueeze(0).to(device)
+        with torch.no_grad():
+            mu, logvar, skips = vae.encode_with_skips(clean_x)
+            recon = vae.decode(mu, skips)
+            mse = F.mse_loss(recon, clean_x).item()
+            display_recon = sharpen_vae_reconstruction(recon, clean_x)
+
+            # Pixel-wise spatial reconstruction error map |x - x_hat| in [0, 1]
+            # normalized over [0, 0.25] RGB range so structural anomaly hotspots stand out clearly.
+            err = torch.mean(torch.abs(clean_x - recon), dim=1, keepdim=True) / 2.0  # mean abs diff in [0, 1]
+            norm_err = (err / 0.22).clamp(0.0, 1.0)
+            # 3-stop thermal ramp (slate-blue -> amber -> crimson) in [0, 1] then [-1, 1]
+            r_ch = (norm_err * 2.0).clamp(0.0, 1.0)
+            g_ch = (1.5 * norm_err - 1.6 * (norm_err - 0.5).clamp(min=0.0)).clamp(0.0, 1.0)
+            b_ch = (0.35 - 0.7 * norm_err).clamp(0.0, 1.0)
+            heatmap = torch.cat([r_ch, g_ch, b_ch], dim=1) * 2.0 - 1.0
+            heatmap_up = F.interpolate(heatmap, size=(512, 512), mode="bilinear", align_corners=False).clamp(-1.0, 1.0)
+
+        kl_total, kl_per_dim = kl_divergence(mu, logvar)
+        anomaly_score, anomaly_level, anomaly_percent_diff, anomaly_reason = score_anomaly(mse)
+
+        return {
+            "reconstructed": tensor_to_b64(display_recon[0]),
+            "anomaly_map": tensor_to_b64(heatmap_up[0]),
+            "generation_method": "Spatial Beta-VAE (64×8×8 bottleneck) reconstruction + pixel-wise anomaly error map",
+            "mu": mu.mean().item(),
+            "logvar": logvar.mean().item(),
+            "kl": kl_total,
+            "kl_per_dim": kl_per_dim,
+            "mse": mse,
+            "anomaly_score": anomaly_score,
+            "anomaly_level": anomaly_level,
+            "anomaly_percent_diff": anomaly_percent_diff,
+            "anomaly_reason": anomaly_reason,
+        }
 
 
 @app.post("/infer/vae", dependencies=GUARDED)
 @limiter.limit(RATE_LIMIT)
 async def infer_vae(request: Request, file: UploadFile = File(...)):
-    """Returns only the reconstruction as base64 — see infer_ae docstring.
-    Also scores the tile's reconstruction error against a baseline computed
-    from real UCMerced tiles, and reports the KL divergence of the posterior
-    q(z|x) from the prior N(0, I) — the exact term the VAE objective trades
-    against reconstruction."""
+    """Scores reconstruction error against the AID held-out baseline and returns
+    latent KL divergence plus spatial anomaly heatmap."""
     if not vae_loaded:
-        return Response(status_code=400, content="VAE not trained")
-    _use_model("vae")
+        raise HTTPException(status_code=503, detail="Spatial Beta-VAE checkpoint is not loaded.")
     img = await read_image_upload(file)
-    clean_x = vae_transform(img).unsqueeze(0).to(device)
-    with torch.no_grad():
-        mu, logvar, skips = vae.encode_with_skips(clean_x)
-        recon = vae.decode(mu, skips)
-        mse = F.mse_loss(recon, clean_x).item()
-        display_recon = sharpen_vae_reconstruction(recon, clean_x)
-
-        # Pixel-wise spatial reconstruction error map |x - x_hat| in [0, 1]
-        # normalized over [0, 0.25] RGB range so structural anomaly hotspots stand out clearly.
-        err = torch.mean(torch.abs(clean_x - recon), dim=1, keepdim=True) / 2.0  # mean abs diff in [0, 1]
-        norm_err = (err / 0.22).clamp(0.0, 1.0)
-        # 3-stop thermal ramp (slate-blue -> amber -> crimson) in [0, 1] then [-1, 1]
-        r_ch = (norm_err * 2.0).clamp(0.0, 1.0)
-        g_ch = (1.5 * norm_err - 1.6 * (norm_err - 0.5).clamp(min=0.0)).clamp(0.0, 1.0)
-        b_ch = (0.35 - 0.7 * norm_err).clamp(0.0, 1.0)
-        heatmap = torch.cat([r_ch, g_ch, b_ch], dim=1) * 2.0 - 1.0
-        heatmap_up = F.interpolate(heatmap, size=(512, 512), mode="bilinear", align_corners=False).clamp(-1.0, 1.0)
-
-    kl_total, kl_per_dim = kl_divergence(mu, logvar)
-    anomaly_score, anomaly_level, anomaly_percent_diff, anomaly_reason = score_anomaly(mse)
-
-    return {
-        "reconstructed": tensor_to_b64(display_recon[0]),
-        "anomaly_map": tensor_to_b64(heatmap_up[0]),
-        "generation_method": "Spatial Beta-VAE (64×8×8 bottleneck) reconstruction + pixel-wise anomaly error map",
-        "mu": mu.mean().item(),
-        "logvar": logvar.mean().item(),
-        "kl": kl_total,
-        "kl_per_dim": kl_per_dim,
-        "mse": mse,
-        "anomaly_score": anomaly_score,
-        "anomaly_level": anomaly_level,
-        "anomaly_percent_diff": anomaly_percent_diff,
-        "anomaly_reason": anomaly_reason,
-    }
+    return await asyncio.to_thread(_run_vae_sync, img)
 
 
 def _random_aid_path(undeveloped_only=False):
@@ -1287,7 +1309,7 @@ async def infer_vae_interpolate(request: Request, file: UploadFile = File(...)):
     """Interpolates between the uploaded image's latent (posterior mean) and
     a second REAL held-out AID image's latent, decoding 8 evenly-spaced points."""
     if not vae_loaded:
-        return Response(status_code=400, content="VAE not trained")
+        raise HTTPException(status_code=503, detail="Spatial Beta-VAE checkpoint is not loaded.")
     img = await read_image_upload(file)
     try:
         out_bytes = await asyncio.to_thread(_run_vae_interpolate_sync, img)
@@ -1501,7 +1523,7 @@ def _run_vae_random_sync() -> dict:
 async def generate_vae_random(request: Request):
     """True zero-dataset-image synthesis starting strictly from z ~ N(0, I)."""
     if not vae_loaded:
-        return Response(status_code=400, content="VAE not trained")
+        raise HTTPException(status_code=503, detail="Spatial Beta-VAE checkpoint is not loaded.")
     return await asyncio.to_thread(_run_vae_random_sync)
 
 
@@ -1527,7 +1549,7 @@ def _run_classifier_sync(img: Image.Image) -> dict:
 async def infer_transformer(request: Request, file: UploadFile = File(...)):
     """30-Class AID land-use classification (ResNet-18 probe)."""
     if not trans_loaded:
-        return Response(status_code=400, content="Classifier not trained")
+        raise HTTPException(status_code=503, detail="ResNet-18 Classifier checkpoint is not loaded.")
     img = await read_image_upload(file)
     return await asyncio.to_thread(_run_classifier_sync, img)
 
@@ -1712,15 +1734,14 @@ def generate_plan_presets():
 @limiter.limit(RATE_LIMIT)
 def generate_plan(request: Request, req: PlanRequest):
     if not gpt_loaded:
-        return Response(status_code=400,
-                        content="MiniGPT not trained (run: python train_gpt.py)")
+        raise HTTPException(status_code=503, detail="MiniGPT checkpoint is not loaded.")
     prompt = (req.prompt or "").strip()
     if not prompt:
         prompt = build_stats_prompt()
     if prompt == "Recommendations:\n-":
-        return Response(
+        raise HTTPException(
             status_code=400,
-            content="No live Pune GIS statistics are available. Provide a source-backed planning prompt.",
+            detail="No live Pune GIS statistics are available. Provide a source-backed planning prompt.",
         )
     max_new = max(16, min(int(req.max_new_tokens), 400))
     temp = float(min(max(req.temperature, 0.2), 1.5))
@@ -1730,17 +1751,19 @@ def generate_plan(request: Request, req: PlanRequest):
         ids = [gpt_stoi[c] for c in prompt if c in gpt_stoi]
         if not ids:
             ids = [gpt_stoi.get(" ", 0)]
+        prompt_len_chars = len(ids)
         idx = torch.tensor([ids], dtype=torch.long, device=device)
         out = gpt.generate(idx, max_new_tokens=max_new, temperature=temp, top_k=40)[0].tolist()
         text = "".join(gpt_itos.get(i, "") for i in out)
 
-    body = text
-    if "\n===" in body[len(prompt):]:
-        body = body[: body.index("\n===", len(prompt))]
+    continuation = text[prompt_len_chars:]
+    if "\n===" in continuation:
+        continuation = continuation[: continuation.index("\n===")]
+    body = prompt + continuation
     return {
         "prompt": prompt,
         "generated": body,
-        "continuation": body[len(prompt):],
+        "continuation": continuation,
         "num_tokens": len(out) - len(ids),
         "temperature": temp,
     }
@@ -1878,9 +1901,10 @@ def evaluate_diffusion():
         raise HTTPException(status_code=503, detail="Verified AID DDPM summary (outputs/aid_results/results_ddpm_summary.json) is missing.")
     with open(ddpm_summary_path, encoding='utf-8') as f:
         ddpm_summary = json.load(f)
-    if diffusion_unet is None:
-        _use_model("diffusion")
-    params_m = round(sum(p.numel() for p in diffusion_unet.parameters()) / 1e6, 2)
+    with _MODEL_LOCK:
+        if diffusion_unet is None:
+            _use_model("diffusion")
+        params_m = round(sum(p.numel() for p in diffusion_unet.parameters()) / 1e6, 2)
     res = {
         "model": "Conditional DDPM (Pure FP32 DDIM-50 Sampler)",
         "status": "trained",
@@ -2519,7 +2543,7 @@ def get_pune_ward_spatial(ward_id: str):
     """Computes real OSM shapefile metrics (buildings, roads, green, waterways, 15-min POIs)."""
     try:
         data = compute_pune_ward_spatial_metrics(ward_id)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     if data is None:
         raise HTTPException(status_code=404, detail=f"Unknown Pune ward_id '{ward_id}'.")
@@ -2745,7 +2769,7 @@ async def run_end_to_end_sustainable_plan(
             scenarios["ddim"] = {
                 "image": f"data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}",
                 "latency_ms": round((time.time() - t_ddim0) * 1000.0, 1),
-                "verified_confidence_pct": best["verified_class_confidence"],
+                "verified_confidence_pct": round(float(best["verified_class_confidence"]) * 100.0, 1),
                 "method": "20-Step Deterministic DDIM (FP32)",
             }
 
@@ -2775,16 +2799,18 @@ async def run_end_to_end_sustainable_plan(
                     f"Recommendations:\n-"
                 )
                 ids = [gpt_stoi[c] for c in seed_prompt if c in gpt_stoi] or [gpt_stoi.get(" ", 0)]
+                prompt_len_chars = len(ids)
                 idx_t = torch.tensor([ids], dtype=torch.long, device=device)
                 with torch.no_grad():
                     out_ids = gpt.generate(idx_t, max_new_tokens=220, temperature=0.7, top_k=40)[0].tolist()
                 raw_txt = "".join(gpt_itos.get(i, "") for i in out_ids)
-                if "\n===" in raw_txt[len(seed_prompt):]:
-                    raw_txt = raw_txt[:raw_txt.index("\n===", len(seed_prompt))]
+                cont_txt = raw_txt[prompt_len_chars:]
+                if "\n===" in cont_txt:
+                    cont_txt = cont_txt[:cont_txt.index("\n===")]
                 return {
                     "prompt": seed_prompt,
-                    "generated_text": raw_txt,
-                    "continuation": raw_txt[len(seed_prompt):].strip(),
+                    "generated_text": seed_prompt + cont_txt,
+                    "continuation": cont_txt.strip(),
                 }
         minigpt_directive = await asyncio.to_thread(_run_gpt_stage)
 

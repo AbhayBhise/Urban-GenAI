@@ -13,8 +13,9 @@ import torch.nn.functional as F
 
 def get_timestep_embedding(timesteps: torch.Tensor, embedding_dim: int) -> torch.Tensor:
     """Sinusoidal positional embeddings for diffusion timesteps."""
-    half_dim = embedding_dim // 2
-    emb = math.log(10000) / (half_dim - 1)
+    half_dim = max(embedding_dim // 2, 1)
+    denom = max(half_dim - 1, 1)
+    emb = math.log(10000) / denom
     emb = torch.exp(torch.arange(half_dim, dtype=torch.float32, device=timesteps.device) * -emb)
     emb = timesteps.float()[:, None] * emb[None, :]
     emb = torch.cat([torch.sin(emb), torch.cos(emb)], dim=1)
@@ -72,7 +73,7 @@ class UpBlock(nn.Module):
 
 class DiffusionUNet(nn.Module):
     """UNet for noise prediction with optional spatial image conditioning."""
-    def __init__(self, in_channels: int = 3, out_channels: int = 3, base_ch: int = 64,
+    def __init__(self, in_channels: int = 3, out_channels: int = 3, base_ch: int = 32,
                  num_classes: int = 30, condition_channels: int = 0):
         super().__init__()
         time_dim = base_ch * 4
@@ -221,17 +222,17 @@ class DDPM(nn.Module):
                 gradient = gradient / gradient.abs().mean(dim=(1, 2, 3), keepdim=True).clamp_min(1e-6)
                 pred_x0 = (pred_x0 + classifier_guidance_scale * gradient).clamp(-1.0, 1.0)
             
-            # Direction pointing to x_t
-            # At the final reverse step alpha_bar_prev can equal 1.0.  For
-            # stochastic DDIM (eta > 0), the un-clamped expression becomes
-            # slightly negative and sqrt() emits NaN, which later becomes a
-            # black uint8 image in the API response.
-            direction_variance = torch.clamp(1.0 - alpha_bar_prev - eta**2, min=0.0)
+            # Song et al. (2020) DDIM stochasticity schedule: sigma_t = 0 when eta=0 or final step.
+            if eta > 0 and i < len(times) - 1 and float(alpha_bar) < 1.0 and float(alpha_bar_prev) > 0.0:
+                sigma_t = eta * torch.sqrt(
+                    torch.clamp((1.0 - alpha_bar_prev) / torch.clamp(1.0 - alpha_bar, min=1e-7), min=0.0)
+                    * torch.clamp(1.0 - alpha_bar / alpha_bar_prev, min=0.0)
+                )
+            else:
+                sigma_t = torch.tensor(0.0, device=device, dtype=img.dtype)
+            direction_variance = torch.clamp(1.0 - alpha_bar_prev - sigma_t ** 2, min=0.0)
             dir_xt = torch.sqrt(direction_variance) * eps
-            
-            # Noise
-            noise = torch.randn_like(img) if eta > 0 and i < len(times) - 1 else 0.0
-            
-            img = torch.sqrt(alpha_bar_prev) * pred_x0 + dir_xt + eta * noise
+            noise = torch.randn_like(img) if float(sigma_t) > 0.0 else 0.0
+            img = torch.sqrt(alpha_bar_prev) * pred_x0 + dir_xt + sigma_t * noise
             
         return img.clamp(-1.0, 1.0)

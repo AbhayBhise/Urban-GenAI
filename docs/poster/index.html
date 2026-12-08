@@ -930,7 +930,7 @@
             <span class="pill pill-green">Restoration</span>
           </div>
           <div class="model-desc">
-            <strong>Architecture:</strong> Stem &rarr; L1(64) &rarr; L2(128) &rarr; L3(256) &rarr; Bottleneck(512) with multi-scale skip connections.
+            <strong>Architecture:</strong> ResNet-18 Encoder (Stem &rarr; L1(64) &rarr; L2(128) &rarr; L3(256) bottleneck) + 4-stage skip-connected decoder.
           </div>
           <div class="model-img-frame">
             <img src="figures/fig_ae_crisp_restoration.png" alt="Crisp Restoration Output" />
@@ -1005,7 +1005,7 @@
             <span class="pill pill-amber">Fast Synthesis</span>
           </div>
           <div class="model-desc">
-            <strong>Architecture:</strong> Self-Attention + Projection Discriminator with Spectral Norm, Hinge Loss, AC-GAN Head &amp; EMA.
+            <strong>Architecture:</strong> 4-Block ResUpBlock Generator (<code>z_dim=128</code>) + Projection Discriminator with Spectral Norm, Hinge Loss, AC-GAN Head &amp; EMA.
           </div>
           <div class="model-img-frame">
             <img src="figures/fig_gan_diverse_generation.png" alt="cDCGAN 30-Class Synthesis Grid" />
@@ -1070,10 +1070,10 @@
           </div>
           <div class="loss-callout">
             <span>Val Cross-Entropy (1,000 Steps × 3 Seeds):</span>
-            <span class="val">0.1071 &plusmn; 0.0011 (PPL: 1.1131)</span>
+            <span class="val">0.1071 &plusmn; 0.0013 (PPL: 1.1131)</span>
           </div>
           <div class="model-stat-row">
-            <span>Perplexity: 1.1131 &plusmn; 0.0012</span>
+            <span>Perplexity: 1.1131 &plusmn; 0.0015</span>
             <span>0.1546 BPC · 19.0/20 Pass</span>
           </div>
         </div>
@@ -1199,7 +1199,7 @@
           </div>
           <!-- Graph 4 -->
           <div class="hero-graph-card">
-            <div class="hero-graph-hdr">Archive Plate D: Earlier Energy Breakdown (100e AID Suite = 0.183 kWh)</div>
+            <div class="hero-graph-hdr">Archive Plate D: Earlier 50e UCMerced Pilot Energy Breakdown (100e AID Suite = 0.183 kWh)</div>
             <img src="figures/fig_energy_carbon_breakdown.png" class="hero-graph-img" alt="Energy and Carbon Footprint" />
           </div>
         </div>
@@ -1211,9 +1211,9 @@
       <!-- Security Card -->
       <div class="content-card sec-card">
         <div class="section-title"><span class="title-bar" style="background: var(--rose-600);"></span>System Security &amp; Website Protection</div>
-        <div class="sec-item"><strong>1. Guarded API Gateway:</strong> Fast endpoints require verified <code>URBANGEN_API_KEY</code> header injection, rejecting unauthorized crawlers.</div>
+        <div class="sec-item"><strong>1. Guarded API Gateway:</strong> Operational &amp; admin routes enforce verified <code>URBANGEN_API_KEY</code> header authentication when configured.</div>
         <div class="sec-item"><strong>2. SlowAPI Rate Limiter:</strong> Token-bucket limiter blocks DDoS attempts, query abuse, and GPU memory saturation.</div>
-        <div class="sec-item"><strong>3. Magic-Byte Inspection:</strong> Strict MIME inspection and 10MB ceiling reject malicious binaries; input resolution clamped to 128&times;128.</div>
+        <div class="sec-item"><strong>3. Magic-Byte Inspection:</strong> Strict MIME inspection and 8 MB upload ceiling reject malformed payloads; inference inputs resized to 128&times;128 (224&times;224 classifier).</div>
         <div class="sec-item"><strong>4. Air-Gapped Data Sovereignty:</strong> 100% on-premises execution on RTX 4050 ensures sensitive municipal GIS data never leaks to cloud services.</div>
         <div class="sec-item"><strong>5. Human-in-the-Loop Limits:</strong> Generative outputs serve strictly as advisory drafting support; autonomous legal zoning enforcement is prohibited.</div>
       </div>

@@ -432,7 +432,12 @@ export default function PlanGenerator() {
     setE2eError(null);
     setE2eResult(null);
     setE2eFile(f);
-    setE2ePreviewUrl(URL.createObjectURL(f));
+    setE2ePreviewUrl((prev) => {
+      if (prev && prev.startsWith('blob:')) {
+        try { URL.revokeObjectURL(prev); } catch {}
+      }
+      return URL.createObjectURL(f);
+    });
   };
 
   const loadSampleForE2E = async () => {
@@ -440,17 +445,17 @@ export default function PlanGenerator() {
     try {
       const res = await apiFetch('/sample/aid');
       if (!res.ok) throw new Error(await res.text());
-      const d = await res.json();
-      const b64 = d.image;
-      const byteString = atob(b64);
-      const ab = new ArrayBuffer(byteString.length);
-      const ia = new Uint8Array(ab);
-      for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
-      const blob = new Blob([ab], { type: 'image/jpeg' });
-      const file = new File([blob], `${d.class || 'sample_tile'}.jpg`, { type: 'image/jpeg' });
+      const clsName = res.headers.get('X-Class') || 'AID';
+      const blob = await res.blob();
+      const file = new File([blob], `${clsName}.jpg`, { type: blob.type || 'image/jpeg' });
       setE2eFile(file);
-      setE2ePreviewUrl(`data:image/jpeg;base64,${b64}`);
-      setE2eWard(`Sample ${d.class || 'AID'} Site`);
+      setE2ePreviewUrl((prev) => {
+        if (prev && prev.startsWith('blob:')) {
+          try { URL.revokeObjectURL(prev); } catch {}
+        }
+        return URL.createObjectURL(blob);
+      });
+      setE2eWard(`Sample ${clsName} Site`);
       setE2eResult(null);
     } catch (e: any) {
       setE2eError(`Could not load sample tile: ${e?.message || e}`);
@@ -470,7 +475,7 @@ export default function PlanGenerator() {
       fd.append('gsd_m_per_px', String(e2eGsd));
       fd.append('ward_name', e2eWard || 'Uploaded Site Parcel');
       fd.append('scenario_mode', e2eScenarioMode);
-      const res = await apiFetch('/pipeline/sustainable-plan', { method: 'POST', body: fd });
+      const res = await apiFetch('/pipeline/sustainable-plan', { method: 'POST', body: fd, timeoutMs: 180000 });
       if (!res.ok) {
         const txt = await res.text();
         setE2eError(res.status === 401 ? 'API key required — configure in the sidebar.' : txt);
@@ -721,7 +726,7 @@ export default function PlanGenerator() {
                     onChange={(e) => setE2eScenarioMode(e.target.value as any)}
                     style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
                   >
-                    <option value="fast">Fast Edge Mode (Residual cDCGAN — ~32 ms)</option>
+                    <option value="fast">Fast Edge Mode (Residual cDCGAN — 3.7 ms GPU / ~34 ms CPU)</option>
                     <option value="photorealistic">Photorealistic Mode (20-Step DDIM Diffusion)</option>
                     <option value="both">Dual Comparison (cDCGAN + DDIM Diffusion)</option>
                   </select>
@@ -805,7 +810,12 @@ export default function PlanGenerator() {
                   {e2eResult.scenarios?.ddim && (
                     <div>
                       <div style={{ fontSize: '0.76rem', fontWeight: 600, marginBottom: 4 }}>
-                        4b. DDIM-20 Target ({e2eResult.scenarios.ddim.verified_confidence_pct?.toFixed(1)}% verified)
+                        4b. DDIM-20 Target (
+                        {typeof e2eResult.scenarios.ddim.verified_confidence_pct === 'number'
+                          ? (e2eResult.scenarios.ddim.verified_confidence_pct <= 1
+                              ? (e2eResult.scenarios.ddim.verified_confidence_pct * 100).toFixed(1)
+                              : e2eResult.scenarios.ddim.verified_confidence_pct.toFixed(1))
+                          : '—'}% verified)
                       </div>
                       <img src={e2eResult.scenarios.ddim.image} alt="DDIM Target" style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)' }} />
                     </div>
@@ -950,7 +960,7 @@ export default function PlanGenerator() {
                     fontSize: '0.82rem',
                     textAlign: 'left',
                     background: selectedZoneIdx === idx ? 'var(--accent)' : 'var(--surface-inset)',
-                    color: selectedZoneIdx === idx ? '#FFFFFF' : 'var(--text)',
+                    color: selectedZoneIdx === idx ? 'var(--btn-text)' : 'var(--text)',
                     border: '1px solid var(--border)',
                   }}
                 >
@@ -1060,9 +1070,14 @@ export default function PlanGenerator() {
                     </label>
                     <input
                       type="number"
+                      min={1}
+                      max={10000}
                       step={5}
                       value={totalAreaHa}
-                      onChange={(e) => setTotalAreaHa(parseFloat(e.target.value) || 10)}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        setTotalAreaHa(Number.isFinite(val) ? Math.min(10000, Math.max(1, val)) : 10);
+                      }}
                       style={{
                         width: '100%',
                         padding: '8px 10px',
@@ -1080,9 +1095,14 @@ export default function PlanGenerator() {
                     </label>
                     <input
                       type="number"
+                      min={100}
+                      max={2000000}
                       step={1000}
                       value={population}
-                      onChange={(e) => setPopulation(parseInt(e.target.value) || 1000)}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        setPopulation(Number.isFinite(val) ? Math.min(2000000, Math.max(100, val)) : 1000);
+                      }}
                       style={{
                         width: '100%',
                         padding: '8px 10px',

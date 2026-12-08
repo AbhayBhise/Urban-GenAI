@@ -1,13 +1,13 @@
 # UrbanGen AI — Enterprise Production Readiness Review (PRR) Checklist & Architecture
 
 ## 1. Executive Summary
-This document establishes the enterprise production standards, high-throughput scaling topology, and operational checklists implemented in **UrbanGen AI** to ensure fault-tolerant, low-latency, and horizontally scalable deployment capable of handling millions of requests per second.
+This document establishes the production engineering standards, caching/proxy topology, and operational checklists implemented in **UrbanGen AI** for reliable edge and containerized deployment.
 
-All implementations strictly preserve zero-mock empirical fidelity: all benchmark metrics, model parameters, and evaluation results are grounded in `outputs/system_validation_report.json` and real PyTorch checkpoints.
+All implementations strictly preserve zero-mock empirical fidelity: all benchmark metrics, model parameters, and evaluation results are grounded in `outputs/aid_results/*.json`, `outputs/paper_results/*.json`, `outputs/system_validation_report.json`, and real PyTorch checkpoints.
 
 ---
 
-## 2. Enterprise Scaling Topology (Millions of Users / Sec)
+## 2. Production Deployment Topology
 
 ```
                             [ Client Ingress / CDN ]
@@ -16,35 +16,24 @@ All implementations strictly preserve zero-mock empirical fidelity: all benchmar
                  ┌───────────────────────────────────────────┐
                  │       High-Performance Edge Nginx         │
                  │  - Worker Connections: 16,384            │
-                 │  - Edge Rate Limiting: 60 r/s / IP        │
+                 │  - Edge Rate Limiting: 30 r/s / IP (burst)│
                  │  - Static Asset Caching (Immutable, 1 yr) │
-                 │  - Microcaching for Invariant GETs        │
                  │  - OWASP Security Headers Injection       │
                  └─────────────────────┬─────────────────────┘
                                        │
-                    ┌──────────────────┴──────────────────┐
-                    ▼                                     ▼
-        ┌───────────────────────┐             ┌───────────────────────┐
-        │ FastAPI Worker Pod 1  │             │ FastAPI Worker Pod N  │
-        │ - Gunicorn / Uvicorn  │             │ - Gunicorn / Uvicorn  │
-        │ - FastCache (TTL/LRU) │  ◄───────►  │ - FastCache (TTL/LRU) │
-        │ - Threadpool Workers  │             │ - Threadpool Workers  │
-        └───────────┬───────────┘             └───────────┬───────────┘
-                    │                                     │
-                    └──────────────────┬──────────────────┘
                                        ▼
                  ┌───────────────────────────────────────────┐
-                 │       Distributed Cache & Store           │
-                 │  - Redis 7 (Cluster / AllKeys-LRU)        │
-                 │  - Distributed Rate Limiter State         │
-                 │  - Centralized Session / Job Queue State  │
+                 │ FastAPI Worker (WEB_CONCURRENCY=1)        │
+                 │ - Uvicorn ASGI Worker + ThreadSafeCache   │
+                 │ - Threadpool Workers (asyncio.to_thread)  │
                  └─────────────────────┬─────────────────────┘
+                                       │
                                        ▼
                  ┌───────────────────────────────────────────┐
                  │        Inference Execution Layer          │
-                 │  - CUDA / TensorRT Hardware Offloading    │
-                 │  - Threadpool Offload for DDIM / VGG      │
-                 │  - Fast <10ms Cold Start via GIS Cache    │
+                 │  - PyTorch CUDA / CPU Execution           │
+                 │  - Threadpool Offload for DDIM / SDEdit   │
+                 │  - Precomputed Pune OSM GIS Cache (<10ms) │
                  └───────────────────────────────────────────┘
 ```
 
@@ -77,7 +66,7 @@ All implementations strictly preserve zero-mock empirical fidelity: all benchmar
 
 ### 4.2 Multi-Tier Caching for High-Concurrency Read Loads
 - **Implementation**: Integrated thread-safe `FastCache` in `backend/security.py` with LRU eviction and TTL invalidation.
-- **Result**: Endpoints such as `/evaluate/summary`, `/status`, `/config`, `/privacy`, `/datasets`, and `/transformer/stats` return in **< 0.5 ms**, enabling tens of thousands of requests per second per node.
+- **Result**: Cached metadata/summary endpoints return in **< 1 ms**, avoiding redundant disk reads while rate limiting and mutex locking guard stateful PyTorch inference.
 
 ### 4.3 Threadpool Offloading for Deep Generative Inference
 - **Implementation**: CPU/GPU-intensive inference loops (`diffusion_model.ddim_sample` and `run_urbanization_style_transfer`) are executed via `await asyncio.to_thread(...)`.
@@ -96,7 +85,7 @@ All implementations strictly preserve zero-mock empirical fidelity: all benchmar
 ### 4.5 Production Container & Reverse Proxy Topology
 - `backend/Dockerfile`: Multi-stage build, unprivileged user `appuser` (UID 10001), built-in health probe.
 - `nginx/nginx.conf`: High-throughput Nginx reverse proxy with connection keepalive pooling, edge rate limiting, and microcaching.
-- `docker-compose.prod.yml`: Production orchestration linking Nginx, FastAPI multi-workers, Redis cache, and Vite static build.
+- `docker-compose.prod.yml`: Production orchestration linking the Nginx reverse proxy (`:80`), FastAPI backend (`WEB_CONCURRENCY=1`), and Vite static frontend build.
 
 ---
 
@@ -120,5 +109,5 @@ curl -s http://localhost/metrics
 
 ### Running the Automated Test Suite Locally
 ```bash
-pytest -v tests/test_api_endpoints.py
+pytest -v tests/
 ```

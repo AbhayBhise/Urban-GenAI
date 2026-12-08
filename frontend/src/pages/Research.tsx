@@ -67,7 +67,7 @@ export default function Research() {
     setActiveTab(tabId);
     const tab = RESEARCH_TABS.find(t => t.id === tabId);
     if (tab) {
-      window.location.hash = tab.subpath.replace('/', '');
+      window.location.hash = `#/${tab.subpath.replace(/^\/+/, '')}`;
     }
   };
 

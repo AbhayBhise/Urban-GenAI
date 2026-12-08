@@ -555,9 +555,9 @@ function DiffusionPanel() {
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <input type="file" accept="image/*" onChange={e => setSourceFile(e.target.files?.[0] ?? null)} style={{ color: 'var(--muted)' }} />
           <select value={className} onChange={e => setClassName(e.target.value)} style={{ padding: 9, background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 6 }}>
-            {['Airport', 'BareLand', 'Beach', 'Bridge', 'Center', 'Church', 'Commercial', 'DenseResidential', 'Desert', 'Farmland', 'Forest', 'Industrial', 'Meadow', 'MediumResidential', 'Mountain', 'Park', 'Parking', 'Playground', 'Pond', 'Port', 'RailwayStation', 'Resort', 'River', 'School', 'SparseResidential', 'Square', 'Stadium', 'StorageTanks', 'Viaduct'].map(c => <option key={c}>{c}</option>)}
+            {['Airport', 'BareLand', 'BaseballField', 'Beach', 'Bridge', 'Center', 'Church', 'Commercial', 'DenseResidential', 'Desert', 'Farmland', 'Forest', 'Industrial', 'Meadow', 'MediumResidential', 'Mountain', 'Park', 'Parking', 'Playground', 'Pond', 'Port', 'RailwayStation', 'Resort', 'River', 'School', 'SparseResidential', 'Square', 'Stadium', 'StorageTanks', 'Viaduct'].map(c => <option key={c}>{c}</option>)}
           </select>
-          <button className="btn btn-primary" disabled={generating || m.status !== 'trained'} onClick={async () => {
+          <button className="btn" disabled={generating || m.status !== 'trained'} onClick={async () => {
             setGenerating(true);
             try {
               const body = new FormData();

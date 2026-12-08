@@ -119,7 +119,7 @@ def query_rag(query_text: str) -> str:
 
     if "building" in query_text:
         if PUNE_STATS["building_count"] > 0:
-            responses.append(f"Pune has {PUNE_STATS['building_count']} buildings recorded, with a total area of {PUNE_STATS['total_building_area']:,.2f} sq meters.")
+            responses.append(f"The loaded OSM regional dataset records {PUNE_STATS['building_count']} buildings with a projected footprint area of {PUNE_STATS['total_building_area']:,.2f} sq meters.")
         else:
             responses.append("Building GIS data is unavailable in the current workspace.")
     if "road" in query_text:

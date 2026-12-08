@@ -32,23 +32,28 @@ def test_riparian_edge_case_enforces_zero_fsi_buffer():
     water_img[:, :, 2] = 160
     water_img[:, :, 1] = 80
     water_img[:, :, 0] = 30
-    plan = build_image_sustainability_plan(
-        predicted_class="River",
-        confidence_pct=92.0,
-        entropy_norm=0.15,
-        ood_warning=False,
-        anomaly_score=0.5,
-        anomaly_level="Normal",
-        dae_psnr=30.5,
-        rgb_array=water_img,
-        orig_width_px=256,
-        orig_height_px=256,
-        gsd_m_per_px=0.5,
-    )
-    assert plan["zoning_and_engineering_envelope"]["recommended_sustainable_fsi"] == 0.0
-    assert plan["zoning_and_engineering_envelope"]["setbacks_m"]["front"] >= 30.0
-    assert any("RIPARIAN_CRZ_BUFFER" in g for g in plan["edge_cases_and_guardrails"])
-    assert plan["site_dimensions_and_scale"]["parcel_footprint_m"] == "128.0 m x 128.0 m"
+    for riparian_cls in ("River", "Port"):
+        plan = build_image_sustainability_plan(
+            predicted_class=riparian_cls,
+            confidence_pct=92.0,
+            entropy_norm=0.15,
+            ood_warning=False,
+            anomaly_score=0.5,
+            anomaly_level="Normal",
+            dae_psnr=30.5,
+            rgb_array=water_img,
+            orig_width_px=256,
+            orig_height_px=256,
+            gsd_m_per_px=0.5,
+        )
+        assert any("RIPARIAN_CRZ_BUFFER" in g for g in plan["edge_cases_and_guardrails"])
+        assert plan["site_dimensions_and_scale"]["parcel_footprint_m"] == "128.0 m x 128.0 m"
+        if riparian_cls == "River":
+            assert plan["zoning_and_engineering_envelope"]["recommended_sustainable_fsi"] == 0.0
+            assert plan["zoning_and_engineering_envelope"]["setbacks_m"]["front"] >= 30.0
+        else:
+            assert plan["zoning_and_engineering_envelope"]["recommended_sustainable_fsi"] <= 1.0
+            assert plan["zoning_and_engineering_envelope"]["setbacks_m"]["front"] >= 20.0
 
 
 def test_ood_and_anomaly_guardrails_trigger_cleanly():

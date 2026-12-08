@@ -67,6 +67,14 @@ export default function Diffusion() {
       .catch(err => setError(String(err)));
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (preview && preview.startsWith('blob:')) {
+        try { URL.revokeObjectURL(preview); } catch {}
+      }
+    };
+  }, [preview]);
+
   const statusText = metrics?.status === 'trained' ? 'Checkpoint ready' : 'GPU training required';
   const previewLabel = useMemo(() => file?.name ?? 'Choose a source tile', [file]);
 
@@ -75,8 +83,12 @@ export default function Diffusion() {
     setResult(null);
     setGenerationError(null);
     const isTiff = next?.name.toLowerCase().endsWith('.tif') || next?.name.toLowerCase().endsWith('.tiff');
-    if (next && next.type.startsWith('image/') && !isTiff) setPreview(URL.createObjectURL(next));
-    else setPreview(null);
+    setPreview((prev) => {
+      if (prev && prev.startsWith('blob:')) {
+        try { URL.revokeObjectURL(prev); } catch {}
+      }
+      return (next && next.type.startsWith('image/') && !isTiff) ? URL.createObjectURL(next) : null;
+    });
   };
 
   const generate = async () => {

@@ -93,7 +93,7 @@ export default function ResearchOverview({ onNavigateTab }: ResearchOverviewProp
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.85rem' }}>
               <span>Zoning Classifier</span>
-              <span style={{ color: 'var(--success)', fontWeight: 600 }}>Live evaluation</span>
+              <span style={{ color: 'var(--success)', fontWeight: 600 }}>Trained ✓</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.85rem' }}>
               <span>Pune OSM Spatial RAG</span>
@@ -222,7 +222,7 @@ export default function ResearchOverview({ onNavigateTab }: ResearchOverviewProp
             Academic Literature Survey &amp; Synthesis
           </div>
           <div style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
-            Anchored in 7 landmark scoping reviews (Urban Informatics 2024, Progress in Planning 2024, Engineering 2026, Sustainable Cities and Society 2026, npj Urban Sustainability 2026, IEEE COINS 2025, AI Review).
+            Anchored in 7 landmark scoping reviews (Urban Informatics 2024, Progress in Planning 2024, Engineering 2026, Sustainable Cities and Society 2026, npj Urban Sustainability 2026, IEEE COINS 2025, Artificial Intelligence Review 2025).
           </div>
         </div>
         <div style={{ display: 'flex', gap: '10px' }}>

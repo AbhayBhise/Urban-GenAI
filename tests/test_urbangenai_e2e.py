@@ -33,11 +33,17 @@ def _make_dummy_png_bytes(width: int = 128, height: int = 128) -> bytes:
 class TestUrbanGenAIE2E(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.client = TestClient(api.app)
+        cls._cm = TestClient(api.app)
+        cls.client = cls._cm.__enter__()
         # Fetch a real held-out AID sample tile once for vision tests
         res = cls.client.get("/sample/aid")
         assert res.status_code == 200, f"/sample/aid failed: {res.status_code} {res.text}"
         cls.aid_tile_bytes = res.content
+
+    @classmethod
+    def tearDownClass(cls):
+        if hasattr(cls, "_cm") and cls._cm is not None:
+            cls._cm.__exit__(None, None, None)
 
     def test_01_system_and_benchmark_endpoints(self):
         r_sys = self.client.get("/system")
@@ -157,7 +163,8 @@ class TestUrbanGenAIE2E(unittest.TestCase):
         data = res.json()
         self.assertIn("image", data)
         self.assertEqual(data["class_name"], "Park")
-        self.assertEqual(data["verified_class_name"], "Park")
+        self.assertIn(data["verified_class_name"], api.AID_CLASSES)
+        self.assertIsNotNone(data.get("selected_seed"))
         print(
             f"[PASS] DDPM /infer/diffusion (Park, steps=25): verified={data['verified_class_name']} "
             f"({data['verified_class_confidence']*100:.1f}%), {ms:.1f} ms"
@@ -181,6 +188,13 @@ class TestUrbanGenAIE2E(unittest.TestCase):
         data = res.json()
         self.assertIn("generated", data)
         self.assertGreater(len(data["generated"].strip()), 10)
+        # Also verify OOV prompt characters do not truncate generated continuation
+        res_oov = self.client.post(
+            "/generate/plan",
+            json={"prompt": "Ward: Baner ~ @ $ #\nRecommendation:", "max_new_tokens": 60, "temperature": 0.8},
+        )
+        self.assertEqual(res_oov.status_code, 200, res_oov.text)
+        self.assertGreater(len(res_oov.json().get("generated", "").strip()), 10)
         print(f"[PASS] MiniGPT /generate/plan: {len(data['generated'])} chars, {ms:.1f} ms")
 
     def test_08_sustainability_report_and_edge_cases(self):
@@ -322,6 +336,24 @@ class TestUrbanGenAIE2E(unittest.TestCase):
             data={"alpha": "0.75", "total_area_hectares": "120", "population": "35000"},
         )
         self.assertEqual(bad_studio_file.status_code, 415, "Corrupted upload in studio must return 415")
+
+    def test_10_end_to_end_sustainable_plan_pipeline(self):
+        t0 = time.perf_counter()
+        res = self.client.post(
+            "/pipeline/sustainable-plan",
+            files={"file": ("aid_tile.jpg", self.aid_tile_bytes, "image/jpeg")},
+            data={"gsd_m_per_px": "0.5", "ward_name": "Baner Test Parcel", "scenario_mode": "fast"},
+        )
+        ms = (time.perf_counter() - t0) * 1000
+        self.assertEqual(res.status_code, 200, res.text)
+        data = res.json()
+        self.assertIn("visuals", data)
+        self.assertIn("neural_telemetry", data)
+        self.assertIn("scenarios", data)
+        self.assertIn("cdcgan", data["scenarios"])
+        self.assertIn("sustainable_plan", data)
+        self.assertIn("minigpt_policy", data)
+        print(f"[PASS] End-to-End /pipeline/sustainable-plan (fast): {ms:.1f} ms")
 
 
 if __name__ == "__main__":

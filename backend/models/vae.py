@@ -14,12 +14,11 @@ class VAE(nn.Module):
 
     A full skip-connected decoder reconstructs sharp tiles but lets the decoder
     ignore the latent, collapsing the KL term. This model therefore uses
-    *compact* skips: encoder features are projected to a small number of
-    channels and the highest-resolution skip is dropped. The decoder cannot
-    recover fine detail from those narrow skips alone, so the latent must stay
-    informative, while the mid-resolution skips still preserve large structures
-    and keep reconstruction sharp. Skip dropout during training further
-    prevents the decoder from over-relying on the detail path.
+    *compact* skips: encoder stem, layer1, and layer2 features are projected to a
+    small number of channels (e.g. skip_channels=16, skip0_channels=16) with
+    skip dropout during training. The decoder cannot recover all texture from
+    those narrow skips alone, so the latent stays active while structural edges
+    remain sharp.
     """
 
     def __init__(self, latent_channels=64, use_skips=True, skip_dropout=0.2,

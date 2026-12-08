@@ -24,15 +24,19 @@ AUDITED_PREFIXES = (
     "/generate/",
     "/sustainability/",
     "/urban-studio/",
+    "/pipeline/",
+    "/transformer/",
     "/pune/ward",
     "/evaluate/",
 )
 
 
 def classify_event(path: str) -> str:
+    if path.startswith("/pipeline/"):
+        return "sustainable_pipeline"
     if path.startswith("/urban-studio/"):
         return "urban_studio"
-    if path.startswith("/infer/"):
+    if path.startswith("/infer/") or path.startswith("/transformer/"):
         return "model_inference"
     if path.startswith("/generate/"):
         return "policy_generation"
@@ -74,8 +78,10 @@ def record_audit_event(
             if os.path.exists(AUDIT_LOG_PATH) and os.path.getsize(AUDIT_LOG_PATH) > MAX_FILE_BYTES:
                 with open(AUDIT_LOG_PATH, "r", encoding="utf-8") as rf:
                     tail = deque(rf, maxlen=1000)
-                with open(AUDIT_LOG_PATH, "w", encoding="utf-8") as wf:
+                tmp_path = f"{AUDIT_LOG_PATH}.tmp"
+                with open(tmp_path, "w", encoding="utf-8") as wf:
                     wf.writelines(tail)
+                os.replace(tmp_path, AUDIT_LOG_PATH)
             with open(AUDIT_LOG_PATH, "a", encoding="utf-8") as af:
                 af.write(json.dumps(entry) + "\n")
     except Exception as exc:

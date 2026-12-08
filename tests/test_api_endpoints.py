@@ -76,7 +76,11 @@ class TestEnterpriseSecurityHeaders:
         assert headers.get("X-Content-Type-Options") == "nosniff"
         assert headers.get("X-Frame-Options") == "SAMEORIGIN"
         assert headers.get("X-XSS-Protection") == "1; mode=block"
-        assert "max-age=31536000" in headers.get("Strict-Transport-Security", "")
+        # HSTS should only be emitted over HTTPS / X-Forwarded-Proto=https
+        assert "Strict-Transport-Security" not in headers
+        https_response = client.get("/healthz", headers={"X-Forwarded-Proto": "https"})
+        assert https_response.status_code == 200
+        assert "max-age=31536000" in https_response.headers.get("Strict-Transport-Security", "")
         assert headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
         assert "default-src 'self'" in headers.get("Content-Security-Policy", "")
 
@@ -195,11 +199,11 @@ class TestPayloadClampingAndValidation:
         # Uploading raw text should trigger 415 Unsupported Media Type
         files = {"file": ("malicious.txt", b"not an image", "text/plain")}
         response = client.post("/infer/ae", files=files)
-        assert response.status_code in [400, 415]
+        assert response.status_code == 415
 
     def test_oversized_payload_rejected(self, client):
         # Upload exceeding 8MB should trigger 413 Payload Too Large
         oversized_data = b"0" * (9 * 1024 * 1024)
         files = {"file": ("oversized.jpg", oversized_data, "image/jpeg")}
         response = client.post("/infer/ae", files=files)
-        assert response.status_code in [400, 413]
+        assert response.status_code == 413

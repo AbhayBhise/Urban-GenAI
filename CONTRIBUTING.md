@@ -91,7 +91,7 @@ UrbanGenAI/
 ├── outputs/                  # Trained checkpoints, histories, and evaluation logs
 ├── scripts/                  # Packaging, slide building, and organization tools
 ├── archive/                  # Archived presentations, logs, and scratch assets
-├── demo_prompts/             # Municipal prompt templates
+├── tests/                    # Automated API, sustainability & E2E tests
 ├── HOW_TO_RUN.md             # Local startup instructions
 └── README.md                 # Primary project overview
 ```

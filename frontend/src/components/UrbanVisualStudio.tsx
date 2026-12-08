@@ -208,7 +208,7 @@ export default function UrbanVisualStudio({ totalAreaHa, population, onStudioCom
                       padding: '4px 10px',
                       fontSize: '0.73rem',
                       background: viewMode === 'masterplan' ? 'var(--accent-green)' : 'var(--surface-inset)',
-                      color: viewMode === 'masterplan' ? '#ffffff' : 'var(--text)',
+                      color: viewMode === 'masterplan' ? 'var(--btn-text)' : 'var(--text)',
                       border: '1px solid var(--border)',
                     }}
                   >
@@ -224,7 +224,7 @@ export default function UrbanVisualStudio({ totalAreaHa, population, onStudioCom
                       padding: '4px 10px',
                       fontSize: '0.73rem',
                       background: viewMode === 'raw' ? 'var(--accent)' : 'var(--surface-inset)',
-                      color: viewMode === 'raw' ? '#ffffff' : 'var(--text)',
+                      color: viewMode === 'raw' ? 'var(--btn-text)' : 'var(--text)',
                       border: '1px solid var(--border)',
                     }}
                   >

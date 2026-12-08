@@ -302,157 +302,157 @@
     <div class="callout callout-warning">
       <strong style="color: #991b1b; font-size: 7.8pt;">CRITICAL VIVA DISTINCTION: Discriminative Classifier vs. True Generative AI Models</strong><br>
       <strong>Why Model 3 (ResNet-18) is NOT our Best Generative Model:</strong><br>
-      Although ResNet-18 achieves the highest numerical accuracy in the project (<strong>98.10% Validation Accuracy</strong>, Macro F1: 0.9784), ResNet-18 is a <em>standard supervised discriminative convolutional neural network</em> (He et al., 2015), <strong>NOT a Generative AI architecture</strong>. In UrbanGen AI, ResNet-18 acts strictly as an <strong>Auxiliary Frozen Semantic Auditor</strong> to verify whether synthetic satellite tiles synthesized by cDCGAN and DDPM accurately reflect intended municipal zoning geometry. If asked by an external examiner: <em>"Which of your Generative AI models performs the best?"</em>, answering ResNet-18 is technically incorrect and will result in grade penalties.
+      Although ResNet-18 achieves the highest classification accuracy in the project (<strong>96.73% Test Accuracy</strong>, 96.14% Val, Macro F1: 0.9659 across 30 AID classes), ResNet-18 is a <em>supervised discriminative convolutional neural network</em> (He et al., 2015), <strong>NOT a Generative AI architecture</strong>. In UrbanGen AI, ResNet-18 serves strictly as a <strong>Frozen Semantic Probe &amp; Classifier-Guided Reranker</strong> to verify whether synthetic satellite tiles from cDCGAN and DDPM preserve target land-use geometry.
     </div>
 
-    <h2>1. Definitive Ranking: True Generative AI Champions by Category</h2>
+    <h2>1. Definitive Ranking: True Generative AI Champions by Category (100e AID · 3 Seeds)</h2>
     <p>
-      Among the 5 true Generative AI architectures evaluated (DAE, Spatial &beta;-VAE, Residual cDCGAN, Conditional DDPM, and MiniGPT), performance must be assessed across specific generative tasks. Here are the champion models ranked by their empirical results:
+      Among the 5 true Generative AI architectures evaluated on the 30-class AID aerial benchmark (7,000 train / 1,502 val / 1,498 test), performance must be assessed across complementary generative roles:
     </p>
 
     <div class="grid-2">
-      <!-- cDCGAN -->
-      <div class="model-card" style="border-top: 2.5px solid #16a34a;">
+      <!-- DDPM -->
+      <div class="model-card" style="border-top: 2.5px solid #dc2626;">
         <div class="model-card-header">
-          <div><strong>1. Best Generative Class Fidelity & Synthesis Speed</strong></div>
-          <span class="badge badge-green">Champion: cDCGAN</span>
+          <div><strong>1. Best Unconditional / Class-Conditional Image Distribution (FID/KID)</strong></div>
+          <span class="badge badge-red">Champion: Conditional DDPM</span>
         </div>
-        <div style="font-size: 6.8pt; margin-bottom: 2px;"><strong>Architecture:</strong> Residual Conditional DCGAN (4 ResUpBlocks + Projection D)</div>
+        <div style="font-size: 6.8pt; margin-bottom: 2px;"><strong>Architecture:</strong> Time- &amp; Class-Conditioned UNet (2.80M params, Pure FP32 DDIM-50)</div>
         <div class="metric-row">
-          <span class="metric-pill success">&uarr; 99.40% Semantic Proxy Rec</span>
-          <span class="metric-pill info">&darr; 32 ms Latency (Realtime Edge)</span>
-          <span class="metric-pill">Minimax: D=1.67, G=1.19</span>
+          <span class="metric-pill success">&darr; FID: 163.47 &plusmn; 1.09</span>
+          <span class="metric-pill info">&darr; KID: 0.1002 &plusmn; 0.0005</span>
+          <span class="metric-pill">&uarr; Div L2: 43.14 &plusmn; 1.36</span>
         </div>
         <p style="font-size: 6.8pt; margin-top: 2px;">
-          <strong>Why it Wins:</strong> Out of 168 synthetic aerial tiles generated across all 21 zoning classes, <strong>167 were independently verified</strong> by our frozen auditor as true to class. It runs <strong>56&times; faster than diffusion</strong>, enabling real-time edge synthesis under 35 ms.
+          <strong>Why it Wins:</strong> Outperforms cDCGAN by 59.35 FID points with 3.56&times; higher sample diversity (43.14 vs. 12.11 L2) and 18.60% probe recognizability. Pure FP32 DDIM-50 with x₀ clamping eliminates FP16 saturation artifacts.
         </p>
       </div>
 
-      <!-- DAE -->
+      <!-- Spatial VAE & DAE -->
       <div class="model-card" style="border-top: 2.5px solid #2563eb;">
         <div class="model-card-header">
-          <div><strong>2. Best Quantitative Signal Restoration & Fidelity</strong></div>
-          <span class="badge badge-blue">Champion: U-Net DAE</span>
+          <div><strong>2. Best Denoising Restoration &amp; Continuous Latent Manifold</strong></div>
+          <span class="badge badge-blue">U-Net DAE &amp; Spatial &beta;-VAE</span>
         </div>
-        <div style="font-size: 6.8pt; margin-bottom: 2px;"><strong>Architecture:</strong> Skip-Connected U-Net Autoencoder (Stem, L1, L2, L3)</div>
+        <div style="font-size: 6.8pt; margin-bottom: 2px;"><strong>Architecture:</strong> ResNet-18 Encoder + Multi-Scale Skips (3.87M DAE / 3.75M &beta;-VAE)</div>
         <div class="metric-row">
-          <span class="metric-pill success">&uarr; 29.65 dB PSNR (+7.0 dB Gain)</span>
-          <span class="metric-pill success">&uarr; 0.8649 SSIM</span>
-          <span class="metric-pill info">&darr; 0.00449 MSE Loss</span>
+          <span class="metric-pill success">DAE: 30.70 &plusmn; 0.06 dB (+8.13 dB)</span>
+          <span class="metric-pill info">&beta;-VAE: 33.29 &plusmn; 0.85 dB</span>
+          <span class="metric-pill">SSIM: 0.9160 / 0.9724</span>
         </div>
         <p style="font-size: 6.8pt; margin-top: 2px;">
-          <strong>Why it Wins:</strong> Lowest pixel-level reconstruction error in the suite. Transposed skip connections bypass the spatial bottleneck to restore high-frequency orthogonal road grids and parcel lines lost during atmospheric haze (&sigma;=0.15).
+          <strong>Why Both Matter:</strong> U-Net DAE removes &sigma;=0.15 Gaussian sensor noise with 5.93 ms GPU latency (MSE 0.000852). Spatial &beta;-VAE encodes 64&times;8&times;8 stochastic latent codes (KL 45.44 nats, AUROC 0.6340) for continuous scenario interpolation.
         </p>
       </div>
     </div>
 
     <div class="grid-3" style="margin-top: 3px;">
-      <!-- DDPM -->
-      <div class="model-card" style="border-top: 2.5px solid #dc2626;">
+      <!-- cDCGAN -->
+      <div class="model-card" style="border-top: 2.5px solid #16a34a;">
         <div class="model-card-header">
-          <div><strong>3. Best Visual Realism</strong></div>
-          <span class="badge badge-red">DDPM (Diffusion)</span>
+          <div><strong>3. Fastest Single-Pass Synthesis</strong></div>
+          <span class="badge badge-green">Projection cDCGAN</span>
         </div>
         <div class="metric-row">
-          <span class="metric-pill info">&darr; 0.0304 Noise MSE</span>
-          <span class="metric-pill">&darr; 1.82s (20e DDIM)</span>
+          <span class="metric-pill success">&darr; 3.71 ms GPU (177&times; Faster)</span>
+          <span class="metric-pill">FID: 222.82 &plusmn; 5.61</span>
         </div>
         <p style="font-size: 6.6pt; margin-top: 2px;">
-          Highest visual sharpness and zero mode collapse. Reverse Markov chain yields pristine structural boundaries; accelerated 15.6&times; via DDIM.
+          15.80M-param generator + projection discriminator (z_dim=128, EMA 0.999) delivers interactive sub-4 ms GPU synthesis on RTX 4050.
         </p>
       </div>
 
       <!-- MiniGPT -->
       <div class="model-card" style="border-top: 2.5px solid #9333ea;">
         <div class="model-card-header">
-          <div><strong>4. Best Language Precision</strong></div>
+          <div><strong>4. Grounded Policy Language Model</strong></div>
           <span class="badge badge-purple">MiniGPT Causal</span>
         </div>
         <div class="metric-row">
-          <span class="metric-pill purple">&darr; 1.110 Perplexity</span>
-          <span class="metric-pill info">&darr; 0.1505 Bits/Char</span>
+          <span class="metric-pill purple">&darr; 1.1131 &plusmn; 0.0015 PPL</span>
+          <span class="metric-pill info">19.0 &plusmn; 1.0 / 20 Schema</span>
         </div>
         <p style="font-size: 6.6pt; margin-top: 2px;">
-          Near-zero uncertainty on legal municipal planning mandates. 4-layer Pre-LayerNorm Causal Transformer grounds spatial telemetry in PMC bylaws.
+          3.23M-param 4-layer Pre-LN Transformer (T=192, vocab=64) achieves 0.1071 CE and 0.1546 BPC on Pune OSM &amp; DCPR policy templates.
         </p>
       </div>
 
-      <!-- Spatial VAE -->
+      <!-- Edge Energy -->
       <div class="model-card" style="border-top: 2.5px solid #d97706;">
         <div class="model-card-header">
-          <div><strong>5. Best Manifold & Anomaly</strong></div>
-          <span class="badge badge-amber">Spatial &beta;-VAE</span>
+          <div><strong>5. Single-GPU Green AI Envelope</strong></div>
+          <span class="badge badge-amber">NVML Telemetry</span>
         </div>
         <div class="metric-row">
-          <span class="metric-pill info">&uarr; 27.49 dB PSNR</span>
-          <span class="metric-pill">KL: 60.72 nats</span>
+          <span class="metric-pill info">0.183 kWh (182.56 Wh)</span>
+          <span class="metric-pill">129.3 g CO₂e Total</span>
         </div>
         <p style="font-size: 6.6pt; margin-top: 2px;">
-          Preserves 2D spatial topology in &Ropf;^(64&times;8&times;8) latent tensors. Prevents posterior collapse; detects encroachment via &gt;3&sigma; disparity.
+          All 6 models trained single-seed on an RTX 4050 Laptop GPU (6 GB VRAM) using CEA India's 0.708 kg CO₂e/kWh grid factor.
         </p>
       </div>
     </div>
 
-    <h2>2. Master Generative AI Performance Matrix (50 Epochs / 32 Batch)</h2>
+    <h2>2. Master Generative AI Performance Matrix (30-Class AID · 100 Epochs × 3 Seeds)</h2>
     <table>
       <thead>
         <tr>
-          <th style="width: 17%;">Model Architecture</th>
+          <th style="width: 18%;">Model Architecture</th>
           <th style="width: 14%;">Academic Role</th>
-          <th style="width: 15%;">Primary Metric</th>
-          <th style="width: 15%;">Secondary Metric</th>
-          <th style="width: 15%;">Final Converged Loss</th>
-          <th style="width: 24%;">Practical Advantage in UrbanGen AI</th>
+          <th style="width: 16%;">Primary Metric</th>
+          <th style="width: 16%;">Secondary Metric</th>
+          <th style="width: 14%;">NVML / Compute</th>
+          <th style="width: 22%;">Operational Role in UrbanGen AI</th>
         </tr>
       </thead>
       <tbody>
-        <tr style="background-color: #f0fdf4;">
-          <td><strong>Residual cDCGAN</strong><br><span style="font-size:6.2pt; color:#475569;">4x ResUpBlock + Proj D</span></td>
-          <td>Adversarial Parcel Synthesis</td>
-          <td><strong>99.40% Proxy Rec</strong> (&uarr;)</td>
-          <td><strong>32 ms Latency</strong> (&darr;)</td>
-          <td><code>D=1.67, G=1.19</code><br><span style="font-size:6.2pt;">Minimax Adversarial</span></td>
-          <td><strong>Champion Generative Model</strong>: Fastest edge synthesis (&lt;35 ms); 99.4% class alignment without blurring.</td>
-        </tr>
         <tr style="background-color: #eff6ff;">
-          <td><strong>Denoising U-Net AE</strong><br><span style="font-size:6.2pt; color:#475569;">Multi-Scale Transposed Skips</span></td>
+          <td><strong>Denoising U-Net AE</strong><br><span style="font-size:6.2pt; color:#475569;">Stem(64)→L3(256) Skips · 3.87M</span></td>
           <td>Sensor Noise Removal</td>
-          <td><strong>29.65 dB PSNR</strong> (&uarr;)</td>
-          <td><strong>0.8649 SSIM</strong> (&uarr;)</td>
-          <td><code>0.00449 MSE</code><br><span style="font-size:6.2pt;">(Total: 0.00617)</span></td>
-          <td><strong>Champion Restoration Model</strong>: +7.0 dB recovery gain over raw degraded input; crisp boundary grids.</td>
+          <td><strong>30.70 &plusmn; 0.06 dB</strong> (&uarr;)</td>
+          <td><strong>0.9160 SSIM</strong> · 0.000852 MSE</td>
+          <td><code>6.89 &plusmn; 0.37 Wh</code><br><span style="font-size:6.2pt;">5.93 ms GPU</span></td>
+          <td>Removes &sigma;=0.15 atmospheric sensor noise (+8.13 dB PSNR gain) before downstream encoding.</td>
         </tr>
         <tr>
-          <td><strong>Conditional DDPM</strong><br><span style="font-size:6.2pt; color:#475569;">Time- & Class-Conditioned</span></td>
-          <td>Photorealistic Tile Generation</td>
-          <td><strong>0.0304 Noise MSE</strong> (&darr;)</td>
-          <td><strong>1.82s Sampling</strong><br><span style="font-size:6.2pt;">(20-step DDIM)</span></td>
-          <td><code>0.02916 VLB</code><br><span style="font-size:6.2pt;">5-Loss Composite</span></td>
-          <td><strong>Champion Photorealism</strong>: Highest structural sharpness; zero mode collapse; eliminates adversarial noise.</td>
-        </tr>
-        <tr>
-          <td><strong>MiniGPT Causal Transf.</strong><br><span style="font-size:6.2pt; color:#475569;">4-Layer Pre-LN, T=192</span></td>
-          <td>Municipal Policy Drafting</td>
-          <td><strong>1.110 Perplexity</strong> (&darr;)</td>
-          <td><strong>0.1505 Bits/Char</strong> (&darr;)</td>
-          <td><code>0.1043 Causal CE</code><br><span style="font-size:6.2pt;">Categorical CE</span></td>
-          <td><strong>Champion Text Generation</strong>: Formulates legally compliant FSI, TOD, and green-buffer mandates without hallucination.</td>
-        </tr>
-        <tr>
-          <td><strong>Spatial &beta;-VAE</strong><br><span style="font-size:6.2pt; color:#475569;">&beta;=10^-4, 64x8x8 Latent</span></td>
-          <td>Latent Space Traversal</td>
-          <td><strong>27.49 dB PSNR</strong> (&uarr;)</td>
-          <td><strong>60.72 nats KL</strong><br><span style="font-size:6.2pt;">(0.0148 nats/dim)</span></td>
-          <td><code>0.04830 Total</code><br><span style="font-size:6.2pt;">(0.7L1 + 0.3MSE + &beta;KL)</span></td>
-          <td><strong>Champion Latent Modeler</strong>: Continuous topological manifold navigation; unsupervised encroachment detection (&gt;3&sigma;).</td>
+          <td><strong>Spatial &beta;-VAE</strong><br><span style="font-size:6.2pt; color:#475569;">64&times;8&times;8, skip=16 · 3.75M</span></td>
+          <td>Latent Manifold &amp; Anomaly</td>
+          <td><strong>33.29 &plusmn; 0.85 dB</strong> (&uarr;)</td>
+          <td><strong>0.9724 SSIM</strong> · KL 45.44 nats</td>
+          <td><code>7.48 &plusmn; 1.20 Wh</code><br><span style="font-size:6.2pt;">AUROC 0.6340 · 7.01 ms</span></td>
+          <td>Continuous spatial interpolation &amp; empirical holdout anomaly scoring.</td>
         </tr>
         <tr style="background-color: #fffbeb;">
-          <td><em>Territorial ResNet-18</em><br><span style="font-size:6.2pt; color:#b45309;">(Auxiliary Evaluator)</span></td>
-          <td><em>Frozen Semantic Auditor</em></td>
-          <td><em>98.10% Val Acc</em> (&uarr;)</td>
-          <td><em>0.9784 Macro F1</em> (&uarr;)</td>
-          <td><code>0.0615 CE Loss</code><br><span style="font-size:6.2pt;">Supervised Cross-Ent.</span></td>
-          <td><em>Not a GenAI model</em>. Functions purely as the independent, frozen quality judge for cDCGAN and DDPM outputs.</td>
+          <td><em>Territorial ResNet-18</em><br><span style="font-size:6.2pt; color:#b45309;">224&times;224, 50e · 11.19M</span></td>
+          <td><em>Frozen Semantic Probe</em></td>
+          <td><em>96.73% Test Acc</em> (&uarr;)</td>
+          <td><em>0.9659 Macro F1</em> · 96.14% Val</td>
+          <td><code>9.90 Wh</code><br><span style="font-size:6.2pt;">Non-Generative</span></td>
+          <td><em>Frozen Discriminative Auditor</em>: scores land-use classes (1,449/1,498 correct) &amp; reranks synthesis.</td>
+        </tr>
+        <tr>
+          <td><strong>Projection cDCGAN (EMA)</strong><br><span style="font-size:6.2pt; color:#475569;">4 ResUpBlocks (z=128) · 15.80M</span></td>
+          <td>Real-Time Synthesis</td>
+          <td><strong>FID 222.82 &plusmn; 5.61</strong></td>
+          <td><strong>KID 0.1294</strong> · 15.91% Probe Rec</td>
+          <td><code>62.75 &plusmn; 0.06 Wh</code><br><span style="font-size:6.2pt;">3.71 ms GPU (Fastest)</span></td>
+          <td>Interactive 3.7 ms GPU edge tile synthesis (Div L2 12.11) for rapid scenario preview.</td>
+        </tr>
+        <tr style="background-color: #f0fdf4;">
+          <td><strong>Conditional DDPM (FP32)</strong><br><span style="font-size:6.2pt; color:#475569;">UNet (T=1000, DDIM-50) · 2.80M</span></td>
+          <td>High-Fidelity Synthesis</td>
+          <td><strong>FID 163.47 &plusmn; 1.09</strong> (&darr;)</td>
+          <td><strong>KID 0.1002 &plusmn; 0.0005</strong> · 18.60% Rec</td>
+          <td><code>94.71 &plusmn; 13.10 Wh</code><br><span style="font-size:6.2pt;">656.24 ms GPU · Div L2 43.14</span></td>
+          <td><strong>Best Visual Distribution &amp; Diversity</strong>: lowest AID FID, supports SDEdit &amp; classifier-guided refinement.</td>
+        </tr>
+        <tr>
+          <td><strong>MiniGPT Policy Engine</strong><br><span style="font-size:6.2pt; color:#475569;">4L Pre-LN, d=256, T=192 · 3.23M</span></td>
+          <td>Municipal Policy Drafting</td>
+          <td><strong>1.1131 &plusmn; 0.0015 PPL</strong> (&darr;)</td>
+          <td><strong>0.1546 BPC</strong> · 19.0/20 Pass</td>
+          <td><code>0.72 Wh</code><br><span style="font-size:6.2pt;">CE 0.1071 &plusmn; 0.0013</span></td>
+          <td><strong>Structured Bylaw Generator</strong>: grounds directives in Pune OSM shapefiles &amp; engineering zoning rules.</td>
         </tr>
       </tbody>
     </table>
@@ -478,18 +478,18 @@
       </div>
       <div class="grid-2">
         <div>
-          <p><strong>Input Tensor:</strong> <code>[B, 3, 128, 128]</code> corrupted with synthetic atmospheric haze and Gaussian sensor noise (&sigma; = 0.15).</p>
-          <p><strong>Architecture:</strong> ResNet-style encoder extracting hierarchical multi-scale feature maps (Stem: 64, L1: 128, L2: 256, L3: 512). These maps are bridged via direct skip connections into a 4-stage transposed convolutional decoder (512 &rarr; 256 &rarr; 128 &rarr; 64 &rarr; 32 &rarr; 3).</p>
+          <p><strong>Input Tensor:</strong> <code>[B, 3, 128, 128]</code> corrupted with additive Gaussian sensor noise (&sigma; = 0.15).</p>
+          <p><strong>Architecture:</strong> Pretrained ResNet-18 encoder extracting Stem(64) &rarr; L1(64) &rarr; L2(128) &rarr; L3(256) (8&times;8 bottleneck, 3.87M params) bridged via multi-scale skip connections into a 4-stage transposed convolutional decoder (256 &rarr; 128 &rarr; 64 &rarr; 32 &rarr; 3).</p>
           <div class="formula-box">
-            L_AE = (1/N) &sum; || x - x_hat ||_2^2 + &lambda; &sum; ||W||_2^2 &emsp; &rarr; &emsp; <strong>Converged MSE: 0.00449</strong> (Total: 0.00617)
+            L_AE = (1/N) &sum; || x - x_hat ||_2^2 &emsp; &rarr; &emsp; <strong>Test MSE: 0.000852 &plusmn; 0.000011</strong> (3-seed AID 100e)
           </div>
         </div>
         <div>
-          <p><strong>Why the Model Behaves This Way:</strong> Standard bottleneck autoencoders produce blurred aerial images (25.02 dB) because high-frequency spatial details are crushed at the bottleneck. Our U-Net skip connections allow spatial gradients to bypass the compression bottleneck, restoring razor-sharp parcel boundaries (+7.0 dB recovery gain to <strong>29.65 dB PSNR</strong> and <strong>0.8649 SSIM</strong>).</p>
+          <p><strong>Why the Model Behaves This Way:</strong> Bottleneck-only autoencoders lose high-frequency building corners and street grids. U-Net skip connections carry spatial details directly across scales, restoring noisy inputs by <strong>+8.13 dB</strong> to <strong>30.70 &plusmn; 0.06 dB PSNR</strong> and <strong>0.9160 &plusmn; 0.0006 SSIM</strong> in 5.93 ms GPU.</p>
           <div class="metric-row">
-            <span class="metric-pill success">&uarr; PSNR: 29.65 dB (&uarr; Better)</span>
-            <span class="metric-pill success">&uarr; SSIM: 0.8649 (&uarr; Better)</span>
-            <span class="metric-pill info">&darr; MSE: 0.00449 (&darr; Better)</span>
+            <span class="metric-pill success">&uarr; PSNR: 30.70 &plusmn; 0.06 dB</span>
+            <span class="metric-pill success">&uarr; SSIM: 0.9160 &plusmn; 0.0006</span>
+            <span class="metric-pill info">&darr; NVML: 6.89 &plusmn; 0.37 Wh</span>
           </div>
         </div>
       </div>
@@ -498,23 +498,23 @@
     <!-- MODEL 2 -->
     <div class="model-card">
       <div class="model-card-header">
-        <div><strong style="color: #6b21a8;">Model 2: Spatial &beta;-VAE &bull; Latent Manifold & Anomaly Mapping</strong></div>
+        <div><strong style="color: #6b21a8;">Model 2: Spatial &beta;-VAE &bull; Latent Manifold &amp; Anomaly Mapping</strong></div>
         <code>backend/models/vae.py</code>
       </div>
       <div class="grid-2">
         <div>
-          <p><strong>Input Tensor:</strong> <code>[B, 3, 128, 128]</code> normalized orthoimagery tile.</p>
-          <p><strong>Architecture:</strong> Deep convolutional encoder predicting 3D spatial latent distribution parameters &mu;, log &sigma;^2 in &Ropf;^(64 &times; 8 &times; 8) to preserve 2D topological layout. Decoder features compact skips with 0.2 dropout to prevent posterior collapse.</p>
+          <p><strong>Input Tensor:</strong> <code>[B, 3, 128, 128]</code> normalized AID aerial tile ([-1, 1]).</p>
+          <p><strong>Architecture:</strong> ResNet-18 encoder predicting 3D spatial latent parameters &mu;, log &sigma;^2 in &Ropf;^(64 &times; 8 &times; 8) paired with compact skip channels (<code>skip_channels=16</code>, <code>skip0_channels=16</code>, 3.75M params) to prevent posterior collapse.</p>
           <div class="formula-box">
-            L_VAE = (0.7*L_1 + 0.3*L_MSE) + &beta; * D_KL(q(z|x) || p(z)) &emsp; (&beta; = 10^-4) &emsp; &rarr; &emsp; <strong>Final Loss: 0.04830</strong>
+            L_VAE = (0.7*L_1 + 0.3*L_MSE) + &beta; * D_KL(q(z|x) || p(z)) &emsp; (&beta; = 10^-4) &emsp; &rarr; &emsp; <strong>KL: 45.44 &plusmn; 1.95 nats</strong>
           </div>
         </div>
         <div>
-          <p><strong>Why the Model Behaves This Way:</strong> Standard VAEs collapse (KL &rarr; 0) when trained on aerial imagery. By tuning &beta; = 10^-4, the model maintains a continuous, interpolatable latent space (<strong>KL = 60.72 nats</strong>) while reaching <strong>27.49 dB PSNR</strong>. Unsupervised illegal construction is identified whenever pixel disparity |x - x_hat| &gt; 3&sigma;.</p>
+          <p><strong>Why the Model Behaves This Way:</strong> With &beta;=10^-4 and compact 16-channel skips, the stochastic latent manifold remains active (<strong>KL 45.44 nats</strong>) while reconstructing crisp <strong>33.29 &plusmn; 0.85 dB PSNR</strong> (SSIM 0.9724). Empirical holdout quantiles score OOD anomaly separation at <strong>0.6340 &plusmn; 0.0110 AUROC</strong>.</p>
           <div class="metric-row">
-            <span class="metric-pill info">&uarr; PSNR: 27.49 dB (&uarr; Better)</span>
-            <span class="metric-pill">&uarr; KL: 60.72 nats (Avoids collapse)</span>
-            <span class="metric-pill info">&darr; Loss: 0.04830 (&darr; Better)</span>
+            <span class="metric-pill info">&uarr; PSNR: 33.29 &plusmn; 0.85 dB</span>
+            <span class="metric-pill">KL: 45.44 &plusmn; 1.95 nats</span>
+            <span class="metric-pill info">AUROC: 0.6340 &plusmn; 0.0110</span>
           </div>
         </div>
       </div>
@@ -523,23 +523,23 @@
     <!-- MODEL 3 -->
     <div class="model-card">
       <div class="model-card-header">
-        <div><strong style="color: #b45309;">Model 3: Territorial Land-Use Classifier (ResNet-18) &bull; Auxiliary Evaluator</strong></div>
+        <div><strong style="color: #b45309;">Model 3: Territorial Land-Use Classifier (ResNet-18) &bull; Frozen Semantic Probe</strong></div>
         <code>backend/models/classifier.py</code>
       </div>
       <div class="grid-2">
         <div>
-          <p><strong>Input Tensor:</strong> <code>[B, 3, 128, 128]</code> real or synthetic aerial patch.</p>
-          <p><strong>Architecture:</strong> Transfer-learned ResNet-18 backbone pre-trained on ImageNet with a customized 21-class linear projection head trained via Adam (lr = 10^-4).</p>
+          <p><strong>Input Tensor:</strong> <code>[B, 3, 224, 224]</code> RGB satellite/aerial tile (ImageNet normalized).</p>
+          <p><strong>Architecture:</strong> Pretrained ResNet-18 backbone with a 30-class AID linear classification head (11,191,902 params) trained for 50 epochs (7,000 train / 1,502 val / 1,498 test).</p>
           <div class="formula-box">
-            L_CE = - &sum; y_i * log(p_i) &emsp; &rarr; &emsp; <strong>Validation Loss: 0.0615</strong> &emsp; &bull; &emsp; <strong>Val Accuracy: 98.10%</strong>
+            L_CE = - &sum; y_i * log(p_i) &emsp; &rarr; &emsp; <strong>Test Accuracy: 96.73% (1,449/1,498)</strong> &bull; <strong>Val Acc: 96.14%</strong>
           </div>
         </div>
         <div>
-          <p><strong>Why it Exists & How it is Evaluated:</strong> This model provides a frozen, objective mathematical auditor. Rather than relying on subjective human visual inspection, generated tiles from cDCGAN and DDPM are fed into this frozen classifier to calculate <strong>Semantic Proxy Recognition</strong> (99.40% for cDCGAN).</p>
+          <p><strong>Why it Exists &amp; How it is Evaluated:</strong> Serves as an independent, frozen discriminative evaluator and classifier-guidance score for synthesized GAN and DDPM tiles, preventing subjective cherry-picking and achieving <strong>0.9659 Macro F1</strong> on AID.</p>
           <div class="metric-row">
-            <span class="metric-pill success">&uarr; Val Acc: 98.10% (&uarr; Better)</span>
-            <span class="metric-pill success">&uarr; Macro F1: 0.9784 (&uarr; Better)</span>
-            <span class="metric-pill info">&darr; CE Loss: 0.0615 (&darr; Better)</span>
+            <span class="metric-pill success">&uarr; Test Acc: 96.73%</span>
+            <span class="metric-pill success">&uarr; Macro F1: 0.9659</span>
+            <span class="metric-pill info">NVML: 9.90 Wh (50e)</span>
           </div>
         </div>
       </div>
@@ -548,23 +548,23 @@
     <!-- MODEL 4 -->
     <div class="model-card">
       <div class="model-card-header">
-        <div><strong style="color: #166534;">Model 4: Residual cDCGAN &bull; Class-Conditioned Adversarial Synthesis</strong></div>
+        <div><strong style="color: #166534;">Model 4: Projection cDCGAN (EMA) &bull; Real-Time Class-Conditioned Synthesis</strong></div>
         <code>backend/models/gan.py</code>
       </div>
       <div class="grid-2">
         <div>
-          <p><strong>Input Tensor:</strong> Latent vector z ~ N(0, I) in &Ropf;^100 concatenated with 21-class one-hot zoning condition y in [0 .. 20].</p>
-          <p><strong>Architecture:</strong> 4x ResUpBlock Generator with conditional batch normalization. Discriminator employs Spectral Normalization (SN), Projection Conditioning, and an AC-GAN classification head.</p>
+          <p><strong>Input Tensor:</strong> Latent vector z ~ N(0, I) in &Ropf;^128 + 30-class label embedding y in [0 .. 29] (15.80M params total).</p>
+          <p><strong>Architecture:</strong> 4-block ResUpBlock Generator (CBN) + Projection Discriminator with Spectral Normalization, hinge loss, AC-GAN auxiliary head, and EMA (decay 0.999).</p>
           <div class="formula-box">
-            L_G = L_adv + 0.8*L_AC + 1.2*L_semantic &emsp; &rarr; &emsp; <strong>Minimax Equilibrium: D = 1.672, G = 1.189</strong>
+            D(x, y) = &psi;(&phi;(x)) + y^T V &phi;(x), &emsp; L_G = L_hinge + &lambda;_AC L_AC &emsp; &rarr; &emsp; <strong>FID 222.82 &plusmn; 5.61 &bull; KID 0.1294</strong>
           </div>
         </div>
         <div>
-          <p><strong>Why the Model Behaves This Way:</strong> Aerial datasets risk severe mode collapse due to repetitive rural and forest patterns. Spectral Normalization constrains the Lipschitz constant of D, while projection conditioning forces G to generate distinct architectural features (runways, storage tanks, dense housing) in just <strong>32 ms</strong>.</p>
+          <p><strong>Why the Model Behaves This Way:</strong> Projection conditioning + Spectral Norm enables crisp single-pass generation in <strong>3.71 ms GPU</strong> (~34 ms CPU), ideal for real-time edge previews, while Probe Recognition is 15.91 &plusmn; 4.35% and Div L2 is 12.11 &plusmn; 1.62.</p>
           <div class="metric-row">
-            <span class="metric-pill success">&uarr; Proxy Rec: 99.40% (&uarr; Better)</span>
-            <span class="metric-pill success">&darr; Latency: 32 ms (&darr; Better)</span>
-            <span class="metric-pill">Zero Mode Collapse</span>
+            <span class="metric-pill success">&darr; Latency: 3.71 ms GPU</span>
+            <span class="metric-pill info">FID: 222.82 &plusmn; 5.61</span>
+            <span class="metric-pill">NVML: 62.75 &plusmn; 0.06 Wh</span>
           </div>
         </div>
       </div>
@@ -578,18 +578,18 @@
       </div>
       <div class="grid-2">
         <div>
-          <p><strong>Input Tensor:</strong> Gaussian noise x_T ~ N(0, I) conditioned on timestep t in [1, 1000] and class label y in [0 .. 20].</p>
-          <p><strong>Architecture:</strong> Time- and class-conditioned U-Net with sinusoidal positional embeddings, multi-head self-attention, and classifier guidance.</p>
+          <p><strong>Input Tensor:</strong> Gaussian noise x_T ~ N(0, I) conditioned on sinusoidal timestep t in [0, 999] and 30-class embedding y (2.80M params, <code>base_ch=32</code>).</p>
+          <p><strong>Architecture:</strong> Time- and class-conditioned residual UNet with linear beta schedule (10^-4 to 0.02, T=1000) and pure FP32 DDIM-50 accelerated sampling with x₀ clamping to [-1, 1].</p>
           <div class="formula-box">
-            L_simple(&theta;) = E_{t, x_0, &epsilon;} [ || &epsilon; - &epsilon;_&theta;(x_t, t, c) ||^2 ] &emsp; &rarr; &emsp; <strong>Noise MSE: 0.03040</strong> &emsp; &bull; &emsp; <strong>VLB Loss: 0.02916</strong>
+            L_simple(&theta;) = E_{t, x_0, &epsilon;, c} [ || &epsilon; - &epsilon;_&theta;(x_t, t, c) ||_2^2 ] &emsp; &rarr; &emsp; <strong>FID 163.47 &plusmn; 1.09 &bull; KID 0.1002 &plusmn; 0.0005</strong>
           </div>
         </div>
         <div>
-          <p><strong>Why the Model Behaves This Way:</strong> Unlike GANs that optimize an adversarial min-max game, DDPM directly learns the score of the data distribution via reverse stochastic differential equations. This eliminates artifacting, yielding pristine photorealism. Accelerated via 20-step deterministic DDIM from 28.4s down to <strong>1.82s</strong>.</p>
+          <p><strong>Why the Model Behaves This Way:</strong> Iterative score matching avoids adversarial mode collapse, delivering our lowest AID FID (163.47) and highest sample diversity (<strong>43.14 &plusmn; 1.36 Div L2</strong>, 18.60% Probe Rec). DDIM-50 runs in <strong>656.24 ms GPU</strong>; SDEdit supports before/after land-use transformation.</p>
           <div class="metric-row">
-            <span class="metric-pill info">&darr; Noise MSE: 0.0304 (&darr; Better)</span>
-            <span class="metric-pill info">&darr; VLB Loss: 0.02916 (&darr; Better)</span>
-            <span class="metric-pill success">&darr; DDIM: 1.82s (15.6x Speedup)</span>
+            <span class="metric-pill success">&darr; FID: 163.47 &plusmn; 1.09</span>
+            <span class="metric-pill success">&darr; KID: 0.1002 &plusmn; 0.0005</span>
+            <span class="metric-pill info">656.24 ms GPU (DDIM-50)</span>
           </div>
         </div>
       </div>
@@ -599,22 +599,22 @@
     <div class="model-card">
       <div class="model-card-header">
         <div><strong style="color: #4338ca;">Model 6: Urban Plan Generator (MiniGPT) &bull; Causal Policy Drafting</strong></div>
-        <code>backend/models/minigpt.py</code>
+        <code>backend/models/gpt.py</code>
       </div>
       <div class="grid-2">
         <div>
-          <p><strong>Input:</strong> Tokenized urban spatial telemetry (zoning category, FSI target, road hierarchy, green buffer constraint).</p>
-          <p><strong>Architecture:</strong> 4-layer Pre-LayerNorm Causal Transformer (d_model = 256, 4 attention heads, context T = 192) trained from scratch on municipal urban planning mandates.</p>
+          <p><strong>Input:</strong> Character-tokenized spatial telemetry (vocab=64, block_size=192) conditioned on AID class, anomaly level, and Pune OSM ward footprints.</p>
+          <p><strong>Architecture:</strong> 4-layer Pre-LayerNorm Causal Transformer (d_model = 256, 4 attention heads, 3.23M params) trained for 1,000 steps × 3 seeds.</p>
           <div class="formula-box">
-            L_causal = - &sum; log P(w_t | w_&lt;t) &emsp; &rarr; &emsp; <strong>Validation Loss: 0.1043</strong> &emsp; &bull; &emsp; <strong>Validation Perplexity: 1.110</strong>
+            L_causal = - &sum; log P(w_t | w_&lt;t) &emsp; &rarr; &emsp; <strong>Val CE: 0.1071 &plusmn; 0.0013</strong> &bull; <strong>Perplexity: 1.1131 &plusmn; 0.0015</strong>
           </div>
         </div>
         <div>
-          <p><strong>Why the Model Behaves This Way:</strong> The model achieves near-theoretical perplexity (<strong>1.110 PPL</strong> and <strong>0.1505 Bits/Char</strong>) because municipal bylaws utilize rigorous, structured legal vocabularies. It reliably outputs actionable FSI calculations (1.8 to 2.4) and transit setbacks without hallucinations.</p>
+          <p><strong>Why the Model Behaves This Way:</strong> Tight domain vocabulary and structured zoning headers drive low validation perplexity (1.1131) and 0.1546 &plusmn; 0.0019 BPC with <strong>19.0 &plusmn; 1.0 / 20</strong> valid JSON/schema passes, complemented by deterministic TR-55 &amp; Pune OSM engineering calculators.</p>
           <div class="metric-row">
-            <span class="metric-pill success">&darr; Perplexity: 1.110 (&darr; Better)</span>
-            <span class="metric-pill success">&darr; BPC: 0.1505 (&darr; Better)</span>
-            <span class="metric-pill info">&darr; CE Loss: 0.1043 (&darr; Better)</span>
+            <span class="metric-pill success">&darr; PPL: 1.1131 &plusmn; 0.0015</span>
+            <span class="metric-pill success">&uarr; Format: 19.0/20 Pass</span>
+            <span class="metric-pill info">NVML: 0.72 Wh</span>
           </div>
         </div>
       </div>
@@ -681,25 +681,25 @@
           <td><strong>&beta;-VAE</strong></td>
           <td>Beta Variational Autoencoder</td>
           <td>A modified VAE with an adjustable hyperparameter (&beta;) balancing reconstruction fidelity against latent disentanglement.</td>
-          <td><strong>Model 2</strong>: Uses &beta; = 10^-4 to maintain sharp 27.49 dB spatial reconstruction while avoiding posterior collapse.</td>
+          <td><strong>Model 2</strong>: Uses &beta; = 10^-4 and <code>skip=16</code> to maintain 33.29 dB PSNR while keeping 45.44 nats KL active.</td>
         </tr>
         <tr>
           <td><strong>DDPM</strong></td>
           <td>Denoising Diffusion Probabilistic Models</td>
           <td>A generative paradigm that generates images by learning the iterative reverse denoising steps of a Markov chain.</td>
-          <td><strong>Model 5</strong>: Synthesizes high-fidelity satellite imagery with zero mode collapse and pristine boundary sharpness.</td>
+          <td><strong>Model 5</strong>: Synthesizes diverse 30-class aerial tiles (FID 163.47, Div L2 43.14).</td>
         </tr>
         <tr>
           <td><strong>DDIM</strong></td>
           <td>Denoising Diffusion Implicit Models</td>
           <td>A deterministic, non-Markovian sampling acceleration technique for trained diffusion models.</td>
-          <td>Accelerates Model 5 inference from 1,000 steps (28.4s) down to 20 steps (<strong>1.82s</strong>, a 15.6x speedup).</td>
+          <td>Accelerates Model 5 inference from 1,000 steps down to 50 steps (<strong>656.24 ms GPU</strong>) in pure FP32.</td>
         </tr>
         <tr>
           <td><strong>GPT</strong></td>
           <td>Generative Pre-trained Transformer</td>
           <td>An autoregressive causal attention-based transformer that models sequential probability distributions over tokens.</td>
-          <td><strong>Model 6 (MiniGPT)</strong>: Formulates textual municipal zoning bylaws, FSI, and environmental policies.</td>
+          <td><strong>Model 6 (MiniGPT)</strong>: Formulates structured urban policy sections grounded in Pune OSM &amp; zoning rules.</td>
         </tr>
         <tr>
           <td><strong>CNN</strong></td>
@@ -717,12 +717,12 @@
           <td><strong>ResNet</strong></td>
           <td>Deep Residual Network</td>
           <td>A network architecture introducing identity shortcut connections to solve vanishing gradients in deep networks.</td>
-          <td>Powers Model 3 (Land-Use Classifier) and forms the residual blocks inside cDCGAN and Spatial &beta;-VAE.</td>
+          <td>Powers Model 3 (30-Class AID Classifier, 96.73% Test Acc) and encodes DAE / Spatial &beta;-VAE.</td>
         </tr>
       </tbody>
     </table>
 
-    <h3>4.2 Mathematical Formulations & Evaluation Metrics</h3>
+    <h3>4.2 Mathematical Formulations &amp; Evaluation Metrics</h3>
     <table>
       <thead>
         <tr>
@@ -737,55 +737,55 @@
           <td><strong>PSNR</strong></td>
           <td>Peak Signal-to-Noise Ratio</td>
           <td>The ratio (measured in logarithmic decibels, dB) between the maximum possible pixel power and corrupting noise power.</td>
-          <td><strong>&uarr; Higher is better</strong>: Model 1 achieves <strong>29.65 dB</strong> (+7.0 dB gain over degraded input).</td>
+          <td><strong>&uarr; Higher is better</strong>: DAE achieves <strong>30.70 dB</strong> (+8.13 dB gain); Spatial &beta;-VAE reaches <strong>33.29 dB</strong>.</td>
         </tr>
         <tr>
           <td><strong>SSIM</strong></td>
           <td>Structural Similarity Index Measure</td>
           <td>A perceptual metric (scale -1 to +1) evaluating luminance, contrast, and structural covariance between two images.</td>
-          <td><strong>&uarr; Higher is better</strong>: Model 1 achieves <strong>0.8649</strong>, proving road networks remain orthogonal and crisp.</td>
+          <td><strong>&uarr; Higher is better</strong>: DAE achieves <strong>0.9160</strong> and &beta;-VAE reaches <strong>0.9724</strong> on AID test tiles.</td>
         </tr>
         <tr>
           <td><strong>MSE</strong></td>
           <td>Mean Squared Error</td>
           <td>The average squared Euclidean difference between predicted pixel values and ground-truth values.</td>
-          <td><strong>&darr; Lower is better</strong>: Model 1 minimizes reconstruction error down to <strong>0.00449</strong>.</td>
+          <td><strong>&darr; Lower is better</strong>: Model 1 DAE minimizes test reconstruction MSE to <strong>0.000852</strong>.</td>
         </tr>
         <tr>
           <td><strong>KL Div.</strong></td>
           <td>Kullback-Leibler Divergence (D_KL)</td>
           <td>A statistical measure of relative entropy quantifying the divergence of the approximate posterior from the prior distribution.</td>
-          <td><strong>Balanced optimization</strong>: Reaches <strong>60.72 nats</strong> in Model 2, confirming latent space is actively used.</td>
+          <td><strong>Balanced optimization</strong>: Reaches <strong>45.44 &plusmn; 1.95 nats</strong> in Model 2, confirming latent space stays active.</td>
         </tr>
         <tr>
-          <td><strong>VLB / ELBO</strong></td>
-          <td>Variational Lower Bound / Evidence Lower Bound</td>
-          <td>A mathematical lower bound on the log marginal likelihood of the data distribution optimized in VAEs and DDPM.</td>
-          <td><strong>&darr; Lower is better</strong> (in negative loss form): Model 5 achieves <strong>0.02916</strong> converged VLB loss.</td>
+          <td><strong>FID / KID</strong></td>
+          <td>Fr&eacute;chet &amp; Kernel Inception Distance</td>
+          <td>Distributional similarity metrics comparing generated vs. real feature statistics (lower means closer realism &amp; diversity).</td>
+          <td><strong>&darr; Lower is better</strong>: DDPM reaches <strong>FID 163.47</strong> (KID 0.1002) vs. cDCGAN <strong>222.82</strong> (KID 0.1294).</td>
         </tr>
         <tr>
           <td><strong>PPL</strong></td>
           <td>Perplexity</td>
-          <td>The exponentiated cross-entropy of a language model, measuring its branching uncertainty when predicting the next word.</td>
-          <td><strong>&darr; Lower is better</strong>: Model 6 reaches <strong>1.110</strong> (theoretical perfection is 1.0), indicating near-certain legal accuracy.</td>
+          <td>The exponentiated cross-entropy of a language model, measuring its branching uncertainty when predicting the next token.</td>
+          <td><strong>&darr; Lower is better</strong>: Model 6 reaches <strong>1.1131 &plusmn; 0.0015</strong>, confirming consistent template structure.</td>
         </tr>
         <tr>
           <td><strong>BPC</strong></td>
           <td>Bits Per Character</td>
           <td>The average number of binary bits required to encode each text character under the model's probability distribution.</td>
-          <td><strong>&darr; Lower is better</strong>: Model 6 scores <strong>0.1505 BPC</strong>, confirming dense domain vocabulary retention.</td>
+          <td><strong>&darr; Lower is better</strong>: Model 6 scores <strong>0.1546 &plusmn; 0.0019 BPC</strong> with 19.0/20 schema pass rate.</td>
         </tr>
         <tr>
           <td><strong>CE / CCE</strong></td>
           <td>Cross-Entropy / Causal Cross-Entropy</td>
           <td>Loss function measuring the difference between true categorical probability distributions and model softmax predictions.</td>
-          <td><strong>&darr; Lower is better</strong>: Minimized in Model 3 (0.0615) and Model 6 (0.1043).</td>
+          <td><strong>&darr; Lower is better</strong>: Minimized across 30 classes in ResNet-18 (Test 96.73%) and MiniGPT (0.1071 CE).</td>
         </tr>
         <tr>
           <td><strong>Macro F1</strong></td>
           <td>Macro-Averaged F1 Score</td>
-          <td>The unweighted harmonic mean of Precision and Recall calculated independently across all 21 classes.</td>
-          <td><strong>&uarr; Higher is better</strong>: Model 3 achieves <strong>0.9784</strong>, proving minority zoning classes are classified fairly.</td>
+          <td>The unweighted harmonic mean of Precision and Recall calculated independently across all 30 AID classes.</td>
+          <td><strong>&uarr; Higher is better</strong>: Model 3 achieves <strong>0.9659</strong> across all 30 balanced/unbalanced classes.</td>
         </tr>
         <tr>
           <td><strong>EMA</strong></td>
@@ -830,19 +830,19 @@
           <td><strong>GSD</strong></td>
           <td>Ground Sample Distance</td>
           <td>The physical distance on the ground represented by the width of a single image pixel.</td>
-          <td>Our benchmark dataset (UCMerced) has a <strong>0.3m GSD</strong> (1 pixel represents 30 cm &times; 30 cm on the ground).</td>
+          <td>Parameterizes parcel area in <code>backend/sustainability.py</code> (e.g. 0.5–1.5 m/px AID aerial orthophotos).</td>
         </tr>
         <tr>
-          <td><strong>USGS</strong></td>
-          <td>United States Geological Survey</td>
-          <td>A scientific agency that produces high-resolution public Earth observation orthophoto collections.</td>
-          <td>Original aerial imagery source used in the standardized 21-class UCMerced Land-Use benchmark.</td>
+          <td><strong>AID</strong></td>
+          <td>Aerial Image Dataset (Xia et al.)</td>
+          <td>A multi-source Google Earth aerial scene benchmark of 10,000 images across 30 land-use/land-cover classes.</td>
+          <td>Primary ground-truth dataset (7,000 train / 1,502 val / 1,498 test) across all vision models in UrbanGen AI.</td>
         </tr>
         <tr>
-          <td><strong>UCMerced</strong></td>
-          <td>University of California, Merced Dataset</td>
-          <td>A standardized land-use benchmark containing 2,100 aerial orthoimages divided into 21 distinct urban/rural classes.</td>
-          <td>The primary ground-truth benchmark corpus across all 6 models in this capstone.</td>
+          <td><strong>OSM</strong></td>
+          <td>OpenStreetMap Geodata (EPSG:32643)</td>
+          <td>Open vector geospatial layers containing buildings, roads, waterways, landuse, and transit POIs.</td>
+          <td>Supplied real Maharashtra / Pune spatial shapefiles parsed in <code>backend/pune_spatial.py</code>.</td>
         </tr>
         <tr>
           <td><strong>FSI / FAR</strong></td>
@@ -898,19 +898,19 @@
           <td><strong>NVML</strong></td>
           <td>NVIDIA Management Library</td>
           <td>A C-based programmatic API for monitoring GPU hardware metrics, clock speeds, and real-time power consumption.</td>
-          <td>Polled continuously during 50-epoch training to log cumulative electrical energy consumption (<strong>0.133 kWh</strong>).</td>
+          <td>Polled continuously during 100e AID training to measure single-seed suite energy (<strong>182.56 Wh = 0.183 kWh</strong>).</td>
         </tr>
         <tr>
           <td><strong>CEA</strong></td>
           <td>Central Electricity Authority (India)</td>
           <td>Statutory body that publishes official national carbon emission factors for electrical grid generation.</td>
-          <td>Supplied the national grid carbon factor (0.713 kg CO2e / kWh) to prove our total footprint is only <strong>94.8 g CO2e</strong>.</td>
+          <td>Supplied the grid emission factor (0.708 kg CO2e / kWh) yielding <strong>129.3 g CO2e</strong> for a full single-seed suite.</td>
         </tr>
         <tr>
           <td><strong>CO2e</strong></td>
           <td>Carbon Dioxide Equivalent</td>
           <td>Standard unit for measuring carbon footprints by expressing the climate impact of greenhouse gas emissions.</td>
-          <td>Proves UrbanGen AI satisfies "Green AI" standards with 94.8 g emissions across the entire multi-model suite.</td>
+          <td>Proves UrbanGen AI satisfies "Green AI" standards at 129.3 g CO2e per full multi-model training seed.</td>
         </tr>
         <tr>
           <td><strong>CUDA</strong></td>
@@ -936,31 +936,31 @@
           <td><strong>REST</strong></td>
           <td>Representational State Transfer</td>
           <td>A stateless software architectural style for building networked web applications using standard HTTP verbs.</td>
-          <td>Defines our backend FastAPI endpoint design (`/api/models/predict`, `/api/models/generate`).</td>
+          <td>Powers FastAPI routes (<code>/infer/ae</code>, <code>/infer/vae</code>, <code>/infer/classifier</code>, <code>/infer/gan</code>, <code>/infer/diffusion</code>, <code>/infer/gpt</code>, <code>/pipeline/sustainable-plan</code>).</td>
         </tr>
         <tr>
           <td><strong>API</strong></td>
           <td>Application Programming Interface</td>
           <td>A software intermediary that allows two applications to talk to each other through well-defined contracts.</td>
-          <td>Connects our React/Vite frontend client to PyTorch backend model inference microservices.</td>
+          <td>Connects the React/Vite client to FastAPI PyTorch inference and sustainability endpoints.</td>
         </tr>
         <tr>
           <td><strong>CORS</strong></td>
           <td>Cross-Origin Resource Sharing</td>
           <td>A browser security mechanism that restricts resources from being requested from another domain outside its origin.</td>
-          <td>Configured with strict whitelist domains to prevent unauthorized cross-origin requests.</td>
+          <td>Configured with explicit origin allowlists via <code>ALLOWED_ORIGINS</code> in <code>backend/api.py</code>.</td>
         </tr>
         <tr>
           <td><strong>JSON</strong></td>
           <td>JavaScript Object Notation</td>
           <td>A lightweight data-interchange format that is human-readable and easy for machines to parse and generate.</td>
-          <td>Standard schema for exchanging spatial predictions, FSI telemetry, and loss metrics between frontend and backend.</td>
+          <td>Standard schema for spatial metrics, TR-55 hydrology outputs, and audit logs.</td>
         </tr>
         <tr>
           <td><strong>MIME</strong></td>
           <td>Multipurpose Internet Mail Extensions</td>
           <td>An internet standard that indicates the format and media type of a document or file payload.</td>
-          <td>Strict magic-byte file inspection enforces genuine image MIME types (`image/jpeg`, `image/png`) to prevent shell injection.</td>
+          <td>Magic-byte image inspection and 8 MB upload ceiling reject invalid uploads (<code>backend/security.py</code>).</td>
         </tr>
         <tr>
           <td><strong>HITL</strong></td>
@@ -986,36 +986,36 @@
 
     <div class="callout callout-warning">
       <strong>Question 1: "Why do you have ResNet-18 in your project if it is not a Generative AI model?"</strong><br>
-      <em>Examiner-Ready Answer:</em> "ResNet-18 is explicitly designated as an <strong>Auxiliary Evaluation Auditor</strong>, not a generative architecture. Evaluating generative models like GANs and Diffusion models solely through human visual inspection is subjective and scientifically insufficient. We freeze our 98.10% accurate ResNet-18 classifier to independently score whether synthetic tiles generated by cDCGAN and DDPM mathematically contain the spatial geometries of their conditioned class. It gives us an objective, reproducible metric (99.40% Semantic Proxy Recognition)."
+      <em>Examiner-Ready Answer:</em> "ResNet-18 is explicitly designated as an <strong>Auxiliary Frozen Semantic Probe</strong>, not a generative architecture. Evaluating GANs and Diffusion models solely by eye is subjective. We freeze our 96.73% test-accurate (Macro F1 0.9659) 30-class AID classifier to independently measure probe recognizability (18.60% DDPM, 15.91% cDCGAN) and rerank multi-seed generated candidates."
     </div>
 
     <div class="callout callout-success">
       <strong>Question 2: "Between cDCGAN and Conditional DDPM, which one is better and why?"</strong><br>
-      <em>Examiner-Ready Answer:</em> "It depends on the operational deployment requirement:
+      <em>Examiner-Ready Answer:</em> "They occupy distinct points on the quality-speed Pareto frontier:
       <ul style="margin: 2px 0 2px 14px; padding: 0;">
-        <li><strong>For Edge Deployment & Latency:</strong> <strong>Residual cDCGAN is our champion</strong>. It executes in <strong>32 ms</strong> (&lt;35 ms), which is <strong>56&times; faster</strong> than diffusion, while achieving 99.40% semantic recognition. It can run interactively inside a local municipal GIS web tool.</li>
-        <li><strong>For Structural Sharpness & Absence of Artifacts:</strong> <strong>DDPM is superior</strong> because its reverse diffusion process avoids adversarial minimax instability, delivering zero mode collapse and pristine structural boundaries with 0.0304 noise MSE. With our 20-step DDIM acceleration, we brought its latency down from 28.4s to 1.82s."</li>
+        <li><strong>For Real-Time Edge Previews:</strong> <strong>Projection cDCGAN (EMA)</strong> executes in <strong>3.71 ms GPU</strong> (177&times; faster than DDIM-50), useful for interactive UI previews despite higher FID (222.82 &plusmn; 5.61).</li>
+        <li><strong>For Visual Distribution Quality &amp; Diversity:</strong> <strong>Conditional DDPM (FP32 DDIM-50)</strong> wins decisively on AID with <strong>FID 163.47 &plusmn; 1.09</strong>, <strong>KID 0.1002 &plusmn; 0.0005</strong>, and <strong>3.56&times; higher Diversity L2 (43.14 vs. 12.11)</strong> at 656.24 ms GPU."</li>
       </ul>
     </div>
 
     <div class="callout callout-purple">
-      <strong>Question 3: "Why did U-Net DAE outperform Spatial &beta;-VAE in image reconstruction (+2.16 dB)?"</strong><br>
-      <em>Examiner-Ready Answer:</em> "Autoencoders and VAEs serve fundamentally different mathematical objectives. DAE optimizes purely for pixel-level fidelity via direct transposed skip connections that preserve high-frequency orthogonal edges (achieving 29.65 dB PSNR and 0.8649 SSIM). Spatial &beta;-VAE, by contrast, must optimize a dual objective: reconstruction plus a KL divergence regularization penalty that forces the latent space into an interpolatable continuous Gaussian prior N(0, I). This trade-off slightly lowers reconstruction (27.49 dB) in exchange for continuous latent manifold traversal and unsupervised anomaly detection (&gt;3&sigma; disparity)."
+      <strong>Question 3: "How do U-Net DAE and Spatial &beta;-VAE differ mathematically?"</strong><br>
+      <em>Examiner-Ready Answer:</em> "Both share a ResNet-18 encoder on 128&times;128 tiles, but U-Net DAE optimizes pure deterministic denoising of &sigma;=0.15 Gaussian noise via full multi-scale skip connections (30.70 &plusmn; 0.06 dB PSNR, 0.9160 SSIM, MSE 0.000852). Spatial &beta;-VAE introduces a stochastic 64&times;8&times;8 Gaussian bottleneck with compact <code>skip=16</code> channels and KL penalty (&beta;=10^-4), keeping 45.44 &plusmn; 1.95 nats active (33.29 &plusmn; 0.85 dB PSNR, AUROC 0.6340) so planners can traverse continuous latent interpolations."
     </div>
 
     <div class="callout">
-      <strong>Question 4: "What is posterior collapse in VAEs, and how did your team prevent it?"</strong><br>
-      <em>Examiner-Ready Answer:</em> "Posterior collapse occurs when a VAE's decoder ignores the latent code z because the KL divergence term dominates during training, driving KL &rarr; 0 and producing blurry, generic images. We prevented posterior collapse through two architectural innovations: (1) preserving a 3D spatial latent tensor &mu;, log &sigma;^2 in &Ropf;^(64 &times; 8 &times; 8) rather than collapsing to a 1D vector, and (2) calibrating the &beta; weighting factor to &beta; = 10^-4 with compact skip dropout (0.2). This maintained an active, expressive latent space (KL = 60.72 nats) while preserving high reconstruction sharpness."
+      <strong>Question 4: "What is posterior collapse in VAEs, and how did your team address it?"</strong><br>
+      <em>Examiner-Ready Answer:</em> "Posterior collapse occurs when a VAE's decoder ignores the latent code z because KL regularization drives D_KL &rarr; 0. We mitigate it by preserving a 3D spatial latent tensor &mu;, log &sigma;^2 in &Ropf;^(64 &times; 8 &times; 8), limiting decoder skips to compact 16 channels (<code>skip_channels=16, skip0_channels=16</code>), and setting &beta; = 10^-4—sustaining an active 45.44 &plusmn; 1.95 nats KL term."
     </div>
 
     <div class="callout callout-success">
-      <strong>Question 5: "How does MiniGPT prevent legal hallucination in urban bylaws?"</strong><br>
-      <em>Examiner-Ready Answer:</em> "Monolithic general LLMs often hallucinate inapplicable foreign zoning laws. We trained a specialized 4-layer Causal Transformer from scratch directly on Pune Municipal Corporation (PMC) bylaws, Transit-Oriented Development mandates, and the Indian National Building Code. By pairing this domain-specific vocabulary with a tight context window (T=192), the model achieved an ultra-low validation perplexity of <strong>1.110</strong> (0.1505 Bits/Char), ensuring strictly grounded, mathematically sound FSI calculations (1.8 to 2.4) and green-buffer mandates."
+      <strong>Question 5: "How does MiniGPT ground urban policy drafting?"</strong><br>
+      <em>Examiner-Ready Answer:</em> "We trained a 4-layer Pre-LN Causal Transformer (3.23M params, d_model=256, T=192, vocab=64) for 1,000 steps × 3 seeds on structured Pune &amp; DCPR policy templates (0.1071 CE, 1.1131 PPL, 0.1546 BPC, 19.0/20 valid schema pass rate), paired directly with deterministic TR-55 runoff, UHI, solar, and Pune OSM EPSG:32643 spatial calculators in <code>backend/sustainability.py</code>."
     </div>
 
     <div class="callout callout-purple">
       <strong>Question 6: "What justifies the 'Green AI' claim in your capstone project?"</strong><br>
-      <em>Examiner-Ready Answer:</em> "Rather than relying on carbon-intensive cloud GPU clusters, our entire 6-model multi-architecture suite was trained and benchmarked strictly on a single consumer laptop GPU (NVIDIA RTX 4050, 6GB VRAM, 75W TGP). By sampling GPU power draw via NVML every 500 ms, we measured a cumulative electrical consumption of only <strong>0.133 kWh</strong> across 66.3 minutes of cumulative training. Applying the official Central Electricity Authority (CEA) India grid factor of 0.713 kg CO2e / kWh, our total project carbon cost was certified at only <strong>94.8 g CO2e</strong>."
+      <em>Examiner-Ready Answer:</em> "The entire 6-model suite runs and trains locally on one NVIDIA RTX 4050 Laptop GPU (6 GB VRAM). Continuous NVML power telemetry over the 100-epoch AID protocol measured <strong>182.56 Wh (0.183 kWh)</strong> for a complete single-seed training run across all models—corresponding to <strong>129.3 g CO2e</strong> under the CEA India 0.708 kg CO2e/kWh emission factor, with full air-gapped on-premises inference."
     </div>
 
     <div style="margin-top: 8px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 8px; background: #f8fafc; font-size: 6.8pt;">

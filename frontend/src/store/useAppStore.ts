@@ -191,9 +191,15 @@ export const useAppStore = create<AppStore>()(
           const prevView = get().activeView;
           if (prevView !== view) {
             const prevPreview = get().preview;
+            const prevInterp = get().interpImg;
             if (prevPreview && prevPreview.startsWith('blob:')) {
               try {
                 URL.revokeObjectURL(prevPreview);
+              } catch {}
+            }
+            if (prevInterp && prevInterp.startsWith('blob:')) {
+              try {
+                URL.revokeObjectURL(prevInterp);
               } catch {}
             }
             set({
@@ -277,10 +283,16 @@ export const useAppStore = create<AppStore>()(
 
         setFile: (file: File | null, previewUrl?: string | null) => {
           const prevPreview = get().preview;
-          // Revoke previous blob URL to prevent memory leaks in long sessions
+          const prevInterp = get().interpImg;
+          // Revoke previous blob URLs to prevent memory leaks in long sessions
           if (prevPreview && prevPreview.startsWith('blob:')) {
             try {
               URL.revokeObjectURL(prevPreview);
+            } catch {}
+          }
+          if (prevInterp && prevInterp.startsWith('blob:')) {
+            try {
+              URL.revokeObjectURL(prevInterp);
             } catch {}
           }
           set({
@@ -312,9 +324,15 @@ export const useAppStore = create<AppStore>()(
 
         clearInference: () => {
           const prevPreview = get().preview;
+          const prevInterp = get().interpImg;
           if (prevPreview && prevPreview.startsWith('blob:')) {
             try {
               URL.revokeObjectURL(prevPreview);
+            } catch {}
+          }
+          if (prevInterp && prevInterp.startsWith('blob:')) {
+            try {
+              URL.revokeObjectURL(prevInterp);
             } catch {}
           }
           set({
@@ -338,6 +356,12 @@ export const useAppStore = create<AppStore>()(
         },
 
         setInterpResult: (img, loading = false, error = null) => {
+          const prevInterp = get().interpImg;
+          if (prevInterp && prevInterp !== img && prevInterp.startsWith('blob:')) {
+            try {
+              URL.revokeObjectURL(prevInterp);
+            } catch {}
+          }
           set({ interpImg: img, interpLoading: loading, interpError: error });
         },
 

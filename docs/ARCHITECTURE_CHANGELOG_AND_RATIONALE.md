@@ -23,7 +23,7 @@ Before designing the end-to-end sustainable urban planning upgrade, we evaluated
 3. **Datacenter Diffusion & Commercial Cloud LLMs (GeoDiffusion, ChatGPT/Claude)**
    - **Strength:** High-resolution visual synthesis and fluent natural-language policy generation.
    - **Identified Flaw:** (a) Cloud API transmission violates municipal cadastral data sovereignty; (b) 1,000-step ancestral DDPM sampling takes ~28.4 s per tile; (c) general-purpose LLMs hallucinate non-existent regional zoning codes; (d) blind classification without Out-of-Distribution (OOD) gating.
-   - **UrbanGen AI Correction:** Air-gapped local execution, 20-step deterministic `DDIM` acceleration, domain-curated `MiniGPT` seeded with audited vision telemetry, and explicit Shannon-entropy OOD guardrails.
+   - **UrbanGen AI Correction:** Air-gapped local execution, pure FP32 deterministic `DDIM` acceleration (20-step interactive pipeline / 50-step benchmark evaluation), domain-curated `MiniGPT` seeded with audited vision telemetry, and explicit Shannon-entropy OOD guardrails.
 
 ---
 
@@ -52,7 +52,7 @@ Before designing the end-to-end sustainable urban planning upgrade, we evaluated
 - **Files Modified:** `backend/api.py`, `backend/sustainability.py`
 - **What the Previous Implementation Was Doing Wrong:**
   - Non-aerial or ambiguous images were silently forced into one of 30 aerial classes without uncertainty warnings.
-  - Water/riparian zones (`River`, `Beach`, `Pond`, `Harbor`) and ecological conservation zones (`Forest`, `Park`, `Meadow`) were not automatically protected with zero-FSI setbacks, and hyper-impervious zones (`>= 72%`) did not trigger heat-island/flood alerts.
+  - Water/riparian zones (`River`, `Beach`, `Pond`, `Port`) and ecological conservation zones (`Forest`, `Park`, `Meadow`) were not automatically protected with zero-FSI setbacks, and hyper-impervious zones (`>= 72%`) did not trigger heat-island/flood alerts.
   - Blank/solid-color or tiny (`< 16x16 px`) images could pass through into downstream tensors without descriptive error handling.
 - **Why This Change Was Necessary:**
   - Production municipal systems must fail safely and transparently when encountering non-aerial inputs, corrupt files, or environmentally sensitive floodplains/conservation belts.

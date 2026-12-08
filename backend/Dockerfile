@@ -27,7 +27,7 @@ FROM python:3.11-slim AS runner
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8000 \
-    WEB_CONCURRENCY=4 \
+    WEB_CONCURRENCY=1 \
     URBANGEN_LOW_MEMORY=1 \
     OMP_NUM_THREADS=1 \
     MKL_NUM_THREADS=1 \
@@ -48,9 +48,12 @@ WORKDIR /app
 # Copy installed Python packages from builder
 COPY --from=builder /root/.local /home/appuser/.local
 
-# Copy application code and verified artifacts
+# Copy application code and only required verified artifacts
 COPY backend /app/backend
-COPY outputs /app/outputs
+COPY outputs/aid_results /app/outputs/aid_results
+COPY outputs/gpt /app/outputs/gpt
+COPY outputs/paper_results /app/outputs/paper_results
+COPY outputs/splits /app/outputs/splits
 COPY docs /app/docs
 COPY pune_datasets/pune_ward_spatial_cache.json /app/pune_datasets/pune_ward_spatial_cache.json
 
@@ -84,7 +87,7 @@ EXPOSE 8000
 
 # Cloud-native health check
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -f http://127.0.0.1:8000/healthz || exit 1
+    CMD curl -f http://127.0.0.1:${PORT:-8000}/healthz || exit 1
 
 # Launch production server with 1 worker to fit Render Free Tier (512MB RAM)
 CMD ["sh", "-c", "uvicorn api:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips '*'"]

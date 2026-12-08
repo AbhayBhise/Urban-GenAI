@@ -253,25 +253,29 @@ def compute_pune_ward_spatial_metrics(ward_id: str) -> Optional[Dict[str, Any]]:
         if not pois.empty:
             for _, row in pois.head(80).iterrows():
                 pt = row.geometry
-                if pt is not None and not pt.is_empty and pt.geom_type == "Point":
-                    poi_points.append({
-                        "x": round(((pt.x - min_x) / span) * 1000, 1),
-                        "y": round((1.0 - (pt.y - min_y) / span) * 1000, 1),
-                        "kind": str(row.get("fclass", "poi")),
-                        "name": str(row.get("name", ""))[:32],
-                    })
+                if pt is not None and not pt.is_empty:
+                    pts = [pt] if pt.geom_type == "Point" else (list(pt.geoms) if pt.geom_type == "MultiPoint" else [pt.representative_point()])
+                    for p_geom in pts:
+                        poi_points.append({
+                            "x": round(((p_geom.x - min_x) / span) * 1000, 1),
+                            "y": round((1.0 - (p_geom.y - min_y) / span) * 1000, 1),
+                            "kind": str(row.get("fclass", "poi")),
+                            "name": str(row.get("name", ""))[:32],
+                        })
 
         transit_points: List[Dict[str, Any]] = []
         if not transport.empty:
             for _, row in transport.head(40).iterrows():
                 pt = row.geometry
-                if pt is not None and not pt.is_empty and pt.geom_type == "Point":
-                    transit_points.append({
-                        "x": round(((pt.x - min_x) / span) * 1000, 1),
-                        "y": round((1.0 - (pt.y - min_y) / span) * 1000, 1),
-                        "kind": str(row.get("fclass", "stop")),
-                        "name": str(row.get("name", ""))[:32],
-                    })
+                if pt is not None and not pt.is_empty:
+                    pts = [pt] if pt.geom_type == "Point" else (list(pt.geoms) if pt.geom_type == "MultiPoint" else [pt.representative_point()])
+                    for p_geom in pts:
+                        transit_points.append({
+                            "x": round(((p_geom.x - min_x) / span) * 1000, 1),
+                            "y": round((1.0 - (p_geom.y - min_y) / span) * 1000, 1),
+                            "kind": str(row.get("fclass", "stop")),
+                            "name": str(row.get("name", ""))[:32],
+                        })
 
         result = {
             "ward_id": seed["id"],

@@ -1,13 +1,10 @@
 # ==============================================================================
-# Enterprise Production Docker Compose Topology
-# Architected for High Availability, Horizontal Scalability, and Zero Downtime
+# Production Docker Compose Topology (Single-Worker Backend + Nginx + Vite)
 # ==============================================================================
-
-version: '3.8'
 
 services:
   # ----------------------------------------------------------------------------
-  # Edge Reverse Proxy & Load Balancer
+  # Edge Reverse Proxy & Load Balancer (terminate TLS in upstream proxy/LB)
   # ----------------------------------------------------------------------------
   nginx:
     image: nginx:alpine
@@ -15,14 +12,15 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
-      - "443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - frontend_dist:/usr/share/nginx/html:ro
       - nginx_cache:/var/cache/nginx
     depends_on:
-      - backend
-      - frontend
+      backend:
+        condition: service_started
+      frontend:
+        condition: service_completed_successfully
     networks:
       - urbangen_net
     healthcheck:
@@ -32,7 +30,7 @@ services:
       retries: 3
 
   # ----------------------------------------------------------------------------
-  # High-Concurrency FastAPI Backend (Multi-Worker Non-Root Container)
+  # FastAPI Backend (Single-Worker Non-Root Container)
   # ----------------------------------------------------------------------------
   backend:
     build:
@@ -42,14 +40,10 @@ services:
     restart: unless-stopped
     environment:
       - URBANGEN_API_KEY=${URBANGEN_API_KEY:-}
-      - URBANGEN_ALLOWED_ORIGINS=${URBANGEN_ALLOWED_ORIGINS:-*}
-      - URBANGEN_RATE_LIMIT=120/minute
+      - URBANGEN_ALLOWED_ORIGINS=${URBANGEN_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1}
+      - URBANGEN_RATE_LIMIT=60/minute
       - URBANGEN_CACHE_TTL_SEC=300
-      - WEB_CONCURRENCY=4
-      - REDIS_URL=redis://redis:6379/0
-    depends_on:
-      redis:
-        condition: service_healthy
+      - WEB_CONCURRENCY=1
     networks:
       - urbangen_net
     deploy:
@@ -60,24 +54,6 @@ services:
         reservations:
           cpus: '1.0'
           memory: 1024M
-
-  # ----------------------------------------------------------------------------
-  # Distributed Cache & Rate Limiting Store
-  # ----------------------------------------------------------------------------
-  redis:
-    image: redis:7-alpine
-    container_name: urbangen_redis_prod
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
-    volumes:
-      - redis_data:/data
-    networks:
-      - urbangen_net
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
 
   # ----------------------------------------------------------------------------
   # Static Frontend Builder (Generates optimized production bundle)
@@ -101,4 +77,3 @@ networks:
 volumes:
   frontend_dist:
   nginx_cache:
-  redis_data:

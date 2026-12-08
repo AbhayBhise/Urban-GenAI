@@ -151,6 +151,7 @@ class Discriminator(nn.Module):
                  df: int = D_FEAT):
         super().__init__()
         self.num_classes = num_classes
+        self.embed_dim = 8 * df
 
         def sn_conv(in_c, out_c, k=4, s=2, p=1):
             return nn.utils.spectral_norm(
@@ -176,7 +177,6 @@ class Discriminator(nn.Module):
             nn.LeakyReLU(0.2, inplace=True),
         )
 
-        feat_dim = 8 * df * 4 * 4  # 512 * 16 = 8192 or pooled to 512
         self.pool = nn.AdaptiveAvgPool2d((1, 1))
 
         # Real/Fake scalar output
@@ -193,12 +193,14 @@ class Discriminator(nn.Module):
     def _init_weights(self):
         for m in self.modules():
             if isinstance(m, (nn.Conv2d, nn.Linear)):
-                if hasattr(m, 'weight'):
-                    nn.init.normal_(m.weight, 0.0, 0.02)
+                target_weight = m.weight_orig if hasattr(m, 'weight_orig') else getattr(m, 'weight', None)
+                if target_weight is not None:
+                    nn.init.normal_(target_weight, 0.0, 0.02)
                 if hasattr(m, 'bias') and m.bias is not None:
                     nn.init.zeros_(m.bias)
             elif isinstance(m, nn.Embedding):
-                nn.init.normal_(m.weight, 0.0, 0.02)
+                target_weight = m.weight_orig if hasattr(m, 'weight_orig') else m.weight
+                nn.init.normal_(target_weight, 0.0, 0.02)
 
     def forward(self, img: torch.Tensor, labels: torch.Tensor | None = None, return_cls: bool = False):
         """

@@ -3,7 +3,7 @@
 ' UrbanGen AI: Multi-Model Deep Generative Framework for Satellite Imagery Processing
 ' Complete Integrated System Pipeline & Security Architecture (PlantUML)
 ' Department of Computer Engineering, MIT Academy of Engineering, Pune
-' B.Tech Capstone Project (2025–2026) · IEEE Publication Track
+' B.Tech Capstone Project (2025-2026) · IEEE Publication Track
 ' ==============================================================================
 
 skinparam dpi 300
@@ -43,55 +43,55 @@ skinparam arrow {
 ' TIER 1: INGESTION, RESTORATION & LATENT MANIFOLD
 ' ==============================================================================
 package "1. Remote Sensing Ingestion & Perturbation" #F0F9FF {
-  rectangle "<b>USGS UCMerced Orthoimagery</b>\n• 2,100 Aerial Tiles (256x256 px, 0.3m GSD)\n• 21 Municipal Land-Use Classes\n• Stratified Split (1,470 Tr / 315 Val / 315 Ts)\n• RGB Spectral Baseline" as RAW #E0F2FE
+  rectangle "<b>AID Aerial Benchmark (30 Classes)</b>\n• 10,000 Aerial Tiles (128x128 RGB)\n• 30 Municipal Land-Use Classes\n• Split (7,000 Tr / 1,502 Val / 1,498 Ts)\n• RGB Normalized [-1, 1]" as RAW #E0F2FE
 
-  rectangle "<b>Atmospheric Degradation Layer</b>\n• Synthetic Cloud Shadow & Fog Attenuation\n• Additive Gaussian Sensor Noise: σ = 0.15\n• Corrupted Input Tile: x̃ ∈ ℝ^(128x128x3)\n• Simulates Adverse Sensor Weather" as NOISY #FEE2E2
+  rectangle "<b>Atmospheric Degradation Layer</b>\n• Synthetic Cloud Shadow & Haze Attenuation\n• Additive Gaussian Sensor Noise: σ = 0.15\n• Corrupted Input Tile: x̃ ∈ ℝ^(128x128x3)\n• Simulates Adverse Sensor Weather" as NOISY #FEE2E2
 
   RAW -right-> NOISY : Optical Scattering
 }
 
 package "2. Signal Restoration (Model 1: U-Net DAE)" #ECFDF5 {
-  rectangle "<b>Denoising Autoencoder (U-Net)</b>\n• Stem → L1(64) → L2(128) → L3(256) → Bottleneck(512)\n• Multi-Scale Transposed Skip-Connections\n• Loss: L_AE = (1/N) Σ ||x - x̂||₂² (MSE: 0.00449)\n• Primary Metric: 29.65 dB PSNR (+7.0 dB Gain)\n• Secondary Metric: SSIM = 0.8649" as DAE #DCFCE7
+  rectangle "<b>Denoising Autoencoder (U-Net)</b>\n• ResNet-18 Encoder: Stem(64) → L1(64) → L2(128) → L3(256)\n• Multi-Scale Transposed Skip-Connections (3.87M Params)\n• Loss: L_AE = (1/N) Σ ||x - x̂||₂² (MSE: 0.000852)\n• Primary Metric: 30.70 ± 0.06 dB PSNR (+8.13 dB)\n• Secondary Metric: SSIM = 0.9160 ± 0.0006" as DAE #DCFCE7
 }
 
 package "3. Latent Manifold & Territorial Auditing" #F5F3FF {
-  rectangle "<b>Spatial β-VAE (Model 2)</b>\n• ResNet-18 Backbone → Latent μ, log σ² ∈ ℝ^(64x8x8)\n• 4-Stage Transposed Conv Decoder (Compact Skips)\n• Loss: (0.7*L₁ + 0.3*L_MSE) + 10⁻⁴*D_KL = 0.0483\n• Metric: 27.49 dB PSNR | KL: 60.72 nats" as VAE #EDE9FE
+  rectangle "<b>Spatial β-VAE (Model 2)</b>\n• ResNet-18 Encoder → Latent μ, log σ² ∈ ℝ^(64x8x8)\n• Compact Skips (skip=16, skip0=16, 3.75M Params)\n• Loss: (0.7*L₁ + 0.3*L_MSE) + 10⁻⁴*D_KL\n• Metric: 33.29 ± 0.85 dB | KL: 45.44 nats | AUROC 0.6340" as VAE #EDE9FE
 
-  rectangle "<b>Unsupervised Anomaly Detector</b>\n• Disparity Map: |x_restored - x_vae|\n• Flagging Threshold: Disparity > 3σ\n• Detects Unpermitted Urban Encroachment\n• Risk Score Forwarded to Policy Engine" as ANOMALY #FEF3C7
+  rectangle "<b>Unsupervised Anomaly Detector</b>\n• L1 Disparity Map: |x_restored - x_vae|\n• Empirical Holdout Quantile Flagging\n• Highlights Unseen Urban Morphologies\n• Risk Telemetry Forwarded to Policy Engine" as ANOMALY #FEF3C7
 
-  rectangle "<b>Land-Use Classifier (Model 3)</b>\n• Frozen Semantic Auditor (ResNet-18 + Linear Head)\n• Loss Formula: L_CE = -Σ y_i log(p_i) (0.0615)\n• Primary Metric: 98.10% Validation Accuracy\n• Secondary Metric: Macro F1: 0.9784" as CLS #E0F2FE
+  rectangle "<b>Land-Use Classifier (Model 3)</b>\n• Frozen Semantic Auditor (ResNet-18, 224x224, 11.19M)\n• Loss Formula: L_CE = -Σ y_i log(p_i) (30 Classes)\n• Primary Metric: 96.73% Test Acc (96.14% Val)\n• Secondary Metric: Macro F1: 0.9659" as CLS #E0F2FE
 
   VAE -right-> ANOMALY : Disparity Map
 }
 
 NOISY -right-> DAE : Degraded Tile x̃ (128x128)
 DAE -right-> VAE : Clean Tile x̂ (128x128)
-DAE -down-> CLS : Clean Tile x̂ (128x128)
+DAE -down-> CLS : Clean Tile x̂ (224x224)
 VAE .down.> CLS : Latent Manifold Projection
 
 ' ==============================================================================
 ' TIER 2: DUAL-MODALITY GENERATIVE SYNTHESIS & POLICY ENGINE
 ' ==============================================================================
 package "4. Dual-Modality Generative Parcel Synthesis" #FFFBEB {
-  rectangle "<b>Residual cDCGAN (Model 4)</b>\n• 4x ResUpBlock Generator + Projection Discriminator\n• Spectral Normalization + AC-GAN Auxiliary Head\n• Loss: L_adv Minimax + 0.8*L_AC (D=1.67, G=1.19)\n• Output: High-Speed Synthetic Parcel (<35ms)\n• Metric: 99.40% Semantic Proxy Recognition" as GAN #FEF3C7
+  rectangle "<b>Projection cDCGAN (Model 4)</b>\n• 4x ResUpBlock Generator (z_dim=128) + Projection D\n• Spectral Norm + Hinge Loss + AC-GAN Head + EMA (15.80M)\n• Output: High-Speed Edge Synthesis (3.71 ms GPU)\n• Metrics: FID 222.82 ± 5.61 | KID 0.1294 | Probe Rec 15.91%" as GAN #FEF3C7
 
-  rectangle "<b>Conditional DDPM (Model 5)</b>\n• Time- & Class-Conditioned U-Net (T=1000 Schedule)\n• 20-Step Deterministic Accelerated DDIM Sampler\n• Loss: L_simple + L_vlb + L_guide + L_sp + L_reg\n• Converged Loss: 0.0304 Noise MSE (0.02916 VLB)\n• Metric: 1.82s Latency (15.6x Accelerated)" as DIFF #FEE2E2
+  rectangle "<b>Conditional DDPM (Model 5)</b>\n• Time- & Class-Conditioned UNet (T=1000, 2.80M Params)\n• Pure FP32 DDIM-50 Accelerated Sampler (656.24 ms GPU)\n• Loss: L_simple = E[||ε - ε_θ(x_t, t, c)||₂²]\n• Metrics: FID 163.47 ± 1.09 | KID 0.1002 | Div L2 43.14" as DIFF #FEE2E2
 
   GAN -right-> DIFF : Dual Modalities
 }
 
 package "5. Grounded Municipal Policy Formulation" #ECFDF5 {
-  rectangle "<b>Municipal Plan Generator (MiniGPT - Model 6)</b>\n• 4-Layer Pre-LayerNorm Causal Transformer (d_model=256)\n• Context Window T=192 | PMC Development Control Rules\n• Loss Formula: L_causal = -Σ log P(w_t | w_<t) = 0.1043\n• Metrics: 1.110 Validation Perplexity | 0.1505 Bits/Char" as GPT #D1FAE5
+  rectangle "<b>Municipal Plan Generator (MiniGPT - Model 6)</b>\n• 4-Layer Pre-LN Causal Transformer (d=256, 3.23M Params)\n• Context T=192 | Vocab=64 | Pune OSM Ward Grounding\n• Loss: L_causal = -Σ log P(w_t | w_<t) = 0.1071 ± 0.0013\n• Metrics: 1.1131 PPL | 0.1546 BPC | 19.0/20 Schema Pass" as GPT #D1FAE5
 
-  rectangle "<b>Actionable Grounded Directives</b>\n• FSI Allocation: Base FSI 1.8–2.4 along transit spines\n• TOD Corridors: 15% Riverbank green buffer setback\n• Environmental: Rainwater & solar mandate (>1,000 m²)" as BYLAWS #A7F3D0
+  rectangle "<b>Actionable Grounded Directives</b>\n• FSI Allocation: Transit-corridor & infill envelope rules\n• TOD Corridors: Buffer setbacks & 15-min POI access\n• Environmental: TR-55 runoff, cool roofs & solar canopy" as BYLAWS #A7F3D0
 
   GPT -right-> BYLAWS : Generates Bylaws
 }
 
-CLS -down-> GAN : Condition y ∈ {0..20}
-CLS -down-> DIFF : Class Guidance Vector
-GAN .up.> CLS : Validation Loop (99.40%)
-DIFF .up.> CLS : Classifier Guidance (∇ log p(y|x))
+CLS -down-> GAN : Condition y ∈ {0..29}
+CLS -down-> DIFF : Classifier Guidance
+GAN .up.> CLS : Probe Validation (15.91%)
+DIFF .up.> CLS : Candidate Scoring & SDEdit
 
 CLS -right-> GPT : Verified Zoning Label y
 ANOMALY -down-> GPT : Anomaly Telemetry & Risk Score
@@ -100,11 +100,11 @@ ANOMALY -down-> GPT : Anomaly Telemetry & Risk Score
 ' TIER 3: AIR-GAPPED EDGE SECURITY & CLOSED-LOOP GOVERNANCE
 ' ==============================================================================
 package "6. Air-Gapped Edge Hardware & Closed-Loop System Security" #F8FAFC {
-  rectangle "<b>FastAPI Edge Gateway</b>\n• Verified URBANGEN_API_KEY Header Authentication\n• SlowAPI Token-Bucket Rate Limiter (Anti-DDoS)\n• Magic-Byte File Inspection (<10MB, Clamped 128x128)" as GATEWAY #FFFFFF
+  rectangle "<b>FastAPI Edge Gateway</b>\n• Guarded Operational Routes (URBANGEN_API_KEY)\n• SlowAPI Token-Bucket Rate Limiter (Anti-DDoS)\n• Magic-Byte Inspection (≤8 MB, Normalized 128x128)" as GATEWAY #FFFFFF
 
-  rectangle "<b>Green AI Edge Compute</b>\n• 100% On-Premises Consumer NVIDIA RTX 4050 Laptop GPU (6GB, 75W)\n• Cumulative Training: 66.3 min | Energy: 0.133 kWh | Carbon: 94.8 g CO₂e\n• Air-Gapped Zero Cloud GIS Leakage (Complete Data Sovereignty)" as HARDWARE #FFFFFF
+  rectangle "<b>Green AI Edge Compute</b>\n• 100% On-Premises NVIDIA RTX 4050 Laptop GPU (6GB, 75W)\n• Single-Seed 100e Suite: 0.183 kWh | Carbon: 129.3 g CO₂e\n• Air-Gapped Local Inference (Complete GIS Data Sovereignty)" as HARDWARE #FFFFFF
 
-  rectangle "<b>Human-in-the-Loop Municipal Governance</b>\n• Generative outputs serve strictly as advisory decision support\n• Autonomous legal zoning enforcement is prohibited by design\n• Flags high reconstruction disparity outside pre-trained fabrics" as GOV #FFFFFF
+  rectangle "<b>Human-in-the-Loop Municipal Governance</b>\n• Generative outputs serve strictly as advisory decision support\n• Autonomous legal zoning enforcement prohibited by design\n• Flags out-of-distribution parcels for planner inspection" as GOV #FFFFFF
 
   GATEWAY -right-> HARDWARE : Enforces Hardware Quota
   HARDWARE -right-> GOV : Operational Boundary
