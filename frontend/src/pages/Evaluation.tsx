@@ -335,7 +335,7 @@ function ClassifierPanel() {
         <div className="card-title">What this is — and isn't</div>
         <div style={{ color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
           <p style={{ margin: '0 0 10px' }}>
-            This is a diagnostic confusion matrix built by re-running the ResNet-18 AID probe on 150 random tiles (5 per class across 30 AID categories).
+            This is a diagnostic confusion matrix built by re-running the Land-Use Classifier probe on 150 random tiles (5 per class across 30 AID categories).
             It is separate from the persisted 70/15/15 test split benchmark in <code>outputs/aid_results/results_probe.json</code> (which recorded 96.73% accuracy across 1,498 held-out test tiles); because this live sample draws randomly across folders, it serves as a per-class diagnostic rather than the held-out headline score.
           </p>
           <p style={{ margin: 0 }}>
@@ -348,7 +348,7 @@ function ClassifierPanel() {
 
       <TrainingCurveCard
         modelKey="transformer"
-        title="ResNet-18 Probe — Held-Out AID Accuracy vs. Error Rate"
+        title="Land-Use Classifier Probe — Held-Out AID Accuracy vs. Error Rate"
       />
 
       <div className="card">
@@ -607,7 +607,7 @@ function MatrixPanel() {
       objective: 'Probabilistic continuous latent morphing & anomaly z-score benchmarking (AUROC 0.6340).',
     },
     {
-      module: 'ResNet-18 Territorial Classifier',
+      module: 'Land-Use Territorial Classifier',
       evidence: 'Live 150-tile AID sample (30×5); held-out 1,498 test probe = 96.73%',
       role: 'Land-Use & Zoning Classification',
       primaryMetric: 'Sample Accuracy',

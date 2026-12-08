@@ -714,7 +714,7 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
           : '64×8×8 Spatial Latent';
       const clsPrefix = predictedClass
         ? `${predictedClass}${telemetry?.clsConfidencePct != null ? ` (${telemetry.clsConfidencePct.toFixed(1)}%)` : ''}`
-        : 'ResNet-18';
+        : 'Land-Use Classifier';
       const genSub = telemetry?.targetClass
         ? `${telemetry.targetClass}${
             telemetry.ddimConfidencePct != null ? ` · DDIM ${telemetry.ddimConfidencePct.toFixed(1)}%` : ' Target'

@@ -45,7 +45,7 @@ export default function Training() {
           wall_min: Number((aidBench.vae?.wall_min?.[0] ?? 0).toFixed(1)),
         },
         {
-          model: 'ResNet-18 Probe',
+          model: 'Land-Use Probe',
           epochs: aidBench.probe?.epochs ?? 50,
           energy_wh: Number((aidBench.probe?.telemetry?.energy_wh ?? 0).toFixed(2)),
           wall_min: Number((aidBench.probe?.telemetry?.wall_min ?? 0).toFixed(1)),
@@ -210,14 +210,14 @@ export default function Training() {
 
       <TrainingCurveCard
         modelKey="transformer"
-        title="3. ResNet-18 Land-Use Probe — 30-Class Accuracy & Error Rate (50 Epochs)"
+        title="3. Land-Use Classifier Probe — 30-Class Accuracy & Error Rate (50 Epochs)"
         description="Validation accuracy (96.14%), held-out 1,498-tile AID test accuracy (96.73%), Macro F1 (96.59%), and complementary error rates against 30-class random chance (3.33%)."
       />
 
       <TrainingCurveCard
         modelKey="gan"
         title="4. Projection cDCGAN — 3-Seed FID, KID Error & Probe Recognition (100 Epochs)"
-        description="1,500-tile Fréchet Inception Distance (FID), Kernel Inception Distance (KID), and ResNet-18 probe class-recognition accuracy evaluated across Seeds 42, 43, and 44."
+        description="1,500-tile Fréchet Inception Distance (FID), Kernel Inception Distance (KID), and Land-Use Probe class-recognition accuracy evaluated across Seeds 42, 43, and 44."
       />
 
       <TrainingCurveCard

@@ -281,7 +281,7 @@ export default function UrbanPlanReport({
             <span>
               <strong>Integrated AID Vision Audit:</strong>{' '}
               {liveAudit
-                ? `Sample "${liveAudit.sampleName}" → ResNet-18 classified as ${liveAudit.aidClass} (${(liveAudit.confidence * 100).toFixed(1)}% confidence) · Spatial β-VAE Anomaly: ${liveAudit.vaeAnomalyLevel} (z = ${liveAudit.vaeZScore >= 0 ? '+' : ''}${liveAudit.vaeZScore.toFixed(2)})${liveAudit.daePsnrDb ? ` · DAE PSNR: ${liveAudit.daePsnrDb.toFixed(2)} dB` : ''}.`
+                ? `Sample "${liveAudit.sampleName}" → Land-Use Classifier classified as ${liveAudit.aidClass} (${(liveAudit.confidence * 100).toFixed(1)}% confidence) · Spatial β-VAE Anomaly: ${liveAudit.vaeAnomalyLevel} (z = ${liveAudit.vaeZScore >= 0 ? '+' : ''}${liveAudit.vaeZScore.toFixed(2)})${liveAudit.daePsnrDb ? ` · DAE PSNR: ${liveAudit.daePsnrDb.toFixed(2)} dB` : ''}.`
                 : report.ai_audit_summary}
             </span>
           </div>

@@ -67,7 +67,7 @@ export default function ModelExplorer({ setActiveView }: ModelExplorerProps) {
         <div className="card" style={{ cursor: 'pointer', transition: 'all 0.2s' }} onClick={() => setActiveView('classifier')}>
           <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Cpu size={24} color="var(--accent)" />
-            Land-Use Classifier (ResNet18)
+            Land-Use Classifier (30-Class CNN)
           </div>
           <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: '20px' }}>
             Transfer-learned CNN that classifies aerial tiles into 30 AID zoning categories for automated land-use auditing.

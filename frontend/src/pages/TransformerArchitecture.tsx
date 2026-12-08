@@ -7,7 +7,7 @@ export default function TransformerArchitecture() {
     <div style={{ marginBottom: 30 }}>
       <ProvenanceNote>
         MiniGPT was built and trained entirely from scratch by us — <strong>no pretrained weights
-        at all</strong> (unlike the AE/VAE/Classifier's ResNet18 backbones). Every parameter — token
+        at all</strong> (unlike the AE/VAE/Classifier's 18-layer Residual CNN backbones). Every parameter — token
         embeddings, positional embeddings, all four attention/MLP blocks, the output head — is
         learned from <code>backend/corpus/urban_planning.txt</code>, a domain-specific corpus programmatically assembled from Pune OpenStreetMap GIS templates via <code>build_corpus.py</code> and trained using <code>train_gpt.py</code>. The checkpoint (<code>outputs/gpt/model.pth</code>) is
         entirely our own.

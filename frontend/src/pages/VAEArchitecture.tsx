@@ -20,7 +20,7 @@ export default function VAEArchitecture() {
         title="Data flow — tile in, reconstruction + anomaly score out"
         stages={[
           { label: 'Input tile', sub: '128²×3' },
-          { label: 'ResNet18 encoder', sub: '→ 8×8×256' },
+          { label: 'Residual CNN encoder', sub: '→ 8×8×256' },
           { label: 'μ / log σ² heads', sub: '8×8×64 each' },
           { label: 'Reparameterize', sub: 'z = μ + σ⊙ε' },
           { label: 'CNN decoder', sub: '16× upsample' },
@@ -32,7 +32,7 @@ export default function VAEArchitecture() {
       />
 
       <div className="card" style={{ marginBottom: 20 }}>
-        <div className="card-title">Architecture — Spatial-Latent VAE with a Pretrained Encoder</div>
+        <div className="card-title">Architecture — Spatial-Latent VAE with Residual CNN Encoder</div>
         <div style={{ width: '100%', overflowX: 'auto' }}>
           <svg viewBox="0 0 1180 430" style={{ width: '100%', minWidth: 900, height: 'auto' }}>
             <defs><ArrowheadDef /></defs>
@@ -43,7 +43,7 @@ export default function VAEArchitecture() {
             <Arrow x1={140} y1={48} x2={172} y2={48} />
 
             <Box x={172} y={20} w={190} h={56} fill={COLORS.surface} stroke={COLORS.accent2}
-              label="ResNet18 Encoder" sub="pretrained, 16× downsample" labelColor={COLORS.accent2} />
+              label="Residual CNN Encoder" sub="16× downsample" labelColor={COLORS.accent2} />
             <Arrow x1={362} y1={48} x2={394} y2={48} />
 
             <Box x={394} y={0} w={110} h={40} fill="#171018" stroke={COLORS.accent}

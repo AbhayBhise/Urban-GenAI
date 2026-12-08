@@ -129,7 +129,7 @@ export default function UrbanVisualStudio({ totalAreaHa, population, onStudioCom
             Upload Any Land Photo → Reason Current State → Visualize Sustainable Urban Future
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>
-            Runs our 5-model GenAI pipeline (U-Net DAE → ResNet-18 Classifier → Spatial β-VAE Blueprint → DDPM SDEdit → cDCGAN Exemplar) on your image.
+            Runs our 5-model GenAI pipeline (U-Net DAE → Land-Use Classifier → Spatial β-VAE Blueprint → DDPM SDEdit → cDCGAN Exemplar) on your image.
           </p>
         </div>
 

@@ -19,7 +19,7 @@ export default function DiffusionArchitecture() {
           { label: 'Conditioned U-Net', sub: 't + class c' },
           { label: 'Predict noise', sub: 'εθ(xₜ, t, c)' },
           { label: 'DDIM reverse', sub: 'FP32 + x₀ clamp' },
-          { label: 'Verified tile', sub: 'ResNet-18 check' },
+          { label: 'Verified tile', sub: 'Land-Use check' },
         ]}
         note="Training learns noise prediction εθ(xₜ, t, c) at randomly sampled timesteps. Standalone /infer/diffusion synthesis starts from pure Gaussian noise x_T ~ N(0, I) conditioned only on the requested AID class (condition_channels=0); UrbanVisualStudio separately runs SDEdit img2img via q_sample."
       />

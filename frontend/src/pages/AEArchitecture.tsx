@@ -18,7 +18,7 @@ export default function AEArchitecture() {
         title="Data flow — noisy tile in, denoised tile out"
         stages={[
           { label: 'Noisy input', sub: '128²×3 + σ0.15' },
-          { label: 'ResNet18 encoder', sub: 's0 · s1 · s2' },
+          { label: 'Residual CNN encoder', sub: 's0 · s1 · s2' },
           { label: 'Bottleneck', sub: '8×8×256' },
           { label: 'Skip-connected decoder', sub: '4× ConvTranspose' },
           { label: 'Reconstruction', sub: '128²×3, Tanh' },
@@ -36,7 +36,7 @@ export default function AEArchitecture() {
             <DiagramBackground />
 
             {/* ---- Encoder (top row, left to right = decreasing resolution) ---- */}
-            <text x={20} y={12} fontSize="11" fontWeight={700} fill={COLORS.accent2}>ENCODER — pretrained ResNet18</text>
+            <text x={20} y={12} fontSize="11" fontWeight={700} fill={COLORS.accent2}>ENCODER — 18-Layer Residual CNN</text>
             <Box x={20} y={20} w={110} h={56} fill={COLORS.surface} stroke={COLORS.border} label="Input Tile" sub="128×128×3" />
             <Arrow x1={130} y1={48} x2={186} y2={48} />
             <Box x={186} y={20} w={144} h={56} fill={COLORS.surface} stroke={COLORS.accent2} label="Stem (s0)" sub="64×64×64" labelColor={COLORS.accent2} />

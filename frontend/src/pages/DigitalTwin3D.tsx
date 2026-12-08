@@ -342,7 +342,7 @@ export default function DigitalTwin3D() {
               3D Urban Digital Twin Studio
             </h1>
             <div className="panel-desc">
-              Interactive 3D planning viewport uniting U-Net DAE ground restoration, ResNet-18 30-class DCPR zoning
+              Interactive 3D planning viewport uniting U-Net DAE ground restoration, 30-class DCPR zoning
               envelopes, Spatial β-VAE 3D anomaly relief terrain, cDCGAN/DDIM counterfactual surfaces, ExG biophysical
               massing, directional sun shadows, and live TR-55 / Oke UHI / PVWatts engineering calculations.
             </div>
@@ -601,7 +601,7 @@ export default function DigitalTwin3D() {
         <div className="card" style={{ marginBottom: 20, padding: '64px 20px', textAlign: 'center', color: 'var(--muted)' }}>
           <Loader2 size={28} className="animate-spin" style={{ color: 'var(--accent)', marginBottom: 10 }} />
           <div style={{ fontWeight: 600, color: 'var(--text)' }}>Synthesizing 3D Urban Digital Twin from Real Neural &amp; Biophysical Data…</div>
-          <div style={{ fontSize: '0.8rem', marginTop: 4 }}>Running U-Net DAE, ResNet-18, Spatial β-VAE, and TR-55/PVWatts sizing.</div>
+          <div style={{ fontSize: '0.8rem', marginTop: 4 }}>Running U-Net DAE, Land-Use Classifier, Spatial β-VAE, and TR-55/PVWatts sizing.</div>
         </div>
       ) : (
         <Urban3DDigitalTwin

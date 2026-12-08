@@ -92,7 +92,7 @@ export default function ModelComparison() {
       verdict: 'Best for structured, grounded drafting from statistics. Delivers the final planner-facing output.',
     },
     {
-      model: 'Land-Use Classifier (ResNet18)',
+      model: 'Land-Use Classifier (Residual CNN)',
       task: 'Label a parcel into one of 30 AID zoning classes',
       evidence: 'Live 150-tile AID sample (30×5); held-out 1,498-tile test probe = 96.73%',
       metric: `Accuracy ${live.classifier ? (live.classifier.accuracy * 100).toFixed(2) + ' %' : '—'} (live sample)`,
@@ -195,7 +195,7 @@ export default function ModelComparison() {
         <div className="card-title" style={{ justifyContent: 'flex-start' }}>Head-to-head: Denoising Autoencoder vs. Spatial β-VAE</div>
         <div style={{ fontSize: '0.86rem', color: 'var(--text)', lineHeight: 1.6 }}>
           <p style={{ margin: '0 0 10px' }}>
-            Both models pass 128×128 aerial tiles through a ResNet-18 encoder + compact skip decoder, under different input regimes:
+            Both models pass 128×128 aerial tiles through a Residual CNN encoder + compact skip decoder, under different input regimes:
           </p>
           <div className="grid-2">
             <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, padding: 14 }}>

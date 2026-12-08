@@ -122,6 +122,12 @@ export default function Diffusion() {
     }
   };
 
+  const selectClass = (nextClass: string) => {
+    setClassName(nextClass);
+    setResult(null);
+    setGenerationError(null);
+  };
+
   const generate = async () => {
     if (metrics?.status !== 'trained') return;
     if (mode === 'sdedit' && !file) {
@@ -165,7 +171,7 @@ export default function Diffusion() {
 
       <ModelUseCaseCard
         datasetRole="Trained for 100 epochs (batch 32) on AID aerial photos conditioned on 30 land-use classes (7,000 train tiles)."
-        inferenceAction="Starts from pure static noise and refines it in pure FP32 over your chosen DDIM steps toward the target class, then verifies with the ResNet-18 Classifier."
+        inferenceAction="Starts from pure static noise and refines it in pure FP32 over your chosen DDIM steps toward the target class, then verifies with the 30-Class Land-Use Classifier."
         projectValue="Produces realistic synthetic land-use tiles (FID 163.47 ± 1.09, KID 0.1002 ± 0.0005) for visualizing city expansion scenarios without copying existing dataset images."
       />
 
@@ -274,7 +280,7 @@ export default function Diffusion() {
           <label style={{ display: 'block', color: 'var(--muted)', fontSize: '0.82rem', marginBottom: 7 }} htmlFor="diffusion-class">
             Target land-use class (30 AID classes)
           </label>
-          <select id="diffusion-class" value={className} onChange={e => setClassName(e.target.value)} style={{ width: '100%', padding: 11, background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 5, fontWeight: 600 }}>
+          <select id="diffusion-class" value={className} onChange={e => selectClass(e.target.value)} style={{ width: '100%', padding: 11, background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 5, fontWeight: 600 }}>
             {CLASSES.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
 
@@ -283,7 +289,7 @@ export default function Diffusion() {
               <button
                 key={qc}
                 type="button"
-                onClick={() => setClassName(qc)}
+                onClick={() => selectClass(qc)}
                 style={{
                   padding: '3px 9px',
                   fontSize: '0.73rem',
@@ -390,19 +396,19 @@ export default function Diffusion() {
                 <img src={result.image} alt={`Generated ${result.class_name} tile`} className="image-preview" />
               )}
               <div style={{ marginTop: 10, padding: 10, borderRadius: 6, background: 'var(--warn-wash)', color: 'var(--muted)', fontSize: '0.8rem', lineHeight: 1.5 }}>
-                <strong style={{ color: 'var(--warn)' }}>Visual-quality notice:</strong> Generated strictly by the 2.80M-param pixel DDPM checkpoint (+ ResNet-18 classifier guidance{result.dae_polished ? ' + U-Net DAE cleanup' : ''}). Real 128×128 research model output, never dataset substitution.
+                <strong style={{ color: 'var(--warn)' }}>Visual-quality notice:</strong> Generated strictly by the 2.80M-param pixel DDPM checkpoint (+ Land-Use Classifier guidance{result.dae_polished ? ' + U-Net DAE cleanup' : ''}). Real 128×128 research model output, never dataset substitution.
               </div>
             </div>
             <div style={{ color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
               <p><strong style={{ color: 'var(--text)' }}>Requested conditioning class:</strong> {result.class_name}</p>
               {result.source_class_name && (
                 <p>
-                  <strong style={{ color: 'var(--text)' }}>Input tile ResNet-18 classification:</strong>{' '}
+                  <strong style={{ color: 'var(--text)' }}>Input tile Land-Use classification:</strong>{' '}
                   {result.source_class_name}
                   {typeof result.source_class_confidence === 'number' ? ` (${(result.source_class_confidence * 100).toFixed(1)}%)` : ''}
                 </p>
               )}
-              <p><strong style={{ color: 'var(--text)' }}>ResNet-18 Probe Audit (top-1):</strong> {result.verified_class_name} ({(result.verified_class_confidence * 100).toFixed(1)}%)</p>
+              <p><strong style={{ color: 'var(--text)' }}>Land-Use Classifier Audit (top-1):</strong> {result.verified_class_name} ({(result.verified_class_confidence * 100).toFixed(1)}%)</p>
               {result.target_class_confidence != null && (
                 <p><strong style={{ color: 'var(--text)' }}>Classifier probability for "{result.class_name}":</strong> {(result.target_class_confidence * 100).toFixed(1)}%</p>
               )}
@@ -419,10 +425,14 @@ export default function Diffusion() {
                 </p>
               )}
               {result.selection_method && (
-                <p style={{ fontSize: '0.78rem' }}><strong style={{ color: 'var(--text)' }}>Selection:</strong> {result.selection_method}</p>
+                <p style={{ fontSize: '0.78rem' }}>
+                  <strong style={{ color: 'var(--text)' }}>Selection:</strong>{' '}
+                  {result.selection_method.replace(/frozen 30-class ResNet-18 probe/gi, '30-class Land-Use Classifier')}
+                </p>
               )}
               <p style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-                <strong style={{ color: 'var(--text)' }}>Method:</strong> {result.conditioning_mode ?? 'Class-conditional diffusion from Gaussian noise.'}
+                <strong style={{ color: 'var(--text)' }}>Method:</strong>{' '}
+                {(result.conditioning_mode ?? 'Class-conditional diffusion from Gaussian noise.').replace(/ResNet-18/gi, 'Land-Use Classifier')}
               </p>
             </div>
           </div>

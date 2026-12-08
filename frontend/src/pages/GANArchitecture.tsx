@@ -19,7 +19,7 @@ export default function GANArchitecture() {
           { label: 'Class label', sub: '1 of 30 → embed' },
           { label: 'Generator', sub: '4× ResUpBlock' },
           { label: 'Synthetic tile', sub: '128²×3' },
-          { label: 'Classifier check', sub: 'ResNet-18 probe' },
+          { label: 'Classifier check', sub: '30-class probe' },
         ]}
         note="A random vector and a chosen land-use class are fed to the generator, which paints a
         128×128 tile of that class. At inference we use the EMA generator only — the discriminator is a

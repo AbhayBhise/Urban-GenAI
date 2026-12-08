@@ -48,8 +48,8 @@ const PIPELINE_STAGES = [
     id: 'classifier',
     stage: 'Stage 03',
     role: 'Semantic Audit',
-    title: 'ResNet-18 Evaluation Probe',
-    model: 'ResNet-18 (30 AID Classes)',
+    title: 'Land-Use Evaluation Probe',
+    model: '18-Layer Residual CNN (30 AID Classes)',
     metric: 'Frozen Semantic Auditor',
     icon: Cpu,
     color: '#10B981',
@@ -240,7 +240,7 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
           >
             UrbanGen AI integrates 6 specialized deep neural models deployed at the edge. From atmospheric
             signal denoising (U-Net) and latent structural anomaly detection (β-VAE), to 30-category AID zoning
-            (ResNet-18), generative augmentation (Projection cDCGAN), class-conditional synthesis (DDPM), and grounded municipal
+            (Residual CNN), generative augmentation (Projection cDCGAN), class-conditional synthesis (DDPM), and grounded municipal
             planning directive generation (MiniGPT).
           </p>
 
@@ -325,7 +325,7 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
       >
         <div className="card" style={{ padding: '20px 22px', position: 'relative', overflow: 'hidden' }}>
           <div style={{ fontSize: '0.72rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>
-            Probe Accuracy (ResNet-18)
+            Probe Accuracy (30-Class CNN)
           </div>
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.9rem', fontWeight: 800, color: 'var(--accent)', lineHeight: 1.1 }}>
             {typeof liveStats.classifier === 'number' ? `${(liveStats.classifier * 100).toFixed(2)}%` : '—'}

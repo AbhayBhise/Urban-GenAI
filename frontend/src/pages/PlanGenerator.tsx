@@ -356,7 +356,7 @@ export default function PlanGenerator() {
       }
 
       if (warnings.length === 2) {
-        throw new Error('Both ResNet-18 Classifier and Spatial β-VAE endpoints failed.');
+        throw new Error('Both Land-Use Classifier and Spatial β-VAE endpoints failed.');
       }
       if (warnings.length > 0) {
         setAuditError(`Partial audit (${warnings.join(', ')})`);
@@ -1049,7 +1049,7 @@ export default function PlanGenerator() {
                 <span>
                   {liveAudit
                     ? `Attached Live AI Parcel Audit: ${liveAudit.aidClass} (${(liveAudit.confidence * 100).toFixed(1)}%) · VAE ${liveAudit.vaeAnomalyLevel} (z=${liveAudit.vaeZScore.toFixed(2)})`
-                    : 'Optional: Run live ResNet-18 (30-class AID) + Spatial β-VAE parcel audit to attach real vision evidence to the report.'}
+                    : 'Optional: Run live Land-Use Classifier (30-class AID) + Spatial β-VAE parcel audit to attach real vision evidence to the report.'}
                 </span>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

@@ -29,12 +29,12 @@ const LAYERS: Layer[] = [
   {
     n: 3, name: 'Model Services', icon: Cpu, color: 'var(--cat-c)',
     parts: [
-      { name: 'Denoising AE', tech: 'PyTorch, ResNet18 + U-Net decoder', role: 'Reconstruct a clean tile from a noisy one' },
-      { name: 'Spatial VAE', tech: 'PyTorch, ResNet18 + μ/logσ² heads', role: 'Reconstruct + anomaly z-score + latent interpolation' },
+      { name: 'Denoising AE', tech: 'PyTorch, Residual CNN + U-Net decoder', role: 'Reconstruct a clean tile from a noisy one' },
+      { name: 'Spatial VAE', tech: 'PyTorch, Residual CNN + μ/logσ² heads', role: 'Reconstruct + anomaly z-score + latent interpolation' },
       { name: 'Conditional DCGAN', tech: 'PyTorch, spectral-norm, EMA', role: 'Generate class-conditional synthetic AID tiles' },
       { name: 'Conditional DDPM (DDIM-50)', tech: 'PyTorch, FP32 U-Net, T=1000', role: 'Synthesize high-fidelity AID tiles & run SDEdit scenario visualization' },
       { name: 'MiniGPT', tech: 'PyTorch, 4-layer Transformer', role: 'Draft a planning recommendation from Pune stats' },
-      { name: 'Land-Use Classifier', tech: 'PyTorch, ResNet18 + FC', role: 'Predict 1 of 30 AID zoning classes' },
+      { name: 'Land-Use Classifier', tech: 'PyTorch, 18-Layer Residual CNN + FC', role: 'Predict 1 of 30 AID zoning classes' },
     ],
   },
   {
