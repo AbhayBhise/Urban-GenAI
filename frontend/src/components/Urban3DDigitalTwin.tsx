@@ -1626,19 +1626,22 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
   };
 
   useEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
     const handleWheel = (e: WheelEvent) => {
+      const viewport = viewportRef.current;
+      if (!viewport) return;
+      const target = e.target as Node | null;
+      if (!target || !viewport.contains(target)) return;
       e.preventDefault();
       e.stopPropagation();
+      e.stopImmediatePropagation();
       let dy = e.deltaY;
       if (e.deltaMode === 1) dy *= 16;
       else if (e.deltaMode === 2) dy *= 400;
       const sensitivity = e.ctrlKey ? 0.008 : 0.0015;
       setZoom((prev) => clamp(prev * Math.exp(-dy * sensitivity), 0.55, 2.8));
     };
-    viewport.addEventListener('wheel', handleWheel, { passive: false, capture: true });
-    return () => viewport.removeEventListener('wheel', handleWheel, { capture: true });
+    window.addEventListener('wheel', handleWheel, { passive: false, capture: true });
+    return () => window.removeEventListener('wheel', handleWheel, { capture: true });
   }, []);
 
   const cellCounts = activeGrid.grid_stats?.cell_counts;

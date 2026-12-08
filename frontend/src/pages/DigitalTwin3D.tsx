@@ -715,8 +715,19 @@ export default function DigitalTwin3D() {
           )}
 
           {/* All 6 Neural Visual Stages */}
-          <div className="card">
-            <div className="card-title">All Neural Outputs Projected into the 3D Twin</div>
+          <div className="card" style={{ position: 'relative', opacity: loading ? 0.65 : 1, transition: 'opacity 150ms ease' }}>
+            <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <span>All Neural Outputs Projected into the 3D Twin</span>
+              <span style={{ fontSize: '0.74rem', fontFamily: 'var(--font-mono)', color: 'var(--muted)' }}>
+                {loading
+                  ? 'Updating outputs for new input…'
+                  : uploadedFile
+                    ? `Input: ${uploadedFile.name}`
+                    : selectedSample
+                      ? `Input: ${selectedSample}`
+                      : wardName}
+              </span>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: 10 }}>
               {[
                 { label: 'Noisy Input (σ=0.15)', src: result.visuals?.noisy_input },

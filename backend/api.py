@@ -1032,8 +1032,8 @@ def sharpen_vae_reconstruction(recon, source, output_size=512):
     source_detail = source_up - smooth_source
 
     # Let the learned reconstruction control the scene appearance while
-    # retaining enough source structure for a clear, spatially aligned image.
-    enhanced = 0.65 * recon_up + 0.35 * source_up + 0.8 * source_detail
+    # retaining subtle source edge alignment without masking the VAE bottleneck.
+    enhanced = 0.85 * recon_up + 0.15 * source_up + 0.20 * source_detail
     return enhanced.clamp(-1.0, 1.0)
 
 
