@@ -206,7 +206,7 @@ class DDPM(nn.Module):
             pred_x0 = (img - torch.sqrt(1.0 - alpha_bar) * eps) / torch.sqrt(alpha_bar)
             pred_x0 = pred_x0.clamp(-1.0, 1.0)
 
-            if classifier is not None and classifier_guidance_scale > 0:
+            if classifier is not None and classifier_guidance_scale > 0 and i < len(times) - 2:
                 with torch.enable_grad():
                     guided_x0 = pred_x0.detach().requires_grad_(True)
                     img_01 = (guided_x0 * 0.5 + 0.5).clamp(0.0, 1.0)
@@ -220,9 +220,12 @@ class DDPM(nn.Module):
                         torch.arange(b, device=device), c
                     ].sum()
                     gradient = torch.autograd.grad(guidance, guided_x0)[0]
-                gradient = F.avg_pool2d(gradient, kernel_size=5, stride=1, padding=2)
+                # Coarse-to-fine smoothing preserves macro structure early and avoids final-step grit
+                k_smooth = 7 if i < len(times) // 2 else 5
+                gradient = F.avg_pool2d(gradient, kernel_size=k_smooth, stride=1, padding=k_smooth // 2)
                 gradient = gradient / gradient.abs().mean(dim=(1, 2, 3), keepdim=True).clamp_min(1e-6)
-                pred_x0 = (pred_x0 + classifier_guidance_scale * gradient).clamp(-1.0, 1.0)
+                taper = 1.0 - (i / max(len(times), 1)) * 0.45
+                pred_x0 = (pred_x0 + (classifier_guidance_scale * taper) * gradient).clamp(-1.0, 1.0)
             
             # Song et al. (2020) DDIM stochasticity schedule: sigma_t = 0 when eta=0 or final step.
             if eta > 0 and i < len(times) - 1 and float(alpha_bar) < 1.0 and float(alpha_bar_prev) > 0.0:

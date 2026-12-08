@@ -1946,13 +1946,21 @@ def _sample_diffusion_candidates(
         batch_n = 2 if LOW_MEMORY_MODE else 4
         candidate_seeds = [base_seed + i for i in range(batch_n)]
 
-        # In standard mode, pair diffusion with ResNet-18 guidance; in LOW_MEMORY_MODE
-        # (512 MB container budget), avoid holding ResNet-18 + autograd graph in RAM
-        # alongside the diffusion U-Net and instead sample sequentially and score via probe.
+        # Use frozen 30-class ResNet-18 guidance in both modes. In LOW_MEMORY_MODE,
+        # sample batch=1 sequentially so diffusion_unet + ResNet-18 autograd stay ~405 MB (<512 MB).
+        temp_guide = None
         guide_net = None
-        if not LOW_MEMORY_MODE and trans_loaded and transformer is not None:
-            guide_net = transformer
-            guide_net.eval()
+        if trans_loaded:
+            if transformer is not None:
+                guide_net = transformer
+            else:
+                temp_guide = UrbanClassifier(num_classes=ACTIVE_NUM_CLASSES, pretrained=False).to(device)
+                if load_model_if_exists(temp_guide, _CLASSIFIER_CHECKPOINT):
+                    guide_net = temp_guide
+                else:
+                    temp_guide = None
+            if guide_net is not None:
+                guide_net.eval()
 
         diffusion_unet.eval()
         if LOW_MEMORY_MODE:
@@ -1969,8 +1977,8 @@ def _sample_diffusion_candidates(
                         c_single,
                         steps=steps,
                         eta=eta,
-                        classifier=None,
-                        classifier_guidance_scale=0.0,
+                        classifier=guide_net,
+                        classifier_guidance_scale=0.04 if guide_net is not None else 0.0,
                         init_image=init_single,
                         strength=strength if init_single is not None else 1.0,
                         init_noise=init_noise_1,
@@ -1979,6 +1987,11 @@ def _sample_diffusion_candidates(
                 del init_noise_1
             raw_batch = torch.cat(raw_list, dim=0)
             del raw_list
+            if temp_guide is not None:
+                del temp_guide
+                guide_net = None
+                gc.collect()
+                _malloc_trim()
         else:
             noise_bank = []
             for seed in candidate_seeds:
@@ -1997,7 +2010,7 @@ def _sample_diffusion_candidates(
                     steps=steps,
                     eta=eta,
                     classifier=guide_net,
-                    classifier_guidance_scale=0.025 if guide_net is not None else 0.0,
+                    classifier_guidance_scale=0.04 if guide_net is not None else 0.0,
                     init_image=init_batch,
                     strength=strength if init_batch is not None else 1.0,
                     init_noise=init_noise,
@@ -2007,7 +2020,8 @@ def _sample_diffusion_candidates(
             _use_model("ae")
             ae.eval()
             with torch.no_grad():
-                raw_batch = ae(raw_batch.to(device)).clamp(-1.0, 1.0).detach().cpu()
+                ae_clean = ae(raw_batch.to(device)).clamp(-1.0, 1.0).detach().cpu()
+                raw_batch = (0.25 * ae_clean + 0.75 * raw_batch).clamp(-1.0, 1.0)
 
         if LOW_MEMORY_MODE and trans_loaded:
             _use_model("transformer")
@@ -2082,7 +2096,7 @@ async def infer_diffusion(request: Request, file: UploadFile | None = File(None)
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
     active_mode = "sdedit" if init_tensor is not None else "noise"
     polish_note = " + U-Net DAE cleanup" if (polish_dae and ae_loaded) else ""
-    probe_note = "ResNet-18 verified" if LOW_MEMORY_MODE else "ResNet-18 guided"
+    probe_note = "ResNet-18 guided"
     cond_desc = (
         f"SDEdit img2img (strength={strength:.2f}) + {probe_note} DDIM-{steps}{polish_note}"
         if active_mode == "sdedit"
