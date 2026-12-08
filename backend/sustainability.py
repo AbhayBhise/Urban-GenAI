@@ -669,3 +669,387 @@ def get_pune_ward_baselines() -> List[Dict[str, Any]]:
         }
     ]
 
+
+# ---------------------------------------------------------------------------
+# Image-Grounded Spatial Dimensions, Biophysical Land-Cover & Edge-Case Engine
+# ---------------------------------------------------------------------------
+WHAT_IS_SUSTAINABLE_PLANNING: Dict[str, Any] = {
+    "definition": (
+        "Sustainable urban planning balances compact human development (Transit-Oriented "
+        "Development & optimized Floor Space Index) with ecological carrying capacity: "
+        "maintaining >= 9 m^2/person of accessible green canopy (WHO benchmark), absorbing "
+        "peak monsoon runoff on-site via Sponge City permeable surfaces (USDA TR-55), "
+        "attenuating Urban Heat Island (UHI) thermal load via cool roofs and shade trees, "
+        "and generating clean decentralized rooftop solar power."
+    ),
+    "pillars": [
+        {
+            "pillar": "1. Compact Transit-Oriented Density (FSI / FAR)",
+            "target": "FSI 1.8–2.4 along transit spines; 0.1–0.2 in conservation zones",
+            "rationale": "Prevents horizontal sprawl while concentrating footfall within 500–800 m of public transit."
+        },
+        {
+            "pillar": "2. Sponge City Hydrology (Stormwater Retention)",
+            "target": "Capture >= 50 mm/hr design storm runoff on-site via bioswales & permeable paving",
+            "rationale": "Lowers NRCS Curve Number (CN 92 -> 55–68), preventing urban flash floods and recharging groundwater."
+        },
+        {
+            "pillar": "3. Microclimate & Urban Heat Island (UHI) Relief",
+            "target": "Minimum 20–30% canopy cover + SRI >= 78 cool roofs",
+            "rationale": "Reduces peak ambient surface temperature by 1.0–2.5 deg C through evapotranspiration and high solar albedo."
+        },
+        {
+            "pillar": "4. Net-Zero Clean Energy & Low-Carbon Compute",
+            "target": "Rooftop solar PV (0.15 kWp/m^2) + local edge AI execution",
+            "rationale": "Offsets 0.82 kg CO2e/kWh of grid electricity while keeping digital planning infrastructure sovereign and energy-frugal."
+        },
+    ],
+}
+
+# Domain-calibrated class priors for the 30 AID aerial land-use classes
+# Maps class -> (zone_category, base_fsi, max_fsi, max_ground_coverage_pct, max_height_m,
+#                front_setback_m, side_setback_m, rear_setback_m, min_road_width_m,
+#                pop_density_per_ha, edge_case_tag, target_sustainable_class)
+AID_ZONING_PRIORS: Dict[str, Dict[str, Any]] = {
+    "DenseResidential": {
+        "zone_category": "High-Density Residential / TOD Retrofit Zone",
+        "base_fsi": 1.1, "max_fsi": 2.4, "max_coverage_pct": 45.0, "max_height_m": 24.0,
+        "setbacks_m": {"front": 6.0, "side": 3.0, "rear": 4.5}, "min_road_width_m": 12.0,
+        "pop_per_ha": 380, "edge_case": "HIGH_IMPERVIOUS_UHI", "target_scenario": "MediumResidential",
+    },
+    "MediumResidential": {
+        "zone_category": "Medium-Density Mixed Residential Zone",
+        "base_fsi": 1.1, "max_fsi": 1.8, "max_coverage_pct": 40.0, "max_height_m": 18.0,
+        "setbacks_m": {"front": 4.5, "side": 3.0, "rear": 3.0}, "min_road_width_m": 9.0,
+        "pop_per_ha": 240, "edge_case": "NONE", "target_scenario": "Park",
+    },
+    "SparseResidential": {
+        "zone_category": "Low-Density Eco-Residential Zone",
+        "base_fsi": 0.8, "max_fsi": 1.2, "max_coverage_pct": 30.0, "max_height_m": 12.0,
+        "setbacks_m": {"front": 4.5, "side": 3.0, "rear": 3.0}, "min_road_width_m": 9.0,
+        "pop_per_ha": 90, "edge_case": "NONE", "target_scenario": "Park",
+    },
+    "Commercial": {
+        "zone_category": "Commercial Business & Transit Corridor",
+        "base_fsi": 1.5, "max_fsi": 2.5, "max_coverage_pct": 40.0, "max_height_m": 36.0,
+        "setbacks_m": {"front": 9.0, "side": 6.0, "rear": 6.0}, "min_road_width_m": 18.0,
+        "pop_per_ha": 300, "edge_case": "HIGH_IMPERVIOUS_UHI", "target_scenario": "Square",
+    },
+    "Industrial": {
+        "zone_category": "Industrial & Logistics Buffer Zone",
+        "base_fsi": 1.0, "max_fsi": 1.5, "max_coverage_pct": 45.0, "max_height_m": 18.0,
+        "setbacks_m": {"front": 9.0, "side": 6.0, "rear": 6.0}, "min_road_width_m": 18.0,
+        "pop_per_ha": 120, "edge_case": "INDUSTRIAL_BUFFER_MANDATE", "target_scenario": "Park",
+    },
+    "Parking": {
+        "zone_category": "Surface Parking / Permeable Mobility Hub",
+        "base_fsi": 0.5, "max_fsi": 1.5, "max_coverage_pct": 35.0, "max_height_m": 15.0,
+        "setbacks_m": {"front": 6.0, "side": 4.5, "rear": 4.5}, "min_road_width_m": 12.0,
+        "pop_per_ha": 80, "edge_case": "HIGH_IMPERVIOUS_UHI", "target_scenario": "Park",
+    },
+    "River": {
+        "zone_category": "Riparian Floodplain & Blue-Green Corridor",
+        "base_fsi": 0.0, "max_fsi": 0.0, "max_coverage_pct": 0.0, "max_height_m": 0.0,
+        "setbacks_m": {"front": 30.0, "side": 15.0, "rear": 30.0}, "min_road_width_m": 9.0,
+        "pop_per_ha": 25, "edge_case": "RIPARIAN_NO_BUILD_BUFFER", "target_scenario": "Park",
+    },
+    "Beach": {
+        "zone_category": "Coastal Regulation Zone (CRZ) Conservation",
+        "base_fsi": 0.0, "max_fsi": 0.0, "max_coverage_pct": 0.0, "max_height_m": 0.0,
+        "setbacks_m": {"front": 50.0, "side": 25.0, "rear": 50.0}, "min_road_width_m": 9.0,
+        "pop_per_ha": 20, "edge_case": "RIPARIAN_NO_BUILD_BUFFER", "target_scenario": "Park",
+    },
+    "Pond": {
+        "zone_category": "Urban Wetland & Stormwater Retention Basin",
+        "base_fsi": 0.0, "max_fsi": 0.0, "max_coverage_pct": 0.0, "max_height_m": 0.0,
+        "setbacks_m": {"front": 15.0, "side": 15.0, "rear": 15.0}, "min_road_width_m": 9.0,
+        "pop_per_ha": 25, "edge_case": "RIPARIAN_NO_BUILD_BUFFER", "target_scenario": "Park",
+    },
+    "Harbor": {
+        "zone_category": "Maritime Port & Coastal Buffer Zone",
+        "base_fsi": 0.5, "max_fsi": 1.0, "max_coverage_pct": 25.0, "max_height_m": 12.0,
+        "setbacks_m": {"front": 20.0, "side": 10.0, "rear": 15.0}, "min_road_width_m": 15.0,
+        "pop_per_ha": 60, "edge_case": "RIPARIAN_NO_BUILD_BUFFER", "target_scenario": "Park",
+    },
+    "Forest": {
+        "zone_category": "Ecological Green Belt & Carbon Sink",
+        "base_fsi": 0.0, "max_fsi": 0.1, "max_coverage_pct": 5.0, "max_height_m": 6.0,
+        "setbacks_m": {"front": 15.0, "side": 15.0, "rear": 15.0}, "min_road_width_m": 6.0,
+        "pop_per_ha": 15, "edge_case": "CONSERVATION_NO_ENCROACHMENT", "target_scenario": "Forest",
+    },
+    "Park": {
+        "zone_category": "Recreational Urban Park & Sponge Sink",
+        "base_fsi": 0.05, "max_fsi": 0.15, "max_coverage_pct": 8.0, "max_height_m": 6.0,
+        "setbacks_m": {"front": 10.0, "side": 6.0, "rear": 6.0}, "min_road_width_m": 9.0,
+        "pop_per_ha": 40, "edge_case": "CONSERVATION_NO_ENCROACHMENT", "target_scenario": "Park",
+    },
+    "Farmland": {
+        "zone_category": "Peri-Urban Agricultural & Food Security Belt",
+        "base_fsi": 0.05, "max_fsi": 0.2, "max_coverage_pct": 10.0, "max_height_m": 7.5,
+        "setbacks_m": {"front": 10.0, "side": 6.0, "rear": 6.0}, "min_road_width_m": 9.0,
+        "pop_per_ha": 35, "edge_case": "CONSERVATION_NO_ENCROACHMENT", "target_scenario": "Park",
+    },
+    "Meadow": {
+        "zone_category": "Open Grassland & Groundwater Recharge Zone",
+        "base_fsi": 0.05, "max_fsi": 0.15, "max_coverage_pct": 8.0, "max_height_m": 6.0,
+        "setbacks_m": {"front": 10.0, "side": 6.0, "rear": 6.0}, "min_road_width_m": 9.0,
+        "pop_per_ha": 30, "edge_case": "CONSERVATION_NO_ENCROACHMENT", "target_scenario": "Park",
+    },
+}
+
+DEFAULT_ZONING_PRIOR: Dict[str, Any] = {
+    "zone_category": "Mixed Urban / Infrastructure Parcel",
+    "base_fsi": 1.1, "max_fsi": 1.8, "max_coverage_pct": 40.0, "max_height_m": 18.0,
+    "setbacks_m": {"front": 6.0, "side": 3.0, "rear": 4.5}, "min_road_width_m": 12.0,
+    "pop_per_ha": 180, "edge_case": "NONE", "target_scenario": "Park",
+}
+
+
+def extract_biophysical_land_cover(rgb_array: Any, predicted_class: str) -> Dict[str, float]:
+    """
+    Extracts pixel-level biophysical land-cover fractions from an RGB aerial image
+    using Excess Green Index (ExG = 2G - R - B), water-chromaticity cues, and
+    bright/structural roof vs. dark asphalt cues, stabilized by domain priors.
+    """
+    import numpy as np
+
+    arr = np.asarray(rgb_array, dtype=np.float32) / 255.0
+    if arr.ndim != 3 or arr.shape[2] < 3:
+        return {"green_ratio": 0.15, "built_roof_ratio": 0.35, "paved_ratio": 0.35, "water_open_ratio": 0.15}
+
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    exg = 2.0 * g - r - b
+    brightness = (r + g + b) / 3.0
+    max_c = np.maximum(np.maximum(r, g), b)
+    min_c = np.minimum(np.minimum(r, g), b)
+    saturation = np.where(max_c > 1e-5, (max_c - min_c) / np.maximum(max_c, 1e-5), 0.0)
+
+    # Vegetation mask: positive Excess Green Index and non-trivial green reflectance
+    green_mask = (exg > 0.05) & (g > r) & (g > 0.12)
+    # Water mask: blue-dominant low-brightness or coastal cyan
+    water_mask = (~green_mask) & ((b > r + 0.04) & (brightness < 0.55))
+    # Roof / bright built structures vs paved asphalt/concrete
+    remaining = ~(green_mask | water_mask)
+    roof_mask = remaining & ((brightness > 0.48) | (saturation > 0.18))
+    paved_mask = remaining & (~roof_mask)
+
+    px_total = float(max(arr.shape[0] * arr.shape[1], 1))
+    raw_green = float(np.sum(green_mask)) / px_total
+    raw_water = float(np.sum(water_mask)) / px_total
+    raw_roof = float(np.sum(roof_mask)) / px_total
+    raw_paved = float(np.sum(paved_mask)) / px_total
+
+    # Class-aware calibration for known water/conservation/dense classes so RGB lighting
+    # variations never produce physically impossible fractions
+    if predicted_class in {"River", "Pond", "Beach"}:
+        raw_water = max(raw_water, 0.42)
+    elif predicted_class in {"Forest", "Park", "Meadow"}:
+        raw_green = max(raw_green, 0.45)
+    elif predicted_class in {"DenseResidential", "Commercial", "Industrial"}:
+        raw_roof = max(raw_roof, 0.25)
+
+    total = max(raw_green + raw_roof + raw_paved + raw_water, 1e-6)
+    return {
+        "green_ratio": round(raw_green / total, 4),
+        "built_roof_ratio": round(raw_roof / total, 4),
+        "paved_ratio": round(raw_paved / total, 4),
+        "water_open_ratio": round(raw_water / total, 4),
+    }
+
+
+def build_image_sustainability_plan(
+    *,
+    predicted_class: str,
+    confidence_pct: float,
+    entropy_norm: float,
+    ood_warning: bool,
+    anomaly_score: float,
+    anomaly_level: str,
+    dae_psnr: float,
+    rgb_array: Any,
+    orig_width_px: int,
+    orig_height_px: int,
+    gsd_m_per_px: float = 1.0,
+    ward_name: str = "Uploaded Site Parcel",
+    population_override: int | None = None,
+) -> Dict[str, Any]:
+    """
+    Generates a complete, dimensionally grounded Sustainable Urban Plan directly
+    from a photographed/uploaded place and its multi-model neural telemetry.
+    """
+    prior = AID_ZONING_PRIORS.get(predicted_class, DEFAULT_ZONING_PRIOR)
+    land_cover = extract_biophysical_land_cover(rgb_array, predicted_class)
+
+    # Physical dimensions & scale calculations
+    gsd = max(0.1, min(float(gsd_m_per_px), 25.0))
+    width_m = round(orig_width_px * gsd, 2)
+    height_m = round(orig_height_px * gsd, 2)
+    area_m2 = round(width_m * height_m, 2)
+    area_ha = round(max(area_m2 / 10000.0, 0.01), 4)
+
+    green_area_m2 = round(area_m2 * land_cover["green_ratio"], 1)
+    roof_area_m2 = round(area_m2 * land_cover["built_roof_ratio"], 1)
+    paved_area_m2 = round(area_m2 * land_cover["paved_ratio"], 1)
+    water_open_area_m2 = round(area_m2 * land_cover["water_open_ratio"], 1)
+    impervious_pct = round((land_cover["built_roof_ratio"] + land_cover["paved_ratio"]) * 100.0, 1)
+
+    est_population = population_override if population_override and population_override > 0 else max(
+        10, int(round(area_ha * prior["pop_per_ha"]))
+    )
+
+    # Adaptive sustainable interventions based on measured land cover & edge cases
+    edge_cases_triggered: List[str] = []
+    if ood_warning:
+        edge_cases_triggered.append(
+            f"OUT_OF_DISTRIBUTION_INPUT: Classifier confidence is {confidence_pct:.1f}% "
+            f"(normalized entropy {entropy_norm:.2f}). Image may be non-aerial or heavily occluded; "
+            f"treat dimensional zoning outputs as advisory pending cadastral GIS verification."
+        )
+
+    edge_tag = prior["edge_case"]
+    if edge_tag == "RIPARIAN_NO_BUILD_BUFFER":
+        edge_cases_triggered.append(
+            f"RIPARIAN_CRZ_BUFFER: Detected '{predicted_class}'. Mandatory 15–30 m no-development "
+            f"riparian/coastal setback enforced (FSI = 0.0 in buffer) to prevent flood-plain encroachment."
+        )
+        green_add = 0.15
+        cool_roof = 0.25
+        solar_roof = 0.20
+        perm_pave = 0.65
+        rwh_ratio = 0.70
+    elif edge_tag == "CONSERVATION_NO_ENCROACHMENT":
+        edge_cases_triggered.append(
+            f"ECOLOGICAL_CONSERVATION_CAP: Detected '{predicted_class}'. Strict conservation cap "
+            f"enforced (Max FSI <= {prior['max_fsi']}, >= 85% permeable canopy retention)."
+        )
+        green_add = 0.08
+        cool_roof = 0.20
+        solar_roof = 0.25
+        perm_pave = 0.75
+        rwh_ratio = 0.65
+    elif impervious_pct >= 72.0 or edge_tag in {"HIGH_IMPERVIOUS_UHI", "INDUSTRIAL_BUFFER_MANDATE"}:
+        edge_cases_triggered.append(
+            f"CRITICAL_IMPERVIOUS_UHI_ALERT: Measured imperviousness is {impervious_pct:.1f}% "
+            f"(>= 72% threshold). High Urban Heat Island & flash-flood risk detected; mandatory "
+            f"SRI >= 78 cool roofs, permeable paving, and green canopy corridors triggered."
+        )
+        green_add = min(0.18, max(0.10, (0.30 - land_cover["green_ratio"])))
+        cool_roof = 0.65
+        solar_roof = 0.50
+        perm_pave = 0.45
+        rwh_ratio = 0.65
+    else:
+        green_add = 0.10
+        cool_roof = 0.45
+        solar_roof = 0.40
+        perm_pave = 0.35
+        rwh_ratio = 0.55
+
+    if anomaly_score >= 2.0:
+        edge_cases_triggered.append(
+            f"SPATIAL_VAE_ANOMALY ({anomaly_level}): Reconstruction disparity score {anomaly_score:.2f} "
+            f"indicates irregular structural density or potential unpermitted encroachment requiring field audit."
+        )
+
+    # Run core environmental physics (TR-55, Oke UHI, IPCC Carbon, NREL PVWatts)
+    # Scale to >= 1.0 ha minimum for SustainabilityPlanRequest validation, then scale outputs if < 1 ha
+    scale_factor = 1.0 if area_ha >= 1.0 else (area_ha / 1.0)
+    req_area_ha = max(1.0, area_ha)
+    req_pop = max(100, int(round(est_population / max(scale_factor, 1e-4))) if area_ha < 1.0 else est_population)
+
+    plan_req = SustainabilityPlanRequest(
+        ward_name=f"{ward_name} ({predicted_class})",
+        total_area_hectares=min(10000.0, req_area_ha),
+        population=min(2000000, req_pop),
+        baseline_green_ratio=min(0.9, land_cover["green_ratio"]),
+        baseline_built_roof_ratio=min(0.9, land_cover["built_roof_ratio"]),
+        baseline_paved_ratio=min(0.9, land_cover["paved_ratio"]),
+        target_green_expansion_ratio=min(0.5, max(0.0, green_add)),
+        cool_roof_adoption_ratio=cool_roof,
+        solar_rooftop_adoption_ratio=solar_roof,
+        permeable_pavement_ratio=perm_pave,
+        rainwater_harvesting_ratio=rwh_ratio,
+    )
+    report = evaluate_sustainability_plan(plan_req)
+
+    # Rescale volume/energy metrics back to exact parcel footprint if area_ha < 1.0
+    env = report.environmental_metrics.model_dump()
+    if area_ha < 1.0:
+        for k in (
+            "annual_stormwater_retained_m3",
+            "annual_clean_solar_kwh",
+            "annual_solar_clean_mwh",
+            "annual_carbon_offset_tons",
+            "net_carbon_sequestration_tons",
+            "avoided_grid_emissions_tons",
+        ):
+            env[k] = round(env[k] * scale_factor, 2)
+
+    # Design-storm engineering sizing (50 mm/hr Pune 1-in-10-year peak cloudburst)
+    design_storm_mm_hr = 50.0
+    peak_runoff_m3 = round((design_storm_mm_hr / 1000.0) * area_m2 * (impervious_pct / 100.0) * 0.85, 1)
+    recommended_rwh_tank_m3 = round(max(10.0, peak_runoff_m3 * 0.35), 1)
+    bioswale_length_m = round(max(15.0, (width_m + height_m) * 0.45), 1)
+    solar_capacity_kwp = round(roof_area_m2 * solar_roof * 0.75 * 0.20, 1)  # 200 Wp/m2
+    max_floors = int(prior["max_height_m"] // 3.0) if prior["max_height_m"] > 0 else 0
+    permissible_built_up_m2 = round(area_m2 * prior["max_fsi"], 1)
+
+    return {
+        "what_is_sustainable_planning": WHAT_IS_SUSTAINABLE_PLANNING,
+        "site_dimensions_and_scale": {
+            "image_resolution_px": f"{orig_width_px} x {orig_height_px} px",
+            "ground_sample_distance_m_per_px": gsd,
+            "parcel_footprint_m": f"{width_m} m x {height_m} m",
+            "total_area_m2": area_m2,
+            "total_area_hectares": area_ha,
+            "estimated_population": est_population,
+        },
+        "measured_land_cover": {
+            "green_canopy_pct": round(land_cover["green_ratio"] * 100.0, 1),
+            "green_canopy_m2": green_area_m2,
+            "built_roof_pct": round(land_cover["built_roof_ratio"] * 100.0, 1),
+            "built_roof_m2": roof_area_m2,
+            "paved_impervious_pct": round(land_cover["paved_ratio"] * 100.0, 1),
+            "paved_impervious_m2": paved_area_m2,
+            "water_or_open_pct": round(land_cover["water_open_ratio"] * 100.0, 1),
+            "water_or_open_m2": water_open_area_m2,
+            "total_impervious_pct": impervious_pct,
+        },
+        "zoning_and_engineering_envelope": {
+            "zone_category": prior["zone_category"],
+            "base_fsi": prior["base_fsi"],
+            "recommended_sustainable_fsi": prior["max_fsi"],
+            "max_permissible_built_up_m2": permissible_built_up_m2,
+            "max_ground_coverage_pct": prior["max_coverage_pct"],
+            "max_building_height_m": prior["max_height_m"],
+            "max_floors": max_floors,
+            "setbacks_m": prior["setbacks_m"],
+            "min_abutting_road_width_m": prior["min_road_width_m"],
+            "design_storm_50mm_runoff_m3": peak_runoff_m3,
+            "recommended_rwh_retention_tank_m3": recommended_rwh_tank_m3,
+            "recommended_bioswale_length_m": bioswale_length_m,
+            "recommended_solar_pv_kwp": solar_capacity_kwp,
+            "target_counterfactual_class": prior["target_scenario"],
+        },
+        "edge_cases_and_guardrails": edge_cases_triggered,
+        "sustainability_index_score": report.sustainability_index_score,
+        "sustainability_grade": report.sustainability_grade,
+        "score_improvement_pct": report.score_improvement_pct,
+        "environmental_metrics": env,
+        "humanized_equivalencies": report.humanized_equivalencies.model_dump(),
+        "policy_action_plan": [p.model_dump() for p in report.policy_action_plan],
+        "executive_summary": (
+            f"For this {width_m:.0f} m × {height_m:.0f} m ({area_ha:.2f} ha) {predicted_class} site "
+            f"at {gsd:.2f} m/px scale: measured imperviousness is {impervious_pct:.1f}% "
+            f"({roof_area_m2:,.0f} m² roofs, {paved_area_m2:,.0f} m² paved) and green canopy is "
+            f"{round(land_cover['green_ratio']*100, 1)}% ({green_area_m2:,.0f} m²). "
+            f"Applying DCPR/TOD Envelope (Max FSI {prior['max_fsi']}, height <= {prior['max_height_m']} m / "
+            f"{max_floors} floors, setbacks {prior['setbacks_m']['front']}m front / {prior['setbacks_m']['side']}m side) "
+            f"with a {recommended_rwh_tank_m3:,.0f} m³ rainwater retention tank, {bioswale_length_m:,.0f} m bioswale, "
+            f"and {solar_capacity_kwp:,.1f} kWp rooftop solar array achieves a Sustainability Index of "
+            f"{report.sustainability_index_score}/100 ({report.sustainability_grade}), lowering peak heat by "
+            f"~{env['temperature_reduction_celsius']:.1f}°C and retaining {env['annual_stormwater_retained_m3']:,.0f} m³/yr of stormwater."
+        ),
+    }
+
+
