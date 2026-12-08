@@ -52,6 +52,7 @@ COPY --from=builder /root/.local /home/appuser/.local
 COPY backend /app/backend
 COPY outputs /app/outputs
 COPY docs /app/docs
+COPY pune_datasets/pune_ward_spatial_cache.json /app/pune_datasets/pune_ward_spatial_cache.json
 
 # Fail the image build if Git LFS artifacts were not hydrated. Starting a
 # container with pointer files produces a misleadingly healthy HTTP process
