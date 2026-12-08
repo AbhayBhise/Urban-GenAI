@@ -1802,35 +1802,94 @@ def get_privacy():
 
 
 
-def _sample_diffusion_candidates(c_tensor, c_idx, steps, eta):
+def _classify_source_pil(img_pil: Image.Image) -> tuple[str | None, float | None]:
+    """Classify an uploaded PIL image using the frozen 30-class ResNet-18 probe."""
+    if not trans_loaded:
+        return None, None
+    with _MODEL_LOCK:
+        _use_model("transformer")
+        transformer.eval()
+        inp = transformer_transform(img_pil).unsqueeze(0).to(device)
+        with torch.no_grad():
+            probs = F.softmax(transformer(inp), dim=1)[0]
+        idx = int(probs.argmax().item())
+        return AID_CLASSES[idx], float(probs[idx].item())
+
+
+def _sample_diffusion_candidates(
+    c_tensor,
+    c_idx,
+    steps,
+    eta,
+    init_image: torch.Tensor | None = None,
+    strength: float = 0.85,
+    polish_dae: bool = True,
+):
     import random
+    rng = random.SystemRandom()
     with _MODEL_LOCK:
         _use_model("diffusion")
         candidates = []
-        base_seed = random.randint(1000, 999999)
-        candidate_seeds = [base_seed, base_seed + 1, base_seed + 2] if device.type == "cuda" else [base_seed]
-        raw_samples = []
-        diffusion_unet.eval()
-        guide_net = transformer if (not LOW_MEMORY_MODE and trans_loaded and transformer is not None) else None
-        if guide_net is not None:
-            guide_net.eval()
+        base_seed = rng.randint(1000, 999999)
+        batch_n = 3 if LOW_MEMORY_MODE else 4
+        candidate_seeds = [base_seed + i for i in range(batch_n)]
+
+        # Always use frozen 30-class ResNet-18 guidance when available (temporarily loading in low-memory mode).
+        temp_guide = None
+        guide_net = None
+        if trans_loaded:
+            if transformer is not None:
+                guide_net = transformer
+            else:
+                temp_guide = UrbanClassifier(num_classes=ACTIVE_NUM_CLASSES, pretrained=False).to(device)
+                if load_model_if_exists(temp_guide, _CLASSIFIER_CHECKPOINT):
+                    guide_net = temp_guide
+                else:
+                    temp_guide = None
+            if guide_net is not None:
+                guide_net.eval()
+
+        noise_bank = []
         for seed in candidate_seeds:
-            with torch.random.fork_rng(devices=[0] if device.type == "cuda" else []):
-                torch.manual_seed(seed)
-                with torch.no_grad(), torch.amp.autocast(device.type, enabled=False):
-                    candidate = diffusion_model.ddim_sample(
-                        (1, 3, 128, 128),
-                        c_tensor,
-                        steps=steps,
-                        eta=eta,
-                        classifier=guide_net,
-                        classifier_guidance_scale=0.025 if guide_net is not None else 0.0,
-                    ).float()
-            raw_samples.append((seed, candidate.detach().cpu()))
+            g = torch.Generator(device="cpu").manual_seed(seed)
+            noise_bank.append(torch.randn((1, 3, 128, 128), generator=g))
+        init_noise = torch.cat(noise_bank, dim=0).to(device)
+
+        diffusion_unet.eval()
+        c_batch = c_tensor.expand(batch_n).to(device)
+        init_batch = init_image.expand(batch_n, -1, -1, -1).to(device) if init_image is not None else None
+
+        with torch.no_grad(), torch.amp.autocast(device.type, enabled=False):
+            torch.manual_seed(base_seed)
+            raw_batch = diffusion_model.ddim_sample(
+                (batch_n, 3, 128, 128),
+                c_batch,
+                steps=steps,
+                eta=eta,
+                classifier=guide_net,
+                classifier_guidance_scale=0.025 if guide_net is not None else 0.0,
+                init_image=init_batch,
+                strength=strength if init_batch is not None else 1.0,
+                init_noise=init_noise,
+            ).float().detach().cpu()
+
+        if temp_guide is not None:
+            del temp_guide
+            guide_net = None
+            gc.collect()
+
+        if polish_dae and ae_loaded:
+            _use_model("ae")
+            ae.eval()
+            with torch.no_grad():
+                raw_batch = ae(raw_batch.to(device)).clamp(-1.0, 1.0).detach().cpu()
+
         if LOW_MEMORY_MODE and trans_loaded:
             _use_model("transformer")
-        for seed, candidate in raw_samples:
-            scored = score_diffusion_candidate(candidate.to(device), c_idx)
+        if transformer is not None:
+            transformer.eval()
+        for seed, candidate in zip(candidate_seeds, raw_batch):
+            scored = score_diffusion_candidate(candidate.unsqueeze(0).to(device), c_idx)
             scored["seed"] = seed
             candidates.append(scored)
         return candidates
@@ -1839,22 +1898,47 @@ def _sample_diffusion_candidates(c_tensor, c_idx, steps, eta):
 @app.post("/infer/diffusion", dependencies=GUARDED)
 @limiter.limit(RATE_LIMIT)
 async def infer_diffusion(request: Request, file: UploadFile | None = File(None),
-                          class_name: str = Form(...), steps: int = Form(50),
-                          eta: float = Form(0.0)):
+                          class_name: str = Form(...), steps: int = Form(35),
+                          eta: float = Form(0.0), mode: str = Form("auto"),
+                          strength: float = Form(0.85), polish_dae: bool = Form(True)):
     if not refresh_diffusion_checkpoint():
         raise HTTPException(status_code=503, detail="Conditional DDPM checkpoint (outputs/aid_results/ddpm_best_seed42.pth) is unavailable.")
     if not trans_loaded:
         raise HTTPException(status_code=503, detail="ResNet-18 probe unavailable; target-class verification required.")
     if class_name not in AID_CLASSES:
         raise HTTPException(status_code=400, detail=f"Unknown AID class {class_name}")
+
+    req_mode = (mode or "auto").strip().lower()
+    if req_mode not in {"auto", "sdedit", "noise"}:
+        raise HTTPException(status_code=400, detail="mode must be 'auto', 'sdedit', or 'noise'")
+
+    init_tensor = None
+    source_class_name = None
+    source_class_confidence = None
     if file is not None:
-        _ = await read_image_upload(file)
+        img_pil = await read_image_upload(file)
+        if req_mode != "noise":
+            init_tensor = ae_transform(img_pil).unsqueeze(0)
+            source_class_name, source_class_confidence = await asyncio.to_thread(_classify_source_pil, img_pil)
+    elif req_mode == "sdedit":
+        raise HTTPException(status_code=400, detail="An input aerial tile is required for SDEdit image transformation.")
+
     c_idx = AID_CLASSES.index(class_name)
     c_tensor = torch.tensor([c_idx], device=device)
     steps = max(5, min(int(steps), 100))
     eta = max(0.0, min(float(eta), 1.0))
+    strength = max(0.35, min(float(strength), 1.0))
 
-    candidates = await asyncio.to_thread(_sample_diffusion_candidates, c_tensor, c_idx, steps, eta)
+    candidates = await asyncio.to_thread(
+        _sample_diffusion_candidates,
+        c_tensor,
+        c_idx,
+        steps,
+        eta,
+        init_tensor,
+        strength,
+        bool(polish_dae),
+    )
 
     valid_candidates = [
         item for item in candidates
@@ -1871,14 +1955,26 @@ async def infer_diffusion(request: Request, file: UploadFile | None = File(None)
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=92)
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    active_mode = "sdedit" if init_tensor is not None else "noise"
+    polish_note = " + U-Net DAE cleanup" if (polish_dae and ae_loaded) else ""
+    cond_desc = (
+        f"SDEdit img2img (strength={strength:.2f}) + ResNet-18 guided DDIM-{steps}{polish_note}"
+        if active_mode == "sdedit"
+        else f"Class-conditional ResNet-18 guided DDIM-{steps} from Gaussian noise{polish_note}"
+    )
     return {
         "image": f"data:image/jpeg;base64,{b64}",
         "class_name": class_name,
         "class_index": c_idx,
         "steps": steps,
         "eta": eta,
+        "mode": active_mode,
+        "strength": round(strength, 2) if active_mode == "sdedit" else 1.0,
+        "dae_polished": bool(polish_dae and ae_loaded),
+        "source_class_name": source_class_name,
+        "source_class_confidence": source_class_confidence,
         "precision": "fp32",
-        "conditioning_mode": f"class-conditional DDIM-{steps} generation in pure FP32 from Gaussian noise",
+        "conditioning_mode": cond_desc,
         "verified_class_name": selected["verified_class_name"],
         "verified_class_confidence": selected["verified_class_confidence"],
         "target_class_confidence": selected["target_class_confidence"],

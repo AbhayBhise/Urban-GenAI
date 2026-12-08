@@ -173,7 +173,8 @@ class DDPM(nn.Module):
                     classifier: nn.Module | None = None,
                     classifier_guidance_scale: float = 0.0,
                     init_image: torch.Tensor | None = None,
-                    strength: float = 1.0) -> torch.Tensor:
+                    strength: float = 1.0,
+                    init_noise: torch.Tensor | None = None) -> torch.Tensor:
         """Fast DDIM sampling from noise with optional classifier guidance."""
         device = self.betas.device
         b = shape[0]
@@ -188,9 +189,10 @@ class DDPM(nn.Module):
             img = self.q_sample(
                 init_image.to(device),
                 torch.full((b,), start_t, device=device, dtype=torch.long),
+                noise=init_noise.to(device) if init_noise is not None else None,
             )
         else:
-            img = torch.randn(shape, device=device)
+            img = init_noise.to(device) if init_noise is not None else torch.randn(shape, device=device)
         
         for i, t in enumerate(times):
             t_batch = torch.full((b,), t, device=device, dtype=torch.long)

@@ -152,23 +152,38 @@ class TestUrbanGenAIE2E(unittest.TestCase):
         self.assertEqual(bad.status_code, 400, "Legacy UCMerced class must be rejected with 400")
 
     def test_06_diffusion_ddim50_pure_fp32_and_invalid_class_rejection(self):
+        # 1) SDEdit transformation mode with uploaded tile
         t0 = time.perf_counter()
         res = self.client.post(
             "/infer/diffusion",
             files={"file": ("aid_tile.jpg", self.aid_tile_bytes, "image/jpeg")},
-            data={"class_name": "Park", "steps": "25", "eta": "0.0"},
+            data={"class_name": "Park", "steps": "25", "eta": "0.0", "mode": "sdedit", "strength": "0.85"},
         )
         ms = (time.perf_counter() - t0) * 1000
         self.assertEqual(res.status_code, 200, res.text)
         data = res.json()
         self.assertIn("image", data)
+        self.assertEqual(data["mode"], "sdedit")
         self.assertEqual(data["class_name"], "Park")
         self.assertIn(data["verified_class_name"], api.AID_CLASSES)
+        self.assertGreaterEqual(data["candidates_evaluated"], 3)
+        self.assertIsNotNone(data.get("source_class_name"))
         self.assertIsNotNone(data.get("selected_seed"))
         print(
-            f"[PASS] DDPM /infer/diffusion (Park, steps=25): verified={data['verified_class_name']} "
-            f"({data['verified_class_confidence']*100:.1f}%), {ms:.1f} ms"
+            f"[PASS] DDPM /infer/diffusion SDEdit (Park, steps=25): {data['source_class_name']} -> "
+            f"{data['verified_class_name']} ({data['verified_class_confidence']*100:.1f}%), {ms:.1f} ms"
         )
+
+        # 2) Pure noise class-conditional mode (no file upload required)
+        res_noise = self.client.post(
+            "/infer/diffusion",
+            data={"class_name": "Airport", "steps": "20", "eta": "0.0", "mode": "noise"},
+        )
+        self.assertEqual(res_noise.status_code, 200, res_noise.text)
+        ndata = res_noise.json()
+        self.assertEqual(ndata["mode"], "noise")
+        self.assertIsNone(ndata.get("source_class_name"))
+        self.assertGreaterEqual(ndata["candidates_evaluated"], 3)
 
         bad = self.client.post(
             "/infer/diffusion",
