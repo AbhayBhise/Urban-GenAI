@@ -13,6 +13,7 @@
 \usepackage{array}
 \usepackage{url}
 \usepackage{hyperref}
+\IfFileExists{flushend.sty}{\usepackage{flushend}}{}
 
 \graphicspath{{figures/}{docs/figures/}}
 
@@ -39,45 +40,28 @@
 \def\IEEEbibitemsep{-1.5pt plus 0.2pt}
 
 \begin{document}
+\raggedbottom
 
 \title{A Budget-Matched Comparative Study of Edge-Trainable Generative Models for Aerial Scene Restoration, Synthesis, and Planning Text}
 
-\author{\IEEEauthorblockN{Abhay Bhise}
-\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
-\textit{MIT Academy of Engineering}\\
-Pune, India \\
-bhiseabhay890@gmail.com}
-\and
-\IEEEauthorblockN{Disha Satpute}
-\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
-\textit{MIT Academy of Engineering}\\
-Pune, India \\
-dishasatpute44@gmail.com}
-\and
-\IEEEauthorblockN{Vaishnavi Phad}
-\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
-\textit{MIT Academy of Engineering}\\
-Pune, India \\
-phadvaishnavi1905@gmail.com}
-\and
-\IEEEauthorblockN{Vedant Ingle}
-\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
-\textit{MIT Academy of Engineering}\\
-Pune, India \\
-vedantingle05@gmail.com}
-\and
-\IEEEauthorblockN{Savita Mane}
-\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
-\textit{MIT Academy of Engineering}\\
-Pune, India \\
-savita.mane@mitaoe.ac.in}
-\and
-\IEEEauthorblockN{Pramod D. Ganjewar}
-\IEEEauthorblockA{\textit{Dept. of Computer Engineering} \\
-\textit{MIT Academy of Engineering}\\
-Pune, India \\
-pdganjewar@mitaoe.ac.in}
-}
+\newcommand{\au}[2]{%
+\begin{tabular}[t]{@{}c@{}}
+{\large #1}\\[1pt]
+\small\textit{Dept. of Computer Engineering}\\
+\small\textit{MIT Academy of Engineering}\\
+\small Pune, India\\[1pt]
+\small #2
+\end{tabular}}
+
+\author{%
+\begin{tabular}{@{}*{3}{>{\centering\arraybackslash}p{0.32\textwidth}}@{}}
+\au{Abhay Bhise}{202402040016@mitaoe.ac.in} &
+\au{Disha Satpute}{202402040019@mitaoe.ac.in} &
+\au{Vaishnavi Phad}{202402040006@mitaoe.ac.in}\\ \addlinespace[10pt]
+\au{Vedant Ingle}{202402040031@mitaoe.ac.in} &
+\au{Savita Mane}{savita.mane@mitaoe.ac.in} &
+\au{Pramod Ganjewar}{pdganjewar@mitaoe.ac.in}
+\end{tabular}}
 
 \maketitle
 
@@ -96,14 +80,20 @@ Municipal agencies face four localized operational challenges: sensor transmissi
 
 To address this gap, this paper presents a controlled multi-model empirical benchmark of five edge-trainable generative paradigms on a single consumer GPU (NVIDIA GeForce RTX 4050 Laptop GPU, 6\,GB VRAM, 50\,W TGP). Following comparative multi-model evaluation methodologies established in educational resource synthesis~\cite{mane2026edugen} and image colorization~\cite{mane2026colorization}, we formulate four explicit contributions: (1)~\textit{Controlled Cross-Family Benchmark}: we evaluate five model families (U-Net DAE, Spatial $\beta$-VAE, Projection cDCGAN, Conditional DDPM/DDIM-50, and character sequence models) under a matched 100-epoch, batch-size-32 protocol (21,900 optimization steps) across three random seeds on identical 70/15/15 class-stratified splits of the Aerial Image Dataset (AID); (2)~\textit{Fidelity and Representation Analysis}: we measure restoration under Gaussian noise ($\sigma = 0.15$ in $[-1, 1]$), quantify the extent to which skip connections in Spatial $\beta$-VAE collapse latent manifold morphing toward linear pixel blending, and evaluate class-conditional aerial parcel generation using Kernel and Fr\'echet Inception Distances; (3)~\textit{Independent Semantic Auditing}: we evaluate synthetic tiles using an independently trained frozen ResNet-18 classifier probe, pairing generative evaluation with a discriminative check~\cite{he2016deep,mane2026unified} to determine whether generated tiles display class-identifiable features beyond statistical textural matching; and (4)~\textit{Hardware Footprint and Sequence Memorization Profiling}: we provide continuous NVML telemetry measuring runtime, active power, cumulative energy consumption, and per-tile inference latency, while auditing character language models for statutory template memorization.
 
-\section{Related Work}
-\textit{Autoencoding and Latent Manifolds}: Convolutional U-Net architectures~\cite{ronneberger2015u} preserve high-frequency spatial details via skip connections. While deep transformers such as SwinIR~\cite{liang2021swinir} and HAT~\cite{chen2023activating} leverage windowed self-attention, lightweight convolutional baselines remain essential for low-power edge deployment. Denoising autoencoders~\cite{vincent2008extracting} learn noise-invariant projections from corrupted inputs, while Variational Autoencoders (VAEs)~\cite{kingma2013auto} introduce probabilistic latent bottlenecks. The $\beta$-VAE framework~\cite{higgins2017beta} balances fidelity against latent disentanglement through KL weight $\beta$.
+\section{Literature Review}
+Remote sensing generative modeling spans four primary research directions: optical signal restoration, variational latent representation, adversarial/diffusion scene synthesis, and domain-specific sequence modeling.
 
-\textit{Adversarial and Diffusion Synthesis}: Generative Adversarial Networks (GANs)~\cite{radford2015unsupervised} formulate synthesis as a minimax game, with conditional variants (cGAN)~\cite{mirza2014conditional} steering class generation. While gradient penalties~\cite{gulrajani2017improved} and adaptive data augmentation~\cite{karras2020training} stabilize adversarial training, edge systems prioritize throughput. Spectral Normalization~\cite{miyato2018spectral} enforces Lipschitz continuity on discriminators, while projection mechanisms~\cite{miyato2018cgans} integrate class embeddings. Denoising Diffusion Probabilistic Models (DDPM)~\cite{ho2020denoising} generate samples via iterative noise reversal, matching GAN fidelity~\cite{dhariwal2021diffusion}, while Denoising Diffusion Implicit Models (DDIM)~\cite{song2020denoising} accelerate inference via non-Markovian deterministic sampling.
+\subsection{Optical Restoration and Geospatial Foundation Models}
+Classical autoencoding and convolutional U-Net architectures~\cite{ronneberger2015u} preserve fine spatial boundaries by bridging encoder and decoder stages via skip connections. Denoising Autoencoders (DAEs)~\cite{vincent2008extracting} learn noise-invariant reconstructions from perturbed inputs. While windowed self-attention transformers such as SwinIR~\cite{liang2021swinir} and HAT~\cite{chen2023activating} achieve strong super-resolution and denoising benchmarks, their high parameter counts and quadratic attention overhead limit deployment on 6\,GB consumer GPUs. Similarly, geospatial foundation models such as SatMAE~\cite{cong2022satmae} and Prithvi~\cite{jakubik2023foundation} learn rich multi-spectral representations across Sentinel and Landsat streams, yet require multi-GPU datacenter infrastructure that is unavailable in local municipal offices.
 
-\textit{Sequence Modeling for Planning Directives}: Transformer sequence models~\cite{vaswani2017attention,radford2019language} model complex token dependencies via self-attention mechanisms. Recurrent neural networks such as LSTMs~\cite{hochreiter1997long} provide lightweight sequence modeling baselines for resource-constrained edge systems.
+\subsection{Variational Manifolds and Unsupervised Anomaly Detection}
+Variational Autoencoders (VAEs)~\cite{kingma2013auto} replace deterministic bottlenecks with probabilistic latent distributions regularized toward an isotropic Gaussian prior. Higgins et al.~\cite{higgins2017beta} introduced $\beta$-VAE to balance reconstruction fidelity against latent disentanglement via KL weighting $\beta$. In spatial anomaly detection, reconstruction probability~\cite{an2015variational} and adversarial autoencoders (GANomaly)~\cite{akcay2018ganomaly} rank out-of-distribution inputs by measuring reconstruction residuals. However, standard 1D bottlenecks lose 2D coordinate adjacency, whereas adding strong skip connections can inadvertently bypass the latent bottleneck during interpolation.
 
-\textit{Multi-Model Comparative Frameworks}: Comparative multi-model frameworks have been investigated for educational synthesis~\cite{mane2026edugen}, generative image colorization~\cite{mane2026colorization}, and unified synthetic creation and detection~\cite{mane2026unified}. In biomedical imaging, generative models have been evaluated for synthetic data augmentation in clinical classification~\cite{kharkate2026skingen}. As summarized in Table~\ref{tab:literature}, existing remote-sensing studies benchmark isolated architectures on datacenter infrastructure without matched budgets or hardware telemetry. This work provides an empirical benchmark evaluating established generative paradigms on remote-sensing imagery under matched compute constraints on consumer hardware.
+\subsection{Adversarial and Diffusion Aerial Synthesis}
+Generative Adversarial Networks (GANs)~\cite{radford2015unsupervised} synthesize imagery via minimax optimization, extended to class-conditioned generation by Mirza and Osindero~\cite{mirza2014conditional}. To mitigate training instability and mode collapse, WGAN-GP~\cite{gulrajani2017improved} enforces gradient penalties, StyleGAN2-ADA~\cite{karras2020training} applies adaptive augmentation for limited data, Spectral Normalization~\cite{miyato2018spectral} constrains discriminator Lipschitz constants, and projection discriminators~\cite{miyato2018cgans} inject class embeddings via inner products. More recently, Denoising Diffusion Probabilistic Models (DDPMs)~\cite{ho2020denoising} have surpassed GANs in distributional coverage~\cite{dhariwal2021diffusion}, while Denoising Diffusion Implicit Models (DDIMs)~\cite{song2020denoising} accelerate sampling via deterministic non-Markovian trajectories. Remote-sensing diffusion frameworks—including RSDiff~\cite{sebaq2023rsdiff}, CRS-Diff~\cite{tang2024crsdiff}, DiffusionSat~\cite{khanna2024diffusionsat}, and broader surveys~\cite{liu2024diffusion}—achieve photorealistic synthesis, but rely on high-VRAM compute clusters rather than budget-matched edge hardware.
+
+\subsection{Sequence Modeling and Comparative Multi-Model Benchmarks}
+Autoregressive Transformers~\cite{vaswani2017attention,radford2019language} and recurrent LSTMs~\cite{hochreiter1997long} model structured text generation, though small-corpus statutory text risks verbatim template memorization. Recent multi-model comparative studies—including EduGen~\cite{mane2026edugen}, generative image colorization~\cite{mane2026colorization}, unified synthetic creation and detection~\cite{mane2026unified}, and clinical synthetic augmentation~\cite{kharkate2026skingen}—demonstrate the value of evaluating multiple generative families under shared protocols. As summarized in Table~\ref{tab:literature}, prior remote-sensing studies evaluate isolated models without matched compute budgets, independent classifier probing, or continuous hardware energy logging.
 
 \begin{table}[!t]
 \caption{Comparative Overview of Related Generative Frameworks}
@@ -114,18 +104,20 @@ To address this gap, this paper presents a controlled multi-model empirical benc
 \renewcommand{\arraystretch}{1.1}
 \begin{tabularx}{\columnwidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X c c@{}}
 \toprule
-\textbf{Study} & \textbf{Domain} & \textbf{Model Families} & \textbf{Matched} & \textbf{Energy} \\
+\textbf{Study} & \textbf{Domain / Focus} & \textbf{Model Families} & \textbf{Matched} & \textbf{Energy} \\
 \midrule
-SatMAE~\cite{cong2022satmae} & Multi-spectral & Transformer AE & No & No \\
+SatMAE~\cite{cong2022satmae} & Multi-spectral Earth obs. & Masked Transformer AE & No & No \\
 Prithvi~\cite{jakubik2023foundation} & HLS Geospatial & Foundation ViT & No & No \\
-RSDiff~\cite{sebaq2023rsdiff} & RSICD Aerial & Latent Diffusion & No & No \\
-DiffusionSat~\cite{khanna2024diffusionsat} & Multi-sensor & Diffusion Found. & No & No \\
-SwinIR~\cite{liang2021swinir} & Restoration & Swin Restorer & No & No \\
-\textbf{This Work} & Aerial + Text & DAE/VAE/GAN/DDPM & \textbf{Yes} & \textbf{Yes} \\
+RSDiff~\cite{sebaq2023rsdiff} & RSICD Aerial text-to-img & Latent Diffusion & No & No \\
+CRS-Diff~\cite{tang2024crsdiff} & Controllable remote sens. & Conditional Diffusion & No & No \\
+DiffusionSat~\cite{khanna2024diffusionsat} & Multi-sensor satellite & Diffusion Foundation & No & No \\
+SwinIR~\cite{liang2021swinir} & Image restoration & Swin Transformer & No & No \\
+EduGen~\cite{mane2026edugen} & Multi-modal synthesis & VAE/GAN/Diff/LLM & Yes & No \\
+\textbf{This Work} & AID Aerial + Policy Text & DAE/VAE/GAN/DDPM/LM & \textbf{Yes} & \textbf{Yes} \\
 \bottomrule
 \end{tabularx}
 \vspace{2pt}
-\raggedright\scriptsize Note: Matched denotes uniform training epochs, batch size, and seeds across families. Telemetry denotes continuous active power and energy measurement.\par
+\raggedright\scriptsize Note: \textit{Matched} denotes uniform training epochs, batch size, and seeds across families. \textit{Energy} denotes continuous NVML active power and Wh logging.\par
 \end{table}
 
 \section{Proposed Methodology}
@@ -256,7 +248,7 @@ All vision models are trained across seeds 42, 43, and 44 for 100 epochs (21,900
 \section{Empirical Evaluation and Results}
 
 \subsection{Image Restoration and Clean Reconstruction (Tasks 1 and 2)}
-Table~\ref{tab:restoration} and Fig.~\ref{fig:recon_manifold} summarize held-out evaluations across the 1,498 test tiles. On Task 1 (denoising under additive noise $\sigma=0.15$), U-Net DAE improves PSNR from $22.57$\,dB to $30.70 \pm 0.06$\,dB ($+8.13$\,dB gain) and SSIM from $0.6473$ to $0.9160 \pm 0.0006$ with a median GPU latency of $5.93$\,ms (IQR: $0.95$\,ms) per tile. Fig.~\ref{fig:recon_manifold}(a) presents qualitative restoration across 6 distinct held-out categories, illustrating noise attenuation and structural recovery from perturbed inputs.
+Table~\ref{tab:restoration} and Fig.~\ref{fig:recon_manifold} summarize held-out evaluations across the 1,498 test tiles, while Fig.~\ref{fig:restoration_bar} shows the quantitative PSNR and SSIM gains with $\pm$std error bars across all three seeds. On Task 1 (denoising under additive noise $\sigma=0.15$), U-Net DAE improves PSNR from $22.57$\,dB to $30.70 \pm 0.06$\,dB ($+8.13$\,dB gain) and SSIM from $0.6473$ to $0.9160 \pm 0.0006$ with a median GPU latency of $5.93$\,ms (IQR: $0.95$\,ms) per tile. Fig.~\ref{fig:recon_manifold}(a) presents qualitative restoration across 6 distinct held-out categories, illustrating noise attenuation and structural recovery from perturbed inputs.
 
 On Task 2 (clean reconstruction), Spatial $\beta$-VAE achieves $33.29 \pm 0.85$\,dB PSNR and $0.9724 \pm 0.0026$ SSIM with $D_{\text{KL}} = 45.44 \pm 1.95$\,nats at $7.01$\,ms (IQR: $1.43$\,ms) median GPU latency. Because Task 1 evaluates noise inversion while Task 2 measures clean autoencoding, their numerical metrics assess distinct objectives. Examining latent interpolation in Fig.~\ref{fig:recon_manifold}(b) reveals that traversing the latent code produces transitions that closely mirror a direct linear pixel blend: 16-channel lateral skip connections pass high-frequency spatial features around the $64\times 8\times 8$ latent bottleneck.
 
@@ -285,6 +277,13 @@ Spatial $\beta$-VAE & $33.29$ & $0.9724$ & $0.000475$ & $7.01$ \\
 \raggedright\scriptsize Note: Noisy input evaluated at $\sigma=0.15$ in $[-1,1]$. Second line reports sample std ($\text{ddof}=1$) or latency median (IQR). Evaluated on 1,498 test tiles across 3 seeds on an NVIDIA RTX 4050 GPU.\par
 \end{table}
 
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/fig_aid_restoration_bar.pdf}
+\caption{Quantitative restoration and clean reconstruction comparison (Tasks 1 \& 2) across 1,498 held-out AID test tiles (3 seeds, $\pm$std error bars).}
+\label{fig:restoration_bar}
+\end{figure*}
+
 \subsection{Class-Conditional Aerial Synthesis (Task 3)}
 \begin{table}[!t]
 \caption{Class-Conditional Synthesis Benchmark (Task 3)}
@@ -311,17 +310,24 @@ Cond. DDIM-50 & $\mathbf{0.1002}$ & $\mathbf{163.47}$ & $\mathbf{18.60}$ & $656.
 
 Table~\ref{tab:synthesis} and Fig.~\ref{fig:gen_comp} compare Projection cDCGAN (15.80\,M parameters) against Conditional DDPM/DDIM-50 (2.80\,M parameters) under the uniform 100-epoch budget (21,900 optimization steps). DDIM-50 obtains lower Inception KID ($0.1002 \pm 0.0005$ vs. $0.1294 \pm 0.0132$) and lower FID ($163.47 \pm 1.09$ vs. $222.82 \pm 5.61$) than cDCGAN. Absolute FID scores reflect training from scratch on $128\times 128$ resolution tiles without external pretraining, evaluated against the 1,498 test images using 1,500 generated samples.
 
-Evaluating class discrimination via the frozen ResNet-18 probe yields $15.91 \pm 4.35\%$ for cDCGAN and $18.60 \pm 0.52\%$ for DDIM-50 (where random chance across 30 categories is $3.33\%$, and real test tiles reach $96.73\%$). Because these ranges remain low relative to real accuracy, neither generative model synthesizes reliably class-recognizable parcels. Visual inspection in Fig.~\ref{fig:gen_comp} reflects these measurements: cDCGAN samples (Fig.~\ref{fig:gen_comp}(a)) show coarse color distributions and macro-level land patches with limited structural resolution; DDIM-50 samples (Fig.~\ref{fig:gen_comp}(b)) display finer spatial variation and sharper textural transitions, though complex parcel geometry remains challenging. In inference speed, cDCGAN achieves single-pass generation at a median of $3.71$\,ms (IQR: $1.40$\,ms) per tile on GPU, whereas 50-step DDIM requires $656.24$\,ms (IQR: $75.00$\,ms) per tile ($176.9\times$ latency difference).
+Evaluating class discrimination via the frozen ResNet-18 probe yields $15.91 \pm 4.35\%$ for cDCGAN and $18.60 \pm 0.52\%$ for DDIM-50 (where random chance across 30 categories is $3.33\%$, and real test tiles reach $96.73\%$). Fig.~\ref{fig:synth_tradeoff} shows both the $176.9\times$ inference speed-versus-FID trade-off and the semantic recognition gap against real test tiles. Because these ranges remain low relative to real accuracy, neither generative model synthesizes reliably class-recognizable parcels. Visual inspection in Fig.~\ref{fig:gen_comp} reflects these measurements: cDCGAN samples (Fig.~\ref{fig:gen_comp}(a)) show coarse color distributions and macro-level land patches with limited structural resolution; DDIM-50 samples (Fig.~\ref{fig:gen_comp}(b)) display finer spatial variation and sharper textural transitions, though complex parcel geometry remains challenging. In inference speed, cDCGAN achieves single-pass generation at a median of $3.71$\,ms (IQR: $1.40$\,ms) per tile on GPU, whereas 50-step DDIM requires $656.24$\,ms (IQR: $75.00$\,ms) per tile ($176.9\times$ latency difference).
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.90\columnwidth]{figures/fig2_generative_comparison.pdf}
+\includegraphics[width=0.98\columnwidth]{figures/fig2_generative_comparison.pdf}
 \caption{Class-conditional aerial parcel generation ($128\times 128$) across all 30 AID scene categories (indexed 0--29 above tiles alphabetically from Airport to Viaduct) under matched 100-epoch budget: (a) Projection cDCGAN; (b) Conditional DDIM-50.}
 \label{fig:gen_comp}
 \end{figure}
 
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/fig_aid_synthesis_tradeoff.pdf}
+\caption{Synthesis trade-offs on AID (Task 3): (a) GPU inference latency vs. FID/KID showing the $176.9\times$ speed gap; (b) frozen ResNet-18 probe recognition highlighting the semantic gap against real test tiles ($96.73\%$).}
+\label{fig:synth_tradeoff}
+\end{figure*}
+
 \subsection{Document-Split Planning Text (Task 4)}
-Table~\ref{tab:text} summarizes sequence modeling benchmarks across the 43 held-out test documents ($24,456$ characters). The 1-layer CharLSTM attains $0.0914 \pm 0.0011$ cross-entropy ($1.096 \pm 0.001$ perplexity), yielding lower perplexity than the 4-layer MiniGPT ($0.1071 \pm 0.0013$ cross-entropy, $1.113 \pm 0.001$ perplexity). Both neural models outperform the 5-gram baseline ($0.3737$ cross-entropy) and bigram baseline ($2.3007$ cross-entropy). In structural format validation, MiniGPT generates valid recommendation bullet structures in $19.0 \pm 1.0$ out of 20 test prompts ($95.0\%$). However, lexical analysis indicates that 100\% (173/173) of recommendation bullet sentences in test documents appear verbatim within training documents under different ward identifiers. Low perplexity in both models reflects memorization of repetitive regulatory templates rather than generalizable planning reasoning.
+Table~\ref{tab:text} summarizes sequence modeling benchmarks across the 43 held-out test documents ($24,456$ characters), and Fig.~\ref{fig:text_ppl} shows the perplexity and bits-per-character reductions from $n$-gram baselines to neural sequence models. The 1-layer CharLSTM attains $0.0914 \pm 0.0011$ cross-entropy ($1.096 \pm 0.001$ perplexity), yielding lower perplexity than the 4-layer MiniGPT ($0.1071 \pm 0.0013$ cross-entropy, $1.113 \pm 0.001$ perplexity). Both neural models outperform the 5-gram baseline ($0.3737$ cross-entropy) and bigram baseline ($2.3007$ cross-entropy). In structural format validation, MiniGPT generates valid recommendation bullet structures in $19.0 \pm 1.0$ out of 20 test prompts ($95.0\%$). However, lexical analysis indicates that 100\% (173/173) of recommendation bullet sentences in test documents appear verbatim within training documents under different ward identifiers. Low perplexity in both models reflects memorization of repetitive regulatory templates rather than generalizable planning reasoning.
 
 \begin{table}[!t]
 \caption{Planning Text Sequence Modeling Benchmark (Task 4)}
@@ -349,8 +355,15 @@ MiniGPT (4L) & $3.23$\,M & $0.1071$ & $1.113$ & $0.1546$ \\
 \raggedright\scriptsize Note: Evaluated on 43 held-out test documents ($24,456$ chars). Second line reports sample std ($\text{ddof}=1$). Template format pass: MiniGPT achieves $19.0 \pm 1.0 / 20$ ($95.0\%$). BPC denotes bits-per-character.\par
 \end{table}
 
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/fig_aid_text_perplexity.pdf}
+\caption{Planning text sequence modeling benchmarks (Task 4) across 43 held-out statutory documents comparing $n$-gram baselines against CharLSTM and MiniGPT.}
+\label{fig:text_ppl}
+\end{figure*}
+
 \subsection{Hardware Telemetry and Computational Footprint}
-Table~\ref{tab:hardware} reports continuous NVML hardware logging across all training runs. Runtime and average power varied across seeds, but cumulative training energy remained consistent: $6.89 \pm 0.37$\,Wh for U-Net AE and $7.48 \pm 1.20$\,Wh for Spatial $\beta$-VAE, compared to $62.75 \pm 0.06$\,Wh for cDCGAN and $94.71 \pm 13.10$\,Wh for Conditional DDPM. Text sequence models completed 1,000 optimization steps with minimal footprint ($0.11 \pm 0.02$\,Wh for CharLSTM and $0.72 \pm 0.02$\,Wh for MiniGPT).
+Table~\ref{tab:hardware} reports continuous NVML hardware logging across all training runs, while Fig.~\ref{fig:energy_pareto} shows the comparative cumulative training energy (Wh) and wall-clock runtime across all seven models. Runtime and average power varied across seeds, but cumulative training energy remained consistent: $6.89 \pm 0.37$\,Wh for U-Net AE and $7.48 \pm 1.20$\,Wh for Spatial $\beta$-VAE, compared to $62.75 \pm 0.06$\,Wh for cDCGAN and $94.71 \pm 13.10$\,Wh for Conditional DDPM. Text sequence models completed 1,000 optimization steps with minimal footprint ($0.11 \pm 0.02$\,Wh for CharLSTM and $0.72 \pm 0.02$\,Wh for MiniGPT).
 
 \begin{table}[!t]
 \caption{Empirical Hardware Telemetry Across Evaluated Models}
@@ -377,6 +390,13 @@ ResNet-18 Probe & 50 ep & $23.13$ & $25.67$ & $9.90$ \\
 \raggedright\scriptsize Note: Continuous NVML logging at 0.5\,s intervals across 3 seeds on an NVIDIA GeForce RTX 4050 Laptop GPU (50\,W TGP). ResNet-18 probe trained once.\par
 \end{table}
 
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/fig_aid_energy_pareto.pdf}
+\caption{NVML hardware energy (Wh, $\pm$std) and wall-clock training runtime (min) across all evaluated models on an NVIDIA RTX 4050 Laptop GPU.}
+\label{fig:energy_pareto}
+\end{figure*}
+
 \section{Discussion}
 \textit{Distributional Scores vs. Classifier Probing}: A marked divergence emerges between feature metrics and semantic recognition. Conditional DDIM-50 achieves lower KID ($0.1002$ vs. $0.1294$) and FID ($163.47$ vs. $222.82$) than Projection cDCGAN, indicating closer Inception feature alignment. However, audited by the frozen ResNet-18 probe, DDIM-50 achieves $18.60 \pm 0.52\%$ recognition and cDCGAN attains $15.91 \pm 4.35\%$, both low relative to clean test accuracy ($96.73\%$, with random chance at $3.33\%$). This indicates that under edge training horizons from scratch, reverse diffusion prioritizes local textural patterns over globally coherent parcel layouts.
 
@@ -388,7 +408,23 @@ ResNet-18 Probe & 50 ep & $23.13$ & $25.67$ & $9.90$ \\
 Local edge execution preserves data sovereignty by avoiding external transmission of municipal records. However, several limitations must be acknowledged: (1) AID imagery, while representing multi-source Google Earth acquisitions across disparate global urban and rural topographies, is evaluated at $128\times 128$ resolution, omitting fine sub-meter parcel boundary details required for micro-zoning; (2) Spatial $\beta$-VAE skip connections bypass latent representations during morphing; (3) patch anomaly ranking via global reconstruction error yields near-chance AUROC ($0.6340 \pm 0.0110$), indicating that global MSE cannot substitute for localized structural anomaly detection; and (4) generated planning text provides formatted regulatory drafts that require expert legal verification.
 
 \section{Conclusion}
-Under a matched 100-epoch edge budget across three random seeds, generative models exhibit distinct trade-offs: U-Net DAE delivers reliable restoration ($+8.13$\,dB PSNR gain at $5.93$\,ms latency), while Spatial $\beta$-VAE clean reconstruction ($33.29$\,dB) is dominated by lateral skip connections during latent morphing. Conditional DDIM-50 achieves lower KID and FID than Projection cDCGAN ($0.1002$ vs. $0.1294$ KID; $163.47$ vs. $222.82$ FID), but requires $176.9\times$ higher latency ($656.24$\,ms vs. $3.71$\,ms); both fail to achieve high recognition under a classifier probe ($18.60\%$ and $15.91\%$). Sequence models achieve low perplexity by memorizing repetitive statutory templates. Future work will investigate synthetic parcels as data augmentation for classification following clinical paradigms~\cite{kharkate2026skingen}, extend horizons to multi-spectral foundation models~\cite{jakubik2023foundation}, and evaluate classifier-free guidance.
+This study benchmarked five edge-trainable generative model families under a uniform 100-epoch budget (21,900 steps) across three random seeds on a single 6\,GB consumer GPU. Our empirical metrics clearly separate which models are deployment-ready at the edge and which remain inadequate:
+
+\noindent\textbf{Best-Performing Edge Models:}
+\begin{itemize}\setlength{\topsep}{2pt}\setlength{\itemsep}{1.5pt}\setlength{\parsep}{0pt}
+    \item \textit{U-Net DAE (Strongest Overall):} Delivers reliable optical restoration under $\sigma=0.15$ noise, improving PSNR by $+8.13$\,dB (to $30.70 \pm 0.06$\,dB) and SSIM to $0.9160 \pm 0.0006$ at $5.93$\,ms latency and only $6.89$\,Wh training energy.
+    \item \textit{ResNet-18 Evaluation Probe:} Serves as a highly accurate semantic auditor on held-out aerial tiles ($96.73\%$ test accuracy, $0.9659$ Macro F1, $9.90$\,Wh).
+    \item \textit{Spatial $\beta$-VAE (Strong Reconstruction Only):} Achieves $33.29 \pm 0.85$\,dB PSNR and $0.9724$ SSIM at $7.01$\,ms latency ($7.48$\,Wh), making it effective for clean compression, though 16-channel skip connections bypass the latent bottleneck during interpolation ($34.09$\,dB vs. linear pixel blends).
+\end{itemize}
+
+\noindent\textbf{Underperforming / Not Yet Adequate Models:}
+\begin{itemize}\setlength{\topsep}{2pt}\setlength{\itemsep}{1.5pt}\setlength{\parsep}{0pt}
+    \item \textit{Projection cDCGAN:} Offers the fastest synthesis ($3.71$\,ms), but suffers from poor distributional quality ($222.82$ FID, $0.1294$ KID), boundary blurring, and weak class recognizability ($15.91\%$ probe accuracy).
+    \item \textit{Conditional DDIM-50:} Outperforms cDCGAN in feature alignment ($163.47$ FID, $0.1002$ KID), yet requires $176.9\times$ higher inference latency ($656.24$\,ms) and the highest training energy ($94.71$\,Wh), while still yielding low semantic recognition ($18.60\%$ vs. $96.73\%$ real).
+    \item \textit{CharLSTM \& MiniGPT (On Small Statutory Text):} Although both achieve low test perplexity ($1.096$ and $1.113$), $100\%$ (173/173) of test bullet lines appear verbatim in training templates—indicating template memorization rather than generalizable planning reasoning.
+\end{itemize}
+
+\noindent In summary, lightweight skip-connected restoration networks are immediately practical for consumer edge hardware, whereas from-scratch 100-epoch GAN and diffusion models remain insufficient for high-precision, class-faithful aerial parcel synthesis. Future work will explore synthetic parcels for classifier data augmentation~\cite{kharkate2026skingen}, extend to multi-spectral foundation backbones~\cite{jakubik2023foundation}, and evaluate classifier-free guidance with bottleneck-preserving latent regularizers.
 
 \section*{Acknowledgment}
 The authors thank the Department of Computer Engineering at MIT Academy of Engineering, Pune, India, for providing computational facilities and experimental workstation access. Reproducible training scripts and checkpoints are maintained in the project repository.

@@ -368,7 +368,23 @@ class TestUrbanGenAIE2E(unittest.TestCase):
         self.assertIn("cdcgan", data["scenarios"])
         self.assertIn("sustainable_plan", data)
         self.assertIn("minigpt_policy", data)
+        self.assertIn("spatial_3d_grid", data)
+        self.assertEqual(data["spatial_3d_grid"]["grid_size"], 16)
+        self.assertIn("flow_steps", data)
         print(f"[PASS] End-to-End /pipeline/sustainable-plan (fast): {ms:.1f} ms")
+
+        r_samples = self.client.get("/3d/samples")
+        self.assertEqual(r_samples.status_code, 200)
+        samples = r_samples.json().get("samples", [])
+        self.assertGreater(len(samples), 0)
+        r_3d = self.client.post(
+            "/infer/3d",
+            data={"sample_name": samples[0]["name"], "gsd_m_per_px": "1.0", "scenario_mode": "fast", "grid_size": "20"},
+        )
+        self.assertEqual(r_3d.status_code, 200, r_3d.text)
+        d3 = r_3d.json()
+        self.assertEqual(d3["spatial_3d_grid"]["grid_size"], 20)
+        print(f"[PASS] 3D Digital Twin /infer/3d ({samples[0]['name']}): grid=20x20")
 
 
 if __name__ == "__main__":

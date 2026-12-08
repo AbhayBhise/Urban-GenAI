@@ -63,7 +63,7 @@ from rag_pipeline import PUNE_STATS, query_rag
 from sustainability import (
     SustainabilityPlanRequest, SustainabilityReport,
     evaluate_sustainability_plan, get_pune_ward_baselines,
-    build_image_sustainability_plan,
+    build_image_sustainability_plan, extract_spatial_grid_3d,
 )
 from pune_spatial import list_pune_wards, compute_pune_ward_spatial_metrics
 from report_pdf import build_sustainability_pdf_bytes
@@ -2709,36 +2709,27 @@ def _make_anomaly_heatmap_b64(clean_x: torch.Tensor, recon_x: torch.Tensor) -> s
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-@app.post("/pipeline/sustainable-plan", dependencies=GUARDED)
-@limiter.limit(RATE_LIMIT)
-async def run_end_to_end_sustainable_plan(
-    request: Request,
-    file: UploadFile = File(...),
-    gsd_m_per_px: float = Form(1.0),
-    ward_name: str = Form("Uploaded Site Parcel"),
-    scenario_mode: str = Form("fast"),
-    population: int | None = Form(None),
-):
-    """
-    End-to-End Image-to-Sustainable-Plan Pipeline:
-    Ingests an uploaded place photograph / satellite tile and orchestrates all 6 neural
-    architectures (DAE -> ResNet-18 -> Spatial beta-VAE -> cDCGAN/DDIM -> Biophysical &
-    Dimensional Physics -> MiniGPT) with full edge-case and OOD handling.
-    """
+async def _execute_sustainable_pipeline(
+    rgb_img: Image.Image,
+    gsd_m_per_px: float = 1.0,
+    ward_name: str = "Uploaded Site Parcel",
+    scenario_mode: str = "fast",
+    population: int | None = None,
+    grid_size: int = 16,
+) -> dict:
+    """Core 6-model image-to-sustainable-plan & 3D Digital Twin orchestrator."""
     import numpy as np
 
     t_start = time.time()
-    img = await read_image_upload(file)
-    orig_w, orig_h = img.size
+    orig_w, orig_h = rgb_img.size
     if orig_w < 16 or orig_h < 16:
         raise HTTPException(
             status_code=422,
             detail=f"Image resolution ({orig_w}x{orig_h}) is too small for spatial feature extraction (minimum 16x16 px).",
         )
 
-    rgb_img = img.convert("RGB")
-    rgb_arr = np.asarray(rgb_img, dtype=np.float32)
-    if float(np.std(rgb_arr)) < 2.0:
+    site_rgb_128 = np.asarray(rgb_img.resize((128, 128), Image.Resampling.BILINEAR), dtype=np.uint8)
+    if float(np.std(site_rgb_128.astype(np.float32))) < 2.0:
         raise HTTPException(
             status_code=422,
             detail="Uploaded image has near-zero spatial variance (blank or solid-color frame). Please upload a valid aerial or site photograph.",
@@ -2754,6 +2745,7 @@ async def run_end_to_end_sustainable_plan(
         with _MODEL_LOCK:
             if not ae_loaded:
                 raise HTTPException(status_code=503, detail="U-Net Denoising Autoencoder checkpoint is not loaded.")
+            t_dae0 = time.time()
             _use_model("ae")
             clean_x = ae_transform(rgb_img).unsqueeze(0).to(device)
             noisy_x = add_noise(clean_x)
@@ -2761,12 +2753,14 @@ async def run_end_to_end_sustainable_plan(
                 ae_recon = ae(noisy_x)
                 ae_mse = F.mse_loss(ae_recon, clean_x).item()
                 ae_psnr = 10.0 * math.log10(4.0 / ae_mse) if ae_mse > 0 else 100.0
+            dae_ms = round((time.time() - t_dae0) * 1000.0, 1)
 
             restored_np = ((ae_recon[0].permute(1, 2, 0).detach().cpu().numpy() * 0.5 + 0.5).clip(0, 1) * 255.0).astype(np.uint8)
             restored_pil = Image.fromarray(restored_np)
 
             if not trans_loaded:
                 raise HTTPException(status_code=503, detail="ResNet-18 Territorial Classifier checkpoint is not loaded.")
+            t_cls0 = time.time()
             _use_model("transformer")
             cls_in = transformer_transform(restored_pil).unsqueeze(0).to(device)
             with torch.no_grad():
@@ -2775,6 +2769,7 @@ async def run_end_to_end_sustainable_plan(
                 top_probs, top_idx = probs.topk(5)
                 entropy = -torch.sum(probs * torch.log(probs.clamp(min=1e-9))).item()
                 entropy_norm = round(entropy / math.log(len(AID_CLASSES)), 4)
+            cls_ms = round((time.time() - t_cls0) * 1000.0, 1)
 
             predictions = [
                 {"class": AID_CLASSES[idx.item()], "confidence": round(prob.item() * 100.0, 2)}
@@ -2786,6 +2781,7 @@ async def run_end_to_end_sustainable_plan(
 
             if not vae_loaded:
                 raise HTTPException(status_code=503, detail="Spatial beta-VAE checkpoint is not loaded.")
+            t_vae0 = time.time()
             _use_model("vae")
             vae_in = vae_transform(restored_pil).unsqueeze(0).to(device)
             with torch.no_grad():
@@ -2796,24 +2792,33 @@ async def run_end_to_end_sustainable_plan(
 
             kl_total, kl_per_dim = kl_divergence(mu, logvar)
             anomaly_score_raw, anomaly_level_raw, anomaly_pct_raw, anomaly_reason_raw = score_anomaly(vae_mse)
-            anomaly_score = anomaly_score_raw if anomaly_score_raw is not None else 0.0
+            anomaly_score = anomaly_score_raw
             anomaly_level = anomaly_level_raw or "Unavailable"
-            anomaly_pct_diff = anomaly_pct_raw if anomaly_pct_raw is not None else 0.0
+            anomaly_pct_diff = anomaly_pct_raw
             anomaly_reason = anomaly_reason_raw or "Anomaly baseline not available in current runtime."
             anomaly_heatmap_b64 = _make_anomaly_heatmap_b64(vae_in, vae_recon)
+            vae_residual_map = torch.abs(vae_in[0] - vae_recon[0]).mean(dim=0).detach().cpu().numpy()
+            spatial_3d_grid = extract_spatial_grid_3d(
+                site_rgb_128,
+                grid_size=max(8, min(int(grid_size), 24)),
+                vae_residual=vae_residual_map,
+            )
+            vae_ms = round((time.time() - t_vae0) * 1000.0, 1)
+
+            orig_b64 = f"data:image/jpeg;base64,{tensor_to_b64(clean_x[0])}"
             noisy_b64 = f"data:image/jpeg;base64,{tensor_to_b64(noisy_x[0])}"
             dae_b64 = f"data:image/jpeg;base64,{tensor_to_b64(ae_recon[0])}"
             vae_b64 = f"data:image/jpeg;base64,{tensor_to_b64(display_vae_recon[0])}"
         return (
-            ae_mse, ae_psnr, predictions, predicted_class, top1_conf, entropy_norm, ood_warning,
+            ae_mse, ae_psnr, dae_ms, predictions, predicted_class, top1_conf, entropy_norm, ood_warning, cls_ms,
             vae_mse, kl_total, kl_per_dim, anomaly_score, anomaly_level, anomaly_pct_diff, anomaly_reason,
-            anomaly_heatmap_b64, noisy_b64, dae_b64, vae_b64,
+            anomaly_heatmap_b64, spatial_3d_grid, vae_ms, orig_b64, noisy_b64, dae_b64, vae_b64,
         )
 
     (
-        ae_mse, ae_psnr, predictions, predicted_class, top1_conf, entropy_norm, ood_warning,
+        ae_mse, ae_psnr, dae_ms, predictions, predicted_class, top1_conf, entropy_norm, ood_warning, cls_ms,
         vae_mse, kl_total, kl_per_dim, anomaly_score, anomaly_level, anomaly_pct_diff, anomaly_reason,
-        anomaly_heatmap_b64, noisy_b64, dae_b64, vae_b64,
+        anomaly_heatmap_b64, spatial_3d_grid, vae_ms, orig_b64, noisy_b64, dae_b64, vae_b64,
     ) = await asyncio.to_thread(_run_stages_1_to_3)
 
     # 4. Stage 4: Biophysical Land-Cover + Dimensional Engineering + Physics Plan
@@ -2825,7 +2830,7 @@ async def run_end_to_end_sustainable_plan(
         anomaly_score=anomaly_score,
         anomaly_level=anomaly_level,
         dae_psnr=ae_psnr,
-        rgb_array=np.asarray(rgb_img.resize((128, 128), Image.Resampling.BILINEAR)),
+        rgb_array=site_rgb_128,
         orig_width_px=orig_w,
         orig_height_px=orig_h,
         gsd_m_per_px=gsd_val,
@@ -2836,7 +2841,7 @@ async def run_end_to_end_sustainable_plan(
     target_idx = AID_CLASSES.index(target_scenario) if target_scenario in AID_CLASSES else 0
 
     # 5. Stage 5: Counterfactual Sustainable Scenario Synthesis (cDCGAN &/or DDIM)
-    scenarios: Dict[str, Any] = {"target_class": target_scenario}
+    scenarios: dict = {"target_class": target_scenario}
     if mode in {"fast", "both"} and gan_loaded:
         def _run_gan_stage():
             with _MODEL_LOCK:
@@ -2869,9 +2874,6 @@ async def run_end_to_end_sustainable_plan(
                 "method": "20-Step Deterministic DDIM (FP32)",
             }
 
-    # Do not report a successful sustainable-plan run when the requested
-    # counterfactual renderer was unavailable.  A plan without its requested
-    # scenario image is an incomplete result, not a valid fallback.
     if mode == "fast" and "cdcgan" not in scenarios:
         raise HTTPException(status_code=503, detail="cDCGAN checkpoint is unavailable; fast scenario synthesis cannot be completed.")
     if mode == "photorealistic" and "ddim" not in scenarios:
@@ -2911,11 +2913,69 @@ async def run_end_to_end_sustainable_plan(
         minigpt_directive = await asyncio.to_thread(_run_gpt_stage)
 
     total_ms = round((time.time() - t_start) * 1000.0, 1)
+    dim_info = plan_payload["site_dimensions_and_scale"]
+    lc_info = plan_payload["measured_land_cover"]
+    zon_info = plan_payload["zoning_and_engineering_envelope"]
+    flow_steps = [
+        {
+            "step": 1,
+            "stage": "Image Ingestion & GSD Scale",
+            "status": "ok",
+            "detail": f"{orig_w}×{orig_h} px @ {gsd_val:.1f} m/px → {dim_info['parcel_footprint_m']} ({dim_info['total_area_hectares']} ha)",
+        },
+        {
+            "step": 2,
+            "stage": "U-Net DAE Signal Restoration",
+            "status": "ok",
+            "latency_ms": dae_ms,
+            "detail": f"Restored σ=0.15 noise to {round(ae_psnr, 2)} dB PSNR (MSE {round(ae_mse, 5)})",
+        },
+        {
+            "step": 3,
+            "stage": "ResNet-18 Zoning & OOD Gate",
+            "status": "warn" if ood_warning else "ok",
+            "latency_ms": cls_ms,
+            "detail": (
+                f"{predicted_class} ({top1_conf:.1f}%, H={entropy_norm:.2f}) — "
+                + ("OOD advisory flagged" if ood_warning else f"Assigned {zon_info['zone_category']}")
+            ),
+        },
+        {
+            "step": 4,
+            "stage": "Spatial β-VAE & 3D Relief Grid",
+            "status": "ok",
+            "latency_ms": vae_ms,
+            "detail": (
+                f"{spatial_3d_grid['grid_size']}×{spatial_3d_grid['grid_size']} 3D grid · KL {round(kl_total, 1)} nats · "
+                f"Green {lc_info['green_canopy_pct']}% / Roof {lc_info['built_roof_pct']}%"
+            ),
+        },
+        {
+            "step": 5,
+            "stage": "Counterfactual & DCPR 3D Massing",
+            "status": "ok",
+            "detail": (
+                f"Target {target_scenario} · Height ≤ {zon_info['max_building_height_m']}m "
+                f"({zon_info['max_floors']}F) · FSI {zon_info['recommended_sustainable_fsi']}"
+            ),
+        },
+        {
+            "step": 6,
+            "stage": "Sustainability Physics & MiniGPT",
+            "status": "ok",
+            "detail": (
+                f"MSI {plan_payload['sustainability_index_score']}/100 ({plan_payload['sustainability_grade']}) · "
+                f"RWH {zon_info['recommended_rwh_retention_tank_m3']} m³"
+            ),
+        },
+    ]
 
     return {
         "status": "success",
         "pipeline_latency_ms": total_ms,
+        "flow_steps": flow_steps,
         "visuals": {
+            "original": orig_b64,
             "noisy_input": noisy_b64,
             "dae_restored": dae_b64,
             "vae_reconstructed": vae_b64,
@@ -2934,16 +2994,115 @@ async def run_end_to_end_sustainable_plan(
                 "mse": round(vae_mse, 6),
                 "kl_total": round(kl_total, 2),
                 "kl_per_dim": round(kl_per_dim, 4),
-                "anomaly_score": round(anomaly_score, 3),
+                "anomaly_score": round(anomaly_score, 3) if anomaly_score is not None else None,
                 "anomaly_level": anomaly_level,
-                "anomaly_percent_diff": round(anomaly_pct_diff, 1),
+                "anomaly_percent_diff": round(anomaly_pct_diff, 1) if anomaly_pct_diff is not None else None,
                 "anomaly_reason": anomaly_reason,
             },
         },
         "scenarios": scenarios,
         "minigpt_policy": minigpt_directive,
         "sustainable_plan": plan_payload,
+        "spatial_3d_grid": spatial_3d_grid,
     }
+
+
+@app.post("/pipeline/sustainable-plan", dependencies=GUARDED)
+@limiter.limit(RATE_LIMIT)
+async def run_end_to_end_sustainable_plan(
+    request: Request,
+    file: UploadFile = File(...),
+    gsd_m_per_px: float = Form(1.0),
+    ward_name: str = Form("Uploaded Site Parcel"),
+    scenario_mode: str = Form("fast"),
+    population: int | None = Form(None),
+):
+    """
+    End-to-End Image-to-Sustainable-Plan Pipeline:
+    Ingests an uploaded place photograph / satellite tile and orchestrates all 6 neural
+    architectures (DAE -> ResNet-18 -> Spatial beta-VAE -> cDCGAN/DDIM -> Biophysical &
+    Dimensional Physics -> MiniGPT) with full edge-case and OOD handling.
+    """
+    img = await read_image_upload(file)
+    return await _execute_sustainable_pipeline(
+        rgb_img=img.convert("RGB"),
+        gsd_m_per_px=gsd_m_per_px,
+        ward_name=ward_name,
+        scenario_mode=scenario_mode,
+        population=population,
+        grid_size=16,
+    )
+
+
+def _list_builtin_3d_samples() -> list[dict[str, str]]:
+    sample_dir = os.path.join(_BACKEND_DIR, "sample_tiles")
+    items: list[dict[str, str]] = []
+    if os.path.isdir(sample_dir):
+        for fname in sorted(os.listdir(sample_dir)):
+            if fname.lower().endswith((".jpg", ".jpeg", ".png")):
+                label = fname.rsplit(".", 1)[0].replace("_", " ").title()
+                items.append({"name": fname, "label": label})
+    return items
+
+
+@app.get("/3d/samples")
+def get_3d_samples():
+    """Return built-in satellite tiles available for immediate 3D Digital Twin synthesis."""
+    return {"samples": _list_builtin_3d_samples()}
+
+
+@app.get("/3d/sample/{sample_name}")
+def get_3d_sample_image(sample_name: str):
+    """Serve a built-in satellite tile safely from backend/sample_tiles."""
+    safe_name = os.path.basename(sample_name)
+    if safe_name != sample_name or not safe_name.lower().endswith((".jpg", ".jpeg", ".png")):
+        raise HTTPException(status_code=400, detail="Invalid sample tile name.")
+    sample_path = os.path.join(_BACKEND_DIR, "sample_tiles", safe_name)
+    if not os.path.isfile(sample_path):
+        raise HTTPException(status_code=404, detail="Sample tile not found.")
+    media_type = "image/png" if safe_name.lower().endswith(".png") else "image/jpeg"
+    with open(sample_path, "rb") as f:
+        return Response(content=f.read(), media_type=media_type, headers={"X-Sample-Name": safe_name})
+
+
+@app.post("/infer/3d", dependencies=GUARDED)
+@limiter.limit(RATE_LIMIT)
+async def infer_3d_digital_twin(
+    request: Request,
+    file: UploadFile | None = File(default=None),
+    sample_name: str | None = Form(default=None),
+    gsd_m_per_px: float = Form(1.0),
+    ward_name: str = Form("3D Digital Twin Parcel"),
+    scenario_mode: str = Form("fast"),
+    population: int | None = Form(default=None),
+    grid_size: int = Form(20),
+):
+    """
+    Dedicated 3D Urban Digital Twin Inference Endpoint:
+    Generates a full 20x20 biophysical 3D massing grid, Spatial VAE 3D anomaly surface,
+    DCPR zoning envelope, all 6 model visuals, and MiniGPT policy brief from either
+    an uploaded image or a built-in satellite tile.
+    """
+    if file is not None and (file.filename or file.content_type):
+        img = (await read_image_upload(file)).convert("RGB")
+    elif sample_name:
+        safe_name = os.path.basename(sample_name)
+        sample_path = os.path.join(_BACKEND_DIR, "sample_tiles", safe_name)
+        if not os.path.isfile(sample_path):
+            raise HTTPException(status_code=404, detail=f"Built-in sample '{safe_name}' not found.")
+        with Image.open(sample_path) as raw_sample:
+            img = raw_sample.convert("RGB")
+    else:
+        raise HTTPException(status_code=422, detail="Provide either an image upload or sample_name.")
+
+    return await _execute_sustainable_pipeline(
+        rgb_img=img,
+        gsd_m_per_px=gsd_m_per_px,
+        ward_name=ward_name,
+        scenario_mode=scenario_mode,
+        population=population,
+        grid_size=grid_size,
+    )
 
 
 @app.get("/aid/benchmark")

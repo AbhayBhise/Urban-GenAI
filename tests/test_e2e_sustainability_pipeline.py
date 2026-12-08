@@ -6,6 +6,7 @@ import numpy as np
 from backend.sustainability import (
     WHAT_IS_SUSTAINABLE_PLANNING,
     extract_biophysical_land_cover,
+    extract_spatial_grid_3d,
     build_image_sustainability_plan,
 )
 
@@ -77,3 +78,34 @@ def test_ood_and_anomaly_guardrails_trigger_cleanly():
     assert "CRITICAL_IMPERVIOUS_UHI_ALERT" in guardrails
     assert plan["zoning_and_engineering_envelope"]["recommended_rwh_retention_tank_m3"] > 0
     assert plan["zoning_and_engineering_envelope"]["recommended_bioswale_length_m"] > 0
+
+
+def test_spatial_grid_3d_extraction_and_none_anomaly_guard():
+    rgb = np.zeros((128, 128, 3), dtype=np.uint8)
+    rgb[:64, :64, :] = [220, 220, 220]   # bright roof quadrant (code 2)
+    rgb[64:, 64:, :] = [30, 180, 40]     # green canopy quadrant (code 1)
+    residual = np.zeros((128, 128), dtype=np.float32)
+    residual[:32, :32] = 0.8
+
+    grid = extract_spatial_grid_3d(rgb, grid_size=16, vae_residual=residual)
+    assert grid["grid_size"] == 16
+    assert len(grid["land_cover_grid"]) == 16
+    assert len(grid["land_cover_grid"][0]) == 16
+    assert grid["land_cover_grid"][0][0] == 2
+    assert grid["land_cover_grid"][15][15] == 1
+    assert grid["anomaly_grid"][0][0] > 0.5
+
+    plan = build_image_sustainability_plan(
+        predicted_class="Commercial",
+        confidence_pct=88.0,
+        entropy_norm=0.2,
+        ood_warning=False,
+        anomaly_score=None,
+        anomaly_level=None,
+        dae_psnr=30.2,
+        rgb_array=rgb,
+        orig_width_px=128,
+        orig_height_px=128,
+        gsd_m_per_px=1.0,
+    )
+    assert plan["sustainability_index_score"] > 0

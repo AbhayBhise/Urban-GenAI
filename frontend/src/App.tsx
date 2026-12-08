@@ -19,6 +19,7 @@ import {
   X,
   Presentation,
   Menu,
+  Box,
 } from 'lucide-react';
 import { apiFetch } from './lib/api';
 import InferenceTrace from './components/InferenceTrace';
@@ -52,6 +53,7 @@ const Glossary = lazy(() => import('./pages/Glossary'));
 const FutureScope = lazy(() => import('./pages/FutureScope'));
 const SystemArchitecture = lazy(() => import('./pages/SystemArchitecture'));
 const Poster = lazy(() => import('./pages/Poster'));
+const DigitalTwin3D = lazy(() => import('./pages/DigitalTwin3D'));
 
 // Architecture Deep-Dive Pages
 const VAEArchitecture = lazy(() => import('./pages/VAEArchitecture'));
@@ -74,6 +76,7 @@ const PRELOAD_MAP: Partial<Record<ViewType, () => Promise<any>>> = {
   datasets: () => import('./pages/DatasetExplorer'),
   system: () => import('./pages/SystemInformation'),
   poster: () => import('./pages/Poster'),
+  '3d-view': () => import('./pages/DigitalTwin3D'),
 };
 
 const preloadView = (view: ViewType) => {
@@ -502,6 +505,7 @@ export default function App() {
       title: 'WORKSPACE & REFERENCE',
       items: [
         { id: 'landing' as ViewType, label: 'Home Dashboard', icon: Sparkles },
+        { id: '3d-view' as ViewType, label: '3D Digital Twin', icon: Box, badge: '3D' },
         { id: 'poster' as ViewType, label: 'Academic Poster', icon: Presentation },
         { id: 'glossary' as ViewType, label: 'Urban AI Glossary', icon: BookOpen, badge: 'Glossary' },
         { id: 'system-architecture' as ViewType, label: 'System Architecture', icon: Layers },
@@ -608,6 +612,8 @@ export default function App() {
         return <FutureScope />;
       case 'poster':
         return <Poster />;
+      case '3d-view':
+        return <DigitalTwin3D />;
       default:
         return <Landing onEnter={(v) => setActiveView(v as ViewType)} />;
     }

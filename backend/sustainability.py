@@ -904,6 +904,25 @@ DEFAULT_ZONING_PRIOR: Dict[str, Any] = {
 }
 
 
+def _compute_biophysical_masks(arr: Any) -> tuple[Any, Any, Any, Any, Any]:
+    """Compute pixel-level green, water, roof, paved masks and brightness from normalized [0, 1] RGB."""
+    import numpy as np
+
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    exg = 2.0 * g - r - b
+    brightness = (r + g + b) / 3.0
+    max_c = np.maximum(np.maximum(r, g), b)
+    min_c = np.minimum(np.minimum(r, g), b)
+    saturation = np.where(max_c > 1e-5, (max_c - min_c) / np.maximum(max_c, 1e-5), 0.0)
+
+    green_mask = (exg > 0.05) & (g > r) & (g > 0.12)
+    water_mask = (~green_mask) & ((b > r + 0.04) & (brightness < 0.55))
+    remaining = ~(green_mask | water_mask)
+    roof_mask = remaining & ((brightness > 0.48) | (saturation > 0.18))
+    paved_mask = remaining & (~roof_mask)
+    return green_mask, water_mask, roof_mask, paved_mask, brightness
+
+
 def extract_biophysical_land_cover(rgb_array: Any, predicted_class: str) -> Dict[str, float]:
     """
     Extracts pixel-level biophysical land-cover fractions from an RGB aerial image
@@ -916,21 +935,7 @@ def extract_biophysical_land_cover(rgb_array: Any, predicted_class: str) -> Dict
     if arr.ndim != 3 or arr.shape[2] < 3:
         return {"green_ratio": 0.15, "built_roof_ratio": 0.35, "paved_ratio": 0.35, "water_open_ratio": 0.15}
 
-    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
-    exg = 2.0 * g - r - b
-    brightness = (r + g + b) / 3.0
-    max_c = np.maximum(np.maximum(r, g), b)
-    min_c = np.minimum(np.minimum(r, g), b)
-    saturation = np.where(max_c > 1e-5, (max_c - min_c) / np.maximum(max_c, 1e-5), 0.0)
-
-    # Vegetation mask: positive Excess Green Index and non-trivial green reflectance
-    green_mask = (exg > 0.05) & (g > r) & (g > 0.12)
-    # Water mask: blue-dominant low-brightness or coastal cyan
-    water_mask = (~green_mask) & ((b > r + 0.04) & (brightness < 0.55))
-    # Roof / bright built structures vs paved asphalt/concrete
-    remaining = ~(green_mask | water_mask)
-    roof_mask = remaining & ((brightness > 0.48) | (saturation > 0.18))
-    paved_mask = remaining & (~roof_mask)
+    green_mask, water_mask, roof_mask, paved_mask, _ = _compute_biophysical_masks(arr)
 
     px_total = float(max(arr.shape[0] * arr.shape[1], 1))
     raw_green = float(np.sum(green_mask)) / px_total
@@ -956,14 +961,94 @@ def extract_biophysical_land_cover(rgb_array: Any, predicted_class: str) -> Dict
     }
 
 
+def extract_spatial_grid_3d(
+    rgb_array: Any,
+    grid_size: int = 16,
+    vae_residual: Any = None,
+) -> Dict[str, Any]:
+    """
+    Downsample biophysical land-cover masks and optional Spatial VAE residual map
+    into a compact grid_size x grid_size representation for interactive 3D extrusion.
+    Cell codes: 0 = paved/road, 1 = green/canopy, 2 = built/roof, 3 = water/open.
+    """
+    import numpy as np
+
+    arr = np.asarray(rgb_array, dtype=np.float32) / 255.0
+    if arr.ndim != 3 or arr.shape[2] < 3:
+        zeros = [[0] * grid_size for _ in range(grid_size)]
+        return {"grid_size": grid_size, "land_cover_grid": zeros, "elevation_weights": zeros, "anomaly_grid": zeros}
+
+    green_mask, water_mask, roof_mask, paved_mask, brightness = _compute_biophysical_masks(arr)
+    h, w = arr.shape[0], arr.shape[1]
+
+    res_arr = None
+    if vae_residual is not None:
+        res_arr = np.asarray(vae_residual, dtype=np.float32)
+        if res_arr.ndim == 2 and res_arr.size > 0:
+            p99 = float(np.percentile(res_arr, 99.0))
+            res_arr = np.clip(res_arr / max(p99, 1e-5), 0.0, 1.0)
+        else:
+            res_arr = None
+
+    land_cover_grid: List[List[int]] = []
+    elevation_weights: List[List[float]] = []
+    anomaly_grid: List[List[float]] = []
+
+    for r_idx in range(grid_size):
+        y0 = int(r_idx * h / grid_size)
+        y1 = max(y0 + 1, int((r_idx + 1) * h / grid_size))
+        lc_row: List[int] = []
+        el_row: List[float] = []
+        an_row: List[float] = []
+        for c_idx in range(grid_size):
+            x0 = int(c_idx * w / grid_size)
+            x1 = max(x0 + 1, int((c_idx + 1) * w / grid_size))
+            counts = (
+                int(np.sum(paved_mask[y0:y1, x0:x1])),
+                int(np.sum(green_mask[y0:y1, x0:x1])),
+                int(np.sum(roof_mask[y0:y1, x0:x1])),
+                int(np.sum(water_mask[y0:y1, x0:x1])),
+            )
+            cell_cls = int(max(range(4), key=lambda i: counts[i]))
+            lc_row.append(cell_cls)
+
+            cell_bright = float(np.mean(brightness[y0:y1, x0:x1]))
+            if cell_cls == 2:
+                el_row.append(round(0.45 + 0.55 * min(1.0, cell_bright), 3))
+            elif cell_cls == 1:
+                el_row.append(round(0.25 + 0.35 * (1.0 - min(1.0, cell_bright)), 3))
+            else:
+                el_row.append(0.0)
+
+            if res_arr is not None:
+                ry0 = int(r_idx * res_arr.shape[0] / grid_size)
+                ry1 = max(ry0 + 1, int((r_idx + 1) * res_arr.shape[0] / grid_size))
+                rx0 = int(c_idx * res_arr.shape[1] / grid_size)
+                rx1 = max(rx0 + 1, int((c_idx + 1) * res_arr.shape[1] / grid_size))
+                an_row.append(round(float(np.mean(res_arr[ry0:ry1, rx0:rx1])), 3))
+            else:
+                an_row.append(0.0)
+
+        land_cover_grid.append(lc_row)
+        elevation_weights.append(el_row)
+        anomaly_grid.append(an_row)
+
+    return {
+        "grid_size": grid_size,
+        "land_cover_grid": land_cover_grid,
+        "elevation_weights": elevation_weights,
+        "anomaly_grid": anomaly_grid,
+    }
+
+
 def build_image_sustainability_plan(
     *,
     predicted_class: str,
     confidence_pct: float,
     entropy_norm: float,
     ood_warning: bool,
-    anomaly_score: float,
-    anomaly_level: str,
+    anomaly_score: float | None,
+    anomaly_level: str | None,
     dae_psnr: float,
     rgb_array: Any,
     orig_width_px: int,
@@ -1044,9 +1129,9 @@ def build_image_sustainability_plan(
         perm_pave = 0.35
         rwh_ratio = 0.55
 
-    if anomaly_score >= 2.0:
+    if anomaly_score is not None and anomaly_score >= 2.0:
         edge_cases_triggered.append(
-            f"SPATIAL_VAE_ANOMALY ({anomaly_level}): Reconstruction disparity score {anomaly_score:.2f} "
+            f"SPATIAL_VAE_ANOMALY ({anomaly_level or 'Anomalous'}): Reconstruction disparity score {anomaly_score:.2f} "
             f"indicates irregular structural density or potential unpermitted encroachment requiring field audit."
         )
 
