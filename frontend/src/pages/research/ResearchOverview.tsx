@@ -96,12 +96,16 @@ export default function ResearchOverview({ onNavigateTab }: ResearchOverviewProp
               <span style={{ color: 'var(--success)', fontWeight: 600 }}>Live evaluation</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-              <span>Pune GIS RAG</span>
+              <span>Pune OSM Spatial RAG</span>
               <span style={{ color: 'var(--success)', fontWeight: 600 }}>Active ✓</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-              <span>Spectral GAN</span>
-              <span style={{ color: 'var(--warn)', fontWeight: 600 }}>In Dev ◐</span>
+              <span>Projection cDCGAN (100e)</span>
+              <span style={{ color: 'var(--success)', fontWeight: 600 }}>Trained ✓</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.85rem' }}>
+              <span>Conditional DDPM (DDIM-50)</span>
+              <span style={{ color: 'var(--success)', fontWeight: 600 }}>Trained ✓</span>
             </div>
           </div>
         </div>

@@ -9,8 +9,7 @@ export default function TransformerArchitecture() {
         MiniGPT was built and trained entirely from scratch by us — <strong>no pretrained weights
         at all</strong> (unlike the AE/VAE/Classifier's ResNet18 backbones). Every parameter — token
         embeddings, positional embeddings, all four attention/MLP blocks, the output head — is
-        learned from <code>backend/corpus/urban_planning.txt</code>, a corpus we hand-authored
-        ourselves, via <code>train_gpt.py</code>. The checkpoint (<code>outputs/gpt/model.pth</code>) is
+        learned from <code>backend/corpus/urban_planning.txt</code>, a domain-specific corpus programmatically assembled from Pune OpenStreetMap GIS templates via <code>build_corpus.py</code> and trained using <code>train_gpt.py</code>. The checkpoint (<code>outputs/gpt/model.pth</code>) is
         entirely our own.
       </ProvenanceNote>
 
@@ -26,8 +25,7 @@ export default function TransformerArchitecture() {
         ]}
         note="Real ward statistics are formatted into a prompt, tokenized one character at a time, and the
         decoder-only transformer generates the recommendation character-by-character, each step attending only
-        to earlier positions (causal mask). Held-out perplexity is 1.110 (BPC: 0.1505) across standardized 50-epoch equivalent steps (batch size 32) — the domain-curated planning corpus yields reliable, grounded policymaking (see the Evaluation page).
-        design, so the model reliably follows its structure (see the Evaluation page)."
+        to earlier positions (causal mask). Across 3 seeds (43 test docs, 24,456 chars, 1k steps), held-out perplexity is 1.113 ± 0.001 (BPC: 0.1546 ± 0.0016, CE: 0.1071 ± 0.0011) with 95.0% (19.0 ± 0.82/20) template pass rate (see the Evaluation page)."
       />
 
       <div className="card" style={{ marginBottom: 20 }}>
@@ -46,7 +44,7 @@ export default function TransformerArchitecture() {
             <Arrow x1={598} y1={48} x2={624} y2={48} />
             <Box x={624} y={20} w={150} h={56} fill={COLORS.surface} stroke={COLORS.border} label="Final LayerNorm" />
             <Arrow x1={774} y1={48} x2={800} y2={48} />
-            <Box x={800} y={20} w={160} h={56} fill={COLORS.surface} stroke={COLORS.success} label="LM Head" sub="weight-tied, → 128 chars" labelColor={COLORS.success} />
+            <Box x={800} y={20} w={160} h={56} fill={COLORS.surface} stroke={COLORS.success} label="LM Head" sub="weight-tied, → 64 chars" labelColor={COLORS.success} />
 
             <path d="M 880,76 L 880,110 Q 880,130 700,130 L 260,130 Q 100,130 100,90 L 100,80"
               fill="none" stroke={COLORS.warn} strokeWidth={1.5} strokeDasharray="4,4" markerEnd="url(#arrowhead)" />
@@ -64,7 +62,7 @@ export default function TransformerArchitecture() {
             <line x1={490} y1={254} x2={490} y2={286} stroke={COLORS.warn} strokeWidth={1.25} strokeDasharray="3,3" />
             <Box x={130} y={286} w={720} h={56} fill="#1a1408" stroke={COLORS.warn}
               label="Loss = cross-entropy(next-char logits, true next char)"
-              sub="4 layers · 4 heads · 256-dim embeddings · 192-char context · ~128-char vocabulary" labelColor={COLORS.warn} />
+              sub="4 layers · 4 heads · 256-dim embeddings · 192-char context · 64-char vocabulary" labelColor={COLORS.warn} />
           </svg>
         </div>
       </div>
@@ -113,13 +111,8 @@ export default function TransformerArchitecture() {
 
       <TrainingCurveCard
         modelKey="gpt"
-        xKey="step"
-        title="MiniGPT Urban Planning Transformer Training Dynamics (50-Epoch Equivalent Steps)"
-        description="Character-level autoregressive cross-entropy loss across standardized 50-epoch equivalent steps (batch size 32). Validation loss converges to 0.1043, yielding 1.110 held-out perplexity and 0.1505 bits-per-character."
-        curves={[
-          { key: 'loss', label: 'Cross-Entropy Train Loss', color: 'var(--accent)' },
-          { key: 'val_loss', label: 'Validation Loss', color: 'var(--accent2)' },
-        ]}
+        title="MiniGPT Urban Planning Transformer Training Dynamics (1,000 Steps, 3 Seeds)"
+        description="Character-level autoregressive cross-entropy loss across 1,000 training steps (3.23M parameters). Held-out evaluation across 43 test docs (24,456 chars) yields CE 0.1071 ± 0.0011, 1.113 ± 0.001 perplexity, and 0.1546 ± 0.0016 bits-per-character."
       />
 
       <EvidenceTable rows={[

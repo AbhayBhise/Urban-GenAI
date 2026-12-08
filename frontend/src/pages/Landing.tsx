@@ -108,8 +108,9 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
     apiFetch('/status')
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((d) => {
-        const trainedCount = Object.values(d).filter((v) => v === 'Trained').length;
-        setAllTrained(trainedCount >= 5);
+        const vals = Object.values(d);
+        const trainedCount = vals.filter((v) => v === 'Trained').length;
+        setAllTrained(vals.length > 0 && trainedCount === vals.length);
         setLiveStats((prev) => ({ ...prev, modelsLoaded: trainedCount }));
       })
       .catch(() => setAllTrained(false));
@@ -179,7 +180,7 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
                 fontWeight: 700,
               }}
             >
-              <ShieldCheck size={13} /> IEEE VERIFIED PROTOCOL (50e / 32b)
+              <ShieldCheck size={13} /> IEEE VERIFIED PROTOCOL (100e AID / 32b)
             </span>
 
             <span
@@ -198,7 +199,7 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
                 fontWeight: 600,
               }}
             >
-              GREEN AI · 0.133 kWh
+              GREEN AI · 0.183 kWh
             </span>
           </div>
 
@@ -237,9 +238,9 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
             }}
           >
             UrbanGen AI integrates 6 specialized deep neural models deployed at the edge. From atmospheric
-            signal denoising (U-Net) and latent structural anomaly detection (β-VAE), to 21-category zoning
-            (ResNet-18), generative augmentation (cDCGAN), photorealistic synthesis (DDPM), and grounded municipal
-            zoning policy generation (MiniGPT).
+            signal denoising (U-Net) and latent structural anomaly detection (β-VAE), to 30-category AID zoning
+            (ResNet-18), generative augmentation (Projection cDCGAN), class-conditional synthesis (DDPM), and grounded municipal
+            planning directive generation (MiniGPT).
           </p>
 
           {/* Action CTAs */}
@@ -274,7 +275,7 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
               <BookOpen size={16} /> Urban AI Glossary
             </button>
 
-            {allTrained !== false && (
+            {allTrained === true && (
               <div
                 style={{
                   display: 'flex',
@@ -288,7 +289,7 @@ export default function Landing({ onEnter }: { onEnter: (view: string) => void }
                 }}
               >
                 <CheckCircle2 size={16} />
-                <span>All 6 models synchronized & live</span>
+                <span>All {liveStats.modelsLoaded ?? 6} models synchronized & live</span>
               </div>
             )}
           </div>

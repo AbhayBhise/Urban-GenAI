@@ -56,21 +56,21 @@
 
     \begin{block}{Key Research Objectives}
       \begin{itemize}
-        \item \textbf{Signal Restoration:} Remove atmospheric noise ($\sigma=0.15$) via U-Net skip connections (29.65\,dB PSNR).
-        \item \textbf{Spatial Anomaly Detection:} Unsupervised zoning anomaly scoring and continuous latent traversal via $\beta$-VAE.
-        \item \textbf{Territorial Auditing:} 21-class land-use validation using fine-tuned ResNet-18 (98.10\% accuracy).
-        \item \textbf{Generative Synthesis:} Conditional aerial parcel synthesis via cDCGAN (99.40\% recognition) and DDPM (0.0304 MSE).
-        \item \textbf{Grounded Policy Drafting:} Translate visual telemetry into actionable municipal mandates using MiniGPT (PPL 1.110).
+        \item \textbf{Signal Restoration:} Remove atmospheric noise ($\sigma=0.15$) via U-Net skip connections (30.70\,dB PSNR).
+        \item \textbf{Spatial Anomaly Detection:} Unsupervised zoning anomaly scoring (AUROC 0.6340) and continuous latent traversal via $\beta$-VAE (33.29\,dB PSNR).
+        \item \textbf{Territorial Auditing:} 30-class land-use validation using fine-tuned ResNet-18 (96.73\% held-out test accuracy).
+        \item \textbf{Generative Synthesis:} Conditional aerial parcel synthesis via Projection cDCGAN (FID 222.82) and FP32 DDPM/DDIM-50 (FID 163.47).
+        \item \textbf{Grounded Policy Drafting:} Translate visual telemetry into actionable municipal mandates using MiniGPT (PPL 1.1131, 1,000 steps).
       \end{itemize}
     \end{block}
 
-    \begin{block}{Dataset Description (UCMerced)}
+    \begin{block}{Dataset Description (AID 30-Class)}
       \begin{itemize}
-        \item \textbf{Benchmark:} UCMerced LandUse Benchmark Dataset.
-        \item \textbf{Scale:} 2,100 aerial tiles ($256 \times 256$ px, 0.3\,m GSD).
-        \item \textbf{Taxonomy:} 21 classes across 5 planning sectors (Built, Transport, Nature, Water, Agriculture).
-        \item \textbf{Data Split:} Uniform 90\% Train (1,890) / 10\% Val (210).
-        \item \textbf{Evaluation Protocol:} Standardized 50-epoch horizon and batch size 32 across all modules for rigorous comparability.
+        \item \textbf{Benchmark:} Aerial Image Dataset (AID) Benchmark.
+        \item \textbf{Scale:} 10,000 aerial tiles ($128 \times 128$ px RGB evaluation protocol).
+        \item \textbf{Taxonomy:} 30 land-use classes across built, transport, green/water, and agricultural forms.
+        \item \textbf{Data Split:} 7,000 Train / 1,502 Val / 1,498 Held-Out Test.
+        \item \textbf{Evaluation Protocol:} 100-epoch $\times$ 3-seed protocol (50 epochs for ResNet-18 probe; 1,000 steps for MiniGPT).
       \end{itemize}
     \end{block}
 
@@ -85,9 +85,8 @@
     \begin{block}{Green AI Computational Footprint}
       \begin{itemize}
         \item \textbf{Hardware:} Single NVIDIA RTX 4050 Laptop GPU (6GB).
-        \item \textbf{Total Energy:} \textbf{0.133\,kWh} (all 6 models combined).
-        \item \textbf{Training Time:} 66.3 minutes cumulative duration.
-        \item \textbf{Carbon Emissions:} \textbf{94.0\,g CO$_2$e} (CEA benchmark).
+        \item \textbf{Total Energy:} \textbf{0.183\,kWh} single-seed suite (all 6 models NVML-measured).
+        \item \textbf{Measurement:} Per-epoch NVML power integration across AID + MiniGPT runs.
       \end{itemize}
     \end{block}
 
@@ -102,7 +101,7 @@
       \textbf{1. Denoising Autoencoder (U-Net Skip-AE)}:
       $$\hat{x} = \mathcal{D}\Big(\mathcal{E}(\tilde{x}), \{\mathbf{F}_{\text{stem}}, \mathbf{F}_1, \mathbf{F}_2, \mathbf{F}_3\}\Big), \quad \mathcal{L}_{\text{AE}} = \frac{1}{N}\sum \|x - \hat{x}\|_2^2$$
       \begin{itemize}
-        \item Multi-scale transposed skip connections restore high-frequency street grids (+7.0\,dB on dense residential).
+        \item Multi-scale transposed skip connections restore high-frequency street grids (+8.13\,dB over noisy input; 30.70\,dB PSNR).
       \end{itemize}
       \vspace{0.4cm}
 
@@ -116,26 +115,26 @@
       \textbf{3. Territorial Land-Use Classifier (ResNet-18)}:
       $$\hat{y} = \text{Softmax}(\mathbf{W}_c \cdot f_{\text{ResNet}}(x) + b_c), \quad \mathcal{L}_{\text{CE}} = -\sum y_i \log \hat{y}_i$$
       \begin{itemize}
-        \item 98.10\% validation accuracy, 0.9784 Macro F1 for zoning compliance.
+        \item 96.73\% held-out test accuracy (96.14\% val), 0.9659 Macro F1 for 30-class AID auditing.
       \end{itemize}
       \vspace{0.4cm}
 
-      \textbf{4. Residual Class-Conditional DCGAN (cDCGAN)}:
-      $$D(x, y) = \psi(\phi(x)) + y^T V \phi(x), \quad \mathcal{L}_G = \mathcal{L}_{\text{adv}} + 0.8\mathcal{L}_{\text{AC}} + 1.2\mathcal{L}_{\text{semantic}}$$
+      \textbf{4. Projection Class-Conditional DCGAN (cDCGAN)}:
+      $$D(x, y) = \psi(\phi(x)) + y^T V \phi(x), \quad \mathcal{L}_G = \mathcal{L}_{\text{hinge}} + \lambda_{\text{AC}}\mathcal{L}_{\text{AC}}$$
       \begin{itemize}
-        \item Projection Discriminator + Spectral Normalization achieves 99.40\% intended-class semantic recognition proxy without mode collapse.
+        \item Projection Discriminator + Spectral Normalization + EMA achieves FID 222.82 (KID 0.1294) at 3.71\,ms/tile.
       \end{itemize}
       \vspace{0.4cm}
 
       \textbf{5. Class-Conditional DDPM (Diffusion Model)}:
-      $$\mathcal{L}_{\text{diffusion}}(\boldsymbol{\theta}) = \mathbb{E}_{t, \mathbf{x}_0, \boldsymbol{\epsilon}, c}\Big[\big\|\boldsymbol{\epsilon} - \boldsymbol{\epsilon}_{\boldsymbol{\theta}}(\mathbf{x}_t, t, c)\big\|_2^2\Big]$$
+      $$\mathcal{L}_{\text{simple}}(\boldsymbol{\theta}) = \mathbb{E}_{t, \mathbf{x}_0, \boldsymbol{\epsilon}, c}\Big[\big\|\boldsymbol{\epsilon} - \boldsymbol{\epsilon}_{\boldsymbol{\theta}}(\mathbf{x}_t, t, c)\big\|_2^2\Big]$$
       \begin{itemize}
-        \item 20-step deterministic DDIM sampler delivers sharp synthesis in 1.8\,s (0.0304 noise MSE).
+        \item 50-step FP32 DDIM sampler achieves FID 163.47 (KID 0.1002, Diversity L2 43.14) in 656.24\,ms GPU median.
       \end{itemize}
       \vspace{0.4cm}
 
       \textbf{6. Municipal Urban Plan Generator (MiniGPT)}:
-      $$P(w_t | w_{<t}) = \text{Softmax}\left(\frac{\mathbf{Q}\mathbf{K}^T}{\sqrt{d_k}} \mathbf{V}\right), \quad \text{Perplexity} = 1.110$$
+      $$P(w_t | w_{<t}) = \text{Softmax}\left(\frac{\mathbf{Q}\mathbf{K}^T}{\sqrt{d_k}} \mathbf{V}\right), \quad \text{Perplexity} = 1.1131$$
       \begin{itemize}
         \item Causal Transformer translating visual spatial analytics into grounded transit and zoning mandates (FSI, TOD, buffers).
       \end{itemize}
@@ -148,51 +147,50 @@
   % -------------------------------------------------------------
   \begin{column}{0.31\textwidth}
 
-    \begin{block}{Quantitative Verification Matrix (50 Epochs / 32 Batch)}
+    \begin{block}{Quantitative Verification Matrix (AID 30-Class $\times$ 3 Seeds)}
       \centering
       \small
       \begin{tabularx}{\columnwidth}{@{}l c c c@{}}
         \toprule
-        \textbf{Model} & \textbf{Primary Metric} & \textbf{Secondary} & \textbf{Loss} \\
+        \textbf{Model} & \textbf{Primary Metric} & \textbf{Secondary} & \textbf{Metric / NVML} \\
         \midrule
-        U-Net DAE & \textbf{29.65 dB} PSNR & SSIM: 0.8649 & 0.00617 \\
-        Spatial $\beta$-VAE & \textbf{27.49 dB} PSNR & KL: 60.72 nats & 0.0483 \\
-        ResNet-18 Cls & \textbf{98.10\%} Acc & F1: 0.9784 & 0.0615 \\
-        Residual cDCGAN & \textbf{99.40\%} Rec & D=1.67, G=1.19 & Minimax \\
-        Conditional DDPM & \textbf{0.0304} MSE & DDIM: 20-step & Best: 0.029 \\
-        MiniGPT Trans & \textbf{1.110} PPL & 0.1505 BPC & 0.1043 \\
+        U-Net DAE (100e) & \textbf{30.70 dB} PSNR & SSIM: 0.9160 & MSE: 0.00085 \\
+        Spatial $\beta$-VAE (100e) & \textbf{33.29 dB} PSNR & KL: 45.44 nats & AUROC: 0.6340 \\
+        ResNet-18 Probe (50e) & \textbf{96.73\%} Test & F1: 0.9659 & 9.90\,Wh \\
+        Projection cDCGAN (100e) & \textbf{222.82} FID & KID: 0.1294 & 3.71\,ms \\
+        Conditional DDPM (100e) & \textbf{163.47} FID & KID: 0.1002 & DDIM-50: 656\,ms \\
+        MiniGPT (1k steps) & \textbf{1.1131} PPL & 0.1546 BPC & CE: 0.1071 \\
         \bottomrule
       \end{tabularx}
     \end{block}
 
-    \begin{block}{Comparative Benchmarking vs. Baselines}
+    \begin{block}{Comparative Benchmarking \& Trade-Offs}
       \centering
       \small
       \begin{tabularx}{\columnwidth}{@{}X c c@{}}
         \toprule
-        \textbf{Task \& Literature Baseline} & \textbf{UrbanGen AI (Ours)} & \textbf{Gain} \\
+        \textbf{Task \& Configuration} & \textbf{Observed Score} & \textbf{Cost / Speed} \\
         \midrule
-        Bottleneck AE (25.02\,dB) & \textbf{29.65\,dB PSNR} & \textbf{+4.63\,dB} \\
-        BoVW Classifier (76.80\%) & \textbf{98.10\% Acc} & \textbf{+21.30\%} \\
-        Standard cGAN (72.40\% Proxy) & \textbf{99.40\% Proxy} & \textbf{+27.00\%} \\
-        Cloud Compute Cluster & \textbf{Edge RTX 4050} & \textbf{0.133\,kWh} \\
+        U-Net DAE vs Noisy ($\sigma=0.15$) & \textbf{30.70\,dB PSNR} & \textbf{+8.13\,dB Gain} \\
+        Spatial $\beta$-VAE Reconstruction & \textbf{33.29\,dB PSNR} & \textbf{SSIM 0.9724} \\
+        DDPM vs cDCGAN Quality & \textbf{163.47 vs 222.82} & \textbf{FID (-59.35)} \\
+        Single-Seed Suite Energy & \textbf{Edge RTX 4050} & \textbf{0.183\,kWh} \\
         \bottomrule
       \end{tabularx}
     \end{block}
 
     \begin{block}{Key Engineering Learnings}
       \begin{itemize}
-        \item \textbf{Skip Connections Remedy Feature Loss:} Solved high-frequency degradation in aerial imagery (+7.0\,dB PSNR).
-        \item \textbf{Latent Regularization Balance:} $\beta=10^{-4}$ prevents boundary smudging while preserving spatial anomaly scoring.
-        \item \textbf{Adversarial Stability:} Projection conditioning + Spectral Normalization eliminate mode collapse on small aerial sets.
-        \item \textbf{Fast Diffusion:} 20-step DDIM reduces sampling latency from minutes to 1.8 seconds with high fidelity.
+        \item \textbf{Skip Connections Remedy Feature Loss:} Resolved high-frequency degradation in aerial imagery (30.70\,dB DAE, 33.29\,dB VAE).
+        \item \textbf{Latent Regularization Balance:} $\beta=10^{-4}$ with skip\_dropout=0.2 preserves sharp edges alongside AUROC 0.6340 anomaly scoring.
+        \item \textbf{GAN vs Diffusion Trade-off:} cDCGAN excels at 3.71\,ms latency; pure FP32 DDPM/DDIM-50 achieves superior FID (163.47) and Diversity (43.14).
       \end{itemize}
     \end{block}
 
     \begin{block}{Conclusion \& Academic Defense}
       \begin{itemize}
         \item \textbf{Integrated Multi-Model Edge Framework:} Concurrently unifies restoration, latent anomaly mapping, generative synthesis, and qualitative policy generation.
-        \item \textbf{Strict Reproducibility:} Controlled 50-epoch / 32-batch protocol guarantees verifiable academic comparisons.
+        \item \textbf{Strict Reproducibility:} 3-seed AID 100-epoch protocol and NVML telemetry guarantee verifiable academic comparisons.
         \item \textbf{Institutional Data Sovereignty:} Local edge execution empowers regional municipal planning bodies with zero cloud exposure.
       \end{itemize}
       \vskip0.5cm

@@ -23,7 +23,7 @@ Design choices
 import torch
 import torch.nn as nn
 
-NUM_CLASSES = 21
+NUM_CLASSES = 30
 LATENT_DIM = 128          # noise vector size
 EMBED_DIM = 64            # class-embedding dimension
 G_FEAT = 64               # base feature map count for Generator

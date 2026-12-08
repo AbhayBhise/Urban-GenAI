@@ -105,7 +105,7 @@ export default function SystemApproach() {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
             <div style={{ fontSize: '0.82rem', color: 'var(--text)' }}>
-        <strong>1. UCMerced LandUse (21 classes, 2,100 tiles)</strong>: Used to train the Denoising Autoencoder, Spatial VAE, and Land-Use Classifier. Checkpoint histories and runtime evaluation are exposed in the Evaluation and Training views.
+        <strong>1. AID Aerial Image Dataset (30 classes, 10,000 tiles; 7,000 train / 1,502 val / 1,498 test)</strong>: Used to train and evaluate the Denoising Autoencoder, Spatial β-VAE, Projection cDCGAN, DDPM/DDIM-50, and ResNet-18 Probe. Checkpoint histories and runtime evaluation are exposed in the Evaluation and Training views.
             </div>
             <div style={{ fontSize: '0.82rem', color: 'var(--text)' }}>
               <strong>2. EuroSAT Sentinel-2 (10 classes)</strong>: Supported in the dataset pipeline (<code style={{ color: 'var(--accent)' }}>backend/dataset.py</code>) for multi-spectral land cover benchmarking.
@@ -132,8 +132,8 @@ export default function SystemApproach() {
             { id: 'ae', label: 'Autoencoder (AE)', badge: 'Implemented ✓', color: 'var(--success)' },
             { id: 'vae', label: 'Spatial VAE', badge: 'Implemented ✓', color: 'var(--success)' },
             { id: 'gpt', label: 'Transformer (MiniGPT)', badge: 'Implemented ✓', color: 'var(--success)' },
-            { id: 'gan', label: 'Spectral GAN', badge: 'In Development ◐', color: 'var(--warn)' },
-            { id: 'diffusion', label: 'Diffusion Model', badge: 'Planned ○', color: 'var(--muted)' },
+            { id: 'gan', label: 'Projection cDCGAN', badge: 'Implemented ✓', color: 'var(--success)' },
+            { id: 'diffusion', label: 'Conditional DDPM', badge: 'Implemented ✓', color: 'var(--success)' },
           ].map(m => (
             <button
               key={m.id}
@@ -181,7 +181,7 @@ export default function SystemApproach() {
             {/* AE Flow Diagram */}
             <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '6px', padding: '16px', textAlign: 'center' }}>
               <div style={{ fontSize: '0.78rem', color: 'var(--muted)', textTransform: 'uppercase', marginBottom: '8px' }}>
-                Execution Pipeline (Verified Checkpoint: outputs/ae/model.pth)
+                Execution Pipeline (Verified Checkpoint: outputs/aid_results/ae_best_seed42.pth)
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap', fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: 'var(--text)' }}>
                 <span style={{ padding: '6px 12px', background: 'var(--surface-inset)', borderRadius: '4px' }}>Noisy Urban Tile (128×128×3)</span>
@@ -195,7 +195,7 @@ export default function SystemApproach() {
                 <span style={{ padding: '6px 12px', background: 'var(--surface-inset)', borderRadius: '4px' }}>Denoised Tile (128×128×3)</span>
               </div>
               <div style={{ marginTop: '12px', fontSize: '0.8rem', color: 'var(--muted)' }}>
-        Standardized Protocol: 50 epochs on UCMerced (batch size 32) | Initial Loss: 0.1754 → Final Train MSE: 0.00617 | Validation PSNR: 29.65 dB (SSIM: 0.8649).
+        Standardized Protocol: 100 epochs on AID (batch size 32, 3 seeds) | Test MSE: 0.000852 ± 0.000011 | Test PSNR: 30.70 ± 0.06 dB (+8.13 dB) | SSIM: 0.9160 ± 0.0006.
               </div>
             </div>
           </div>
@@ -207,7 +207,7 @@ export default function SystemApproach() {
               <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '6px', padding: '16px' }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--muted)', textTransform: 'uppercase', marginBottom: '6px' }}>Role in Urban Planning</div>
                 <div style={{ fontSize: '0.9rem', color: 'var(--text)', lineHeight: 1.5 }}>
-        <strong>Probabilistic Scenario Generation &amp; Anomaly Auditing:</strong> Enables planners to smoothly interpolate between diverse land uses (e.g. dense residential ↔ green parkland) along a continuous spatial latent manifold. It also scores reconstruction error against an empirical baseline of 294 real tiles to identify anomalous, unplanned developments.
+        <strong>Probabilistic Scenario Generation &amp; Anomaly Auditing:</strong> Enables planners to smoothly interpolate between diverse land uses (e.g. dense residential ↔ green parkland) along a continuous spatial latent manifold (34.09 ± 2.30 dB morph smoothness). It also scores reconstruction error against the held-out AID baseline (AUROC 0.6340 ± 0.0110) to identify anomalous, unplanned developments.
                 </div>
               </div>
 
@@ -223,7 +223,7 @@ export default function SystemApproach() {
             {/* VAE Flow Diagram */}
             <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '6px', padding: '16px', textAlign: 'center' }}>
               <div style={{ fontSize: '0.78rem', color: 'var(--muted)', textTransform: 'uppercase', marginBottom: '8px' }}>
-                Probabilistic Pipeline (Verified Checkpoint: outputs/vae/model.pth)
+                Probabilistic Pipeline (Verified Checkpoint: outputs/aid_results/vae_best_seed42.pth)
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap', fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: 'var(--text)' }}>
                 <span style={{ padding: '6px 12px', background: 'var(--surface-inset)', borderRadius: '4px' }}>Input Tile (x)</span>
@@ -237,7 +237,7 @@ export default function SystemApproach() {
                 <span style={{ padding: '6px 12px', background: 'var(--surface-inset)', borderRadius: '4px' }}>Reconstruction &amp; Interpolation</span>
               </div>
               <div style={{ marginTop: '12px', fontSize: '0.8rem', color: 'var(--muted)' }}>
-                        Standardized Protocol: 50 epochs (0–49, batch size 32) | Validation PSNR: 27.49 dB | Total Val Loss: 0.0483 (Recon: 0.0423, KL: 60.72 nats) | MSE: 0.00713.
+                        Standardized Protocol: 100 epochs (batch size 32, 3 seeds) | Test PSNR: 33.29 ± 0.85 dB | SSIM: 0.9724 ± 0.0026 | KL: 45.44 ± 1.95 nats | MSE: 0.000475 ± 0.000087.
               </div>
             </div>
           </div>
@@ -257,7 +257,7 @@ export default function SystemApproach() {
                 <div style={{ fontSize: '0.78rem', color: 'var(--muted)', textTransform: 'uppercase', marginBottom: '6px' }}>Architecture &amp; Corpus Grounding</div>
                 <div style={{ fontSize: '0.85rem', color: 'var(--text)', lineHeight: 1.5 }}>
                   <strong>Model:</strong> From-scratch 4-layer Decoder-only Transformer (<code style={{ color: 'var(--accent)' }}>n_embd=256, 4 heads, block_size=192</code>).<br />
-                  <strong>Training:</strong> 3,000 steps on <code style={{ color: 'var(--accent2)' }}>backend/corpus/urban_planning.txt</code> (zoning, green cover, TOD, Pune riverfront context).
+                  <strong>Training:</strong> 1,000 steps × 3 seeds on <code style={{ color: 'var(--accent2)' }}>backend/corpus/urban_planning.txt</code> (CE 0.1071 ± 0.0011, PPL 1.1131 ± 0.0012, 19.0/20 format pass).
                 </div>
               </div>
             </div>
@@ -272,12 +272,12 @@ export default function SystemApproach() {
 
         {activeModelTab === 'gan' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ background: 'var(--warn-wash)', border: '1px solid var(--warn)', borderRadius: '6px', padding: '16px' }}>
-              <div style={{ color: 'var(--warn)', fontWeight: 600, fontSize: '0.9rem', marginBottom: '4px' }}>
-                Status: In Development (Code Complete, Training Standby)
+            <div style={{ background: 'var(--success-wash)', border: '1px solid var(--success)', borderRadius: '6px', padding: '16px' }}>
+              <div style={{ color: 'var(--success)', fontWeight: 600, fontSize: '0.9rem', marginBottom: '4px' }}>
+                Status: Implemented &amp; Verified (outputs/aid_results/cdcgan_best_seed42.pth)
               </div>
               <p style={{ color: 'var(--text)', fontSize: '0.85rem', lineHeight: 1.55 }}>
-                Implemented in <code style={{ color: 'var(--accent)' }}>backend/models/gan.py</code> and <code style={{ color: 'var(--accent)' }}>backend/train_gan.py</code>. Uses a class-conditional generator with spectral normalization, projection discriminator, and Exponential Moving Average (EMA) smoothing for 21 urban land-use classes. Pretrained weights are intentionally not yet committed to avoid distributing unverified checkpoints.
+                Implemented in <code style={{ color: 'var(--accent)' }}>backend/models/gan.py</code> and benchmarked over 100 epochs (3 seeds) on AID (30 classes). Uses a class-conditional generator with spectral normalization, projection discriminator + AC-GAN auxiliary classifier, hinge loss, and EMA (decay 0.999) — FID 222.82 ± 5.61, KID 0.1294 ± 0.0132, 3.71 ms GPU latency.
               </p>
             </div>
           </div>
@@ -285,12 +285,12 @@ export default function SystemApproach() {
 
         {activeModelTab === 'diffusion' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '6px', padding: '16px' }}>
-              <div style={{ color: 'var(--muted)', fontWeight: 600, fontSize: '0.9rem', marginBottom: '4px' }}>
-                Status: Planned Roadmap (Phase 14)
+            <div style={{ background: 'var(--success-wash)', border: '1px solid var(--success)', borderRadius: '6px', padding: '16px' }}>
+              <div style={{ color: 'var(--success)', fontWeight: 600, fontSize: '0.9rem', marginBottom: '4px' }}>
+                Status: Implemented &amp; Verified (outputs/aid_results/ddpm_best_seed42.pth)
               </div>
               <p style={{ color: 'var(--text)', fontSize: '0.85rem', lineHeight: 1.55 }}>
-                Planned for high-fidelity photorealistic future-city digital twin visualization, rendering text- and mask-guided satellite representations of planned zoning modifications.
+                Implemented in <code style={{ color: 'var(--accent)' }}>backend/models/diffusion.py</code> and trained 100 epochs (3 seeds) on 30-class AID. Uses a residual UNet (2.80M params) with time and class embeddings, EMA weights, pure FP32 DDIM-50 sampling (FID 163.47 ± 1.09, KID 0.1002 ± 0.0049, Diversity L2 43.14), and ResNet-18 classifier-guided SDEdit in UrbanVisualStudio.
               </p>
             </div>
           </div>

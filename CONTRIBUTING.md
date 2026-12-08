@@ -49,38 +49,33 @@ python api.py     # Listens at http://127.0.0.1:8000 (OpenAPI docs at /docs)
 
 ---
 
-## 🤖 The 6 Core Model Architectures
+## 🤖 The 6 Core Model Checkpoints (`AID 30-Class`)
 
-All six models are fully implemented, trained, and benchmarked under our uniform 50-epoch protocol:
+All vision checkpoints were trained under the standardized **100-epoch × 3-seed AID protocol** (plus a 50-epoch ResNet-18 probe and 1,000-step MiniGPT Transformer):
 
-| Pipeline Route | Model Family | Script | Primary Checkpoint |
-|:---|:---|:---|:---|
-| `/infer/ae` | U-Net Denoising Autoencoder | `backend/train_ae.py` | `outputs/ae/best_checkpoint.pth` |
-| `/infer/vae` | Spatial $\beta$-VAE | `backend/train_vae.py` | `outputs/vae/best_checkpoint.pth` |
-| `/infer/transformer` | ResNet-18 Land Classifier | `backend/train_transformer.py` | `outputs/transformer/best_checkpoint.pth` |
-| `/infer/gan` | Residual Class-Conditional DCGAN | `backend/train_gan.py` | `outputs/gan/generator_ema.pth` |
-| `/infer/diffusion` | Conditional DDPM (DDIM sampler) | `backend/train_diffusion.py` | `outputs/diffusion_scenario/best_checkpoint.pth` |
-| `/generate/plan` | MiniGPT Planning Transformer | `backend/train_gpt.py` | `outputs/gpt/best_checkpoint.pth` |
+| Pipeline Route | Model Family | Primary Checkpoint |
+|:---|:---|:---|
+| `/infer/ae` | U-Net Denoising Autoencoder (`30.70 dB` PSNR) | `outputs/aid_results/ae_best_seed42.pth` |
+| `/infer/vae` | Spatial $\beta$-VAE (`33.29 dB` PSNR, AUROC `0.6340`) | `outputs/aid_results/vae_best_seed42.pth` |
+| `/infer/classifier` | ResNet-18 30-Class Land Probe (`96.73%` test acc) | `outputs/aid_results/probe_resnet18.pth` |
+| `/infer/gan` | Projection Class-Conditional DCGAN (`FID 222.82`) | `outputs/aid_results/gan_best_ema_seed42.pth` |
+| `/infer/diffusion` | Conditional DDPM / DDIM-50 (`FID 163.47`) | `outputs/aid_results/ddpm_best_seed42.pth` |
+| `/generate/plan` | MiniGPT Planning Transformer (`PPL 1.1131`, 1k steps) | `outputs/gpt/model.pth` |
 
 ---
 
-## 🔬 Dataset Structure (UCMerced LandUse)
+## 🔬 Dataset Structure (`AID 30-Class` + `Pune OSM`)
 
-To re-train or benchmark models:
-1. Download `UCMerced_LandUse.zip` (21 classes $\times$ 100 tiles, $256 \times 256$ RGB).
-2. Extract into the repository root:
+To re-train or benchmark vision models:
+1. Place the Aerial Image Dataset (30 classes, 10,000 `.jpg` tiles) under `data/AID/<ClassName>/*.jpg`.
+2. Municipal spatial vectors for Pune (`buildings`, `landuse`, `natural`, `places`, `roads`, `waterways`) reside in `pune_datasets/`.
 ```text
 UrbanGenAI/
-└── UCMerced_LandUse/
-    └── UCMerced_LandUse/
-        └── Images/
-            ├── agricultural/
-            ├── airplane/
-            ├── buildings/
-            ├── denseresidential/
-            ├── freeway/
-            ├── harbor/
-            └── ... (21 classes total)
+├── data/AID/<ClassName>/*.jpg    # 30 AID scene classes (7,000 / 1,502 / 1,498 split)
+├── pune_datasets/                # Pune OpenStreetMap GIS shapefiles (9 analyzed wards)
+└── outputs/
+    ├── aid_results/              # 3-seed checkpoints, JSON summaries & latency logs
+    └── gpt/                      # Trained MiniGPT model.pth, meta.json & history.json
 ```
 
 ---

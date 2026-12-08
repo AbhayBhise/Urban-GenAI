@@ -48,6 +48,7 @@ AID/
 # Runtime artifacts
 # ------------------------------------------------------------
 outputs/*/.train_lock
+outputs/audit_trail.jsonl
 
 # ------------------------------------------------------------
 # Training debug output — keep the model weights + history

@@ -22,7 +22,7 @@ const LAYERS: Layer[] = [
   {
     n: 2, name: 'API Layer', icon: Server, color: 'var(--cat-b)',
     parts: [
-      { name: 'FastAPI app', tech: 'FastAPI + Uvicorn', role: 'REST endpoints: /infer/*, /evaluate/*, /generate/plan, /sample/*, /status, /history/*' },
+      { name: 'FastAPI app', tech: 'FastAPI + Uvicorn', role: 'REST endpoints: /infer/*, /evaluate/*, /generate/plan, /urban-studio/analyze, /aid/benchmark, /aid/charts/*' },
       { name: 'Security middleware', tech: 'slowapi, custom deps', role: 'Optional API-key auth, rate limiting, CORS allow-list, image-upload validation' },
     ],
   },
@@ -31,25 +31,26 @@ const LAYERS: Layer[] = [
     parts: [
       { name: 'Denoising AE', tech: 'PyTorch, ResNet18 + U-Net decoder', role: 'Reconstruct a clean tile from a noisy one' },
       { name: 'Spatial VAE', tech: 'PyTorch, ResNet18 + μ/logσ² heads', role: 'Reconstruct + anomaly z-score + latent interpolation' },
-      { name: 'Conditional DCGAN', tech: 'PyTorch, spectral-norm, EMA', role: 'Generate class-conditional synthetic tiles' },
+      { name: 'Conditional DCGAN', tech: 'PyTorch, spectral-norm, EMA', role: 'Generate class-conditional synthetic AID tiles' },
+      { name: 'Conditional DDPM (DDIM-50)', tech: 'PyTorch, FP32 U-Net, T=1000', role: 'Synthesize high-fidelity AID tiles & run SDEdit scenario visualization' },
       { name: 'MiniGPT', tech: 'PyTorch, 4-layer Transformer', role: 'Draft a planning recommendation from Pune stats' },
-      { name: 'Land-Use Classifier', tech: 'PyTorch, ResNet18 + FC', role: 'Predict 1 of 21 zoning classes' },
+      { name: 'Land-Use Classifier', tech: 'PyTorch, ResNet18 + FC', role: 'Predict 1 of 30 AID zoning classes' },
     ],
   },
   {
     n: 4, name: 'Evaluation Layer', icon: Activity, color: 'var(--cat-d)',
     parts: [
-  { name: 'compute_*_evaluation()', tech: 'runs once at startup', role: 'Representative PSNR/SSIM/MSE, KL, recognition rate and confusion matrix plus held-out MiniGPT perplexity — cached in memory' },
-      { name: '/evaluate/<model>', tech: 'GET endpoints', role: 'Serve the cached metrics to the frontend Evaluation dashboard and Model Comparison page' },
+  { name: 'compute_*_evaluation()', tech: 'on-demand + startup cached', role: 'Representative PSNR/SSIM/MSE, KL, GAN proxy, and confusion matrix plus held-out MiniGPT perplexity & 3-seed AID JSONs' },
+      { name: '/evaluate/* & /aid/benchmark', tech: 'GET endpoints', role: 'Serve live metrics and verified AID benchmark charts to Evaluation, Model Comparison & Training' },
     ],
   },
   {
     n: 5, name: 'Data & Artifacts', icon: Database, color: 'var(--cat-f)',
     parts: [
-  { name: 'Image datasets', tech: 'UCMerced (21×100), EuroSAT', role: 'Training data; runtime representative evaluation samples' },
-      { name: 'Pune PMC GIS', tech: 'GeoPandas / OSM shapefiles', role: 'Buildings, roads, land-use, waterways — seed the MiniGPT prompt' },
-      { name: 'Committed checkpoints', tech: 'outputs/*/model.pth + history.json', role: 'Loaded once at backend startup; the single source of truth for every claim' },
-      { name: 'Text corpus', tech: 'backend/corpus/urban_planning.txt', role: 'Hand-authored MiniGPT training data (90/10 split)' },
+  { name: 'Image dataset', tech: 'AID (30 classes, 10,000 tiles)', role: 'Training/val/test splits (7,000 / 1,502 / 1,498); runtime evaluation' },
+      { name: 'Pune PMC GIS', tech: 'GeoPandas / OSM shapefiles', role: 'Buildings, roads, land-use, waterways — seed MiniGPT & 9-ward 15-min city metrics' },
+      { name: 'Committed checkpoints', tech: 'outputs/aid_results/*.pth + outputs/gpt/', role: 'Loaded lazily or at backend startup; single source of truth for every metric' },
+      { name: 'Text corpus', tech: 'backend/corpus/urban_planning.txt', role: 'Template-assembled Pune planning corpus (90/10 split, 1,000 steps)' },
     ],
   },
 ];
@@ -57,11 +58,11 @@ const LAYERS: Layer[] = [
 const FLOW: { step: string; path: string; what: string }[] = [
   { step: '1', path: 'Browser → FastAPI', what: 'User uploads a tile / picks a class / asks for a plan (multipart or JSON).' },
   { step: '2', path: 'Security middleware', what: 'API-key check (if enabled), rate-limit, CORS, validate the image. Upload is held in memory only — never written to disk.' },
-  { step: '3', path: 'Router → Model Service', what: 'The endpoint dispatches to the matching model (AE / VAE / GAN / MiniGPT / Classifier).' },
-  { step: '4', path: 'Model Service (in memory)', what: 'Uses the checkpoint already loaded at startup; runs one forward pass on CPU/GPU.' },
-  { step: '5', path: 'Post-processing', what: 'Anomaly z-score vs baseline · PSNR/SSIM · softmax · decode generated text / image.' },
-  { step: '6', path: 'FastAPI → Browser', what: 'JSON (numbers, labels) or a base64 PNG. The React page renders the result and the input→output animation.' },
-  { step: '0', path: 'Startup, once', what: 'Every checkpoint is loaded and every /evaluate metric is computed and cached, so requests are fast and numbers are consistent.' },
+  { step: '3', path: 'Router → Model Service', what: 'The endpoint dispatches to the matching model (AE / VAE / GAN / DDPM / MiniGPT / Classifier).' },
+  { step: '4', path: 'Model Service (thread-safe)', what: 'Runs PyTorch forward pass under _MODEL_LOCK on CPU/GPU (with LOW_MEMORY_MODE swapping if enabled).' },
+  { step: '5', path: 'Post-processing', what: 'Anomaly z-score & error map · PSNR/SSIM · softmax · 8×8 masterplan grid · decoded text/image.' },
+  { step: '6', path: 'FastAPI → Browser', what: 'JSON (numbers, labels, spatial masterplan) or base64/JPEG bytes rendered in React.' },
+  { step: '0', path: 'Audit & Benchmark Cache', what: 'Non-PII activity logged to outputs/audit_trail.jsonl; /aid/benchmark reads persisted 3-seed AID JSONs.' },
 ];
 
 export default function SystemArchitecture() {
@@ -70,8 +71,8 @@ export default function SystemArchitecture() {
       <div className="panel-header">
         <h1 className="panel-title">System Architecture</h1>
         <div className="panel-desc">
-          The whole project as a layered software stack — client, API, the five model services, the
-          evaluation layer, and the data / checkpoint layer underneath — plus the request flow through it.
+          The whole project as a layered software stack — client, API, all six model services, the
+          evaluation/telemetry layer, and the AID + Pune GIS data layer underneath.
         </div>
       </div>
 

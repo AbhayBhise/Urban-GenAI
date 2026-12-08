@@ -51,15 +51,15 @@ const LOSSES: Row[] = [
   { term: 'MSE', name: 'Mean Squared Error', meaning: 'Average of squared pixel-wise differences between two images. Penalizes large errors heavily; famously rewards "average" (blurry) predictions.', model: 'AE, VAE, Anomaly', code: 'backend/train_ae.py — F.mse_loss(); backend/api.py — score_anomaly()' },
   { term: 'L1', name: 'L1 Loss (Mean Absolute Error)', meaning: 'Average of absolute pixel-wise differences. Preserves edges/boundaries better than MSE and is less dominated by outliers.', model: 'VAE', code: 'backend/train_vae.py — 0.7·F.l1_loss(recon, imgs)' },
   { term: 'nats', name: 'Natural Units of Information', meaning: 'The unit used when a probability-based loss or divergence uses the natural logarithm (ln). KL divergence and MiniGPT cross-entropy are reported in nats here; lower cross-entropy means the model assigned higher probability to the observed target.', model: 'VAE, MiniGPT', code: 'frontend/src/App.tsx; frontend/src/pages/Evaluation.tsx; PyTorch KL / CrossEntropyLoss conventions' },
-  { term: 'BCE', name: 'Binary Cross-Entropy', meaning: 'A loss function for a yes/no decision — here, "is this image real or fake."', model: 'GAN', code: 'backend/train_gan.py — nn.BCEWithLogitsLoss()' },
+  { term: 'Hinge Loss', name: 'GAN Hinge Adversarial Loss', meaning: 'Margin-based real/fake loss ReLU(1 − D(real)) + ReLU(1 + D(fake)) used in the 100-epoch AID Projection cDCGAN.', model: 'GAN', code: 'backend/models/gan.py; outputs/aid_results/results_gan_summary.json' },
   { term: 'PSNR', name: 'Peak Signal-to-Noise Ratio', meaning: 'An image-quality metric in decibels, derived from MSE: 10·log₁₀(peak²/MSE). Higher = closer to the original.', model: 'AE, VAE', code: 'backend/api.py — psnr = 10*math.log10(4.0/mse)' },
   { term: 'SSIM', name: 'Structural Similarity Index Measure', meaning: 'An image-quality metric (0–1) comparing local luminance, contrast, and structure between two images — more perceptually meaningful than raw pixel difference.', model: 'VAE evaluation', code: 'backend/api.py — compute_ssim()' },
-  { term: 'z-score', name: 'Standard Score', meaning: 'How many standard deviations a value sits from the mean of a reference distribution. Here: how unusual a tile’s reconstruction error is versus 294 real tiles.', model: 'VAE anomaly detection', code: 'backend/api.py — score_anomaly()' },
-  { term: 'Cross-entropy', name: 'Cross-Entropy Loss', meaning: 'Penalizes probability assigned to the wrong target class or next token. Lower values mean the model assigns more probability to the observed target.', model: 'Classifier, GAN, MiniGPT', code: 'backend/train_transformer.py; backend/train_gan.py; backend/train_gpt.py' },
+  { term: 'z-score', name: 'Standard Score', meaning: 'How many standard deviations a value sits from the mean of a reference distribution. Here: how unusual a tile’s reconstruction error is versus the held-out AID baseline.', model: 'VAE anomaly detection', code: 'backend/api.py — score_anomaly()' },
+  { term: 'Cross-entropy', name: 'Cross-Entropy Loss', meaning: 'Penalizes probability assigned to the wrong target class or next token. Used for the ResNet-18 probe, cDCGAN AC-GAN head, and MiniGPT.', model: 'Classifier, GAN, MiniGPT', code: 'outputs/aid_results/probe_resnet18.pth; backend/models/gan.py; backend/train_gpt.py' },
   { term: 'Noise-prediction MSE', name: 'Diffusion Noise Loss', meaning: 'Mean squared error between the Gaussian noise added in the forward diffusion process and the U-Net’s predicted noise. It is the DDPM training objective, not a visual-quality score.', model: 'Diffusion', code: 'backend/models/diffusion.py — compute_loss(); backend/train_diffusion.py' },
-  { term: 'Adversarial loss', name: 'GAN Adversarial Objective', meaning: 'The binary real/fake objective that trains the discriminator and generator to distinguish and produce realistic-looking samples.', model: 'GAN', code: 'backend/train_gan.py — BCEWithLogitsLoss()' },
-  { term: 'Class-guidance loss', name: 'GAN / Diffusion Class Guidance', meaning: 'An independent classifier signal that encourages generated pixels to be recognized as the requested land-use class. It supports conditioning but does not prove photorealism.', model: 'GAN, Diffusion', code: 'backend/train_gan.py; backend/models/diffusion.py — classifier guidance' },
-  { term: 'Diversity loss', name: 'Latent-to-Image Diversity Regularizer', meaning: 'A GAN regularizer that discourages different latent inputs from collapsing to identical images by relating image differences to latent differences.', model: 'GAN', code: 'backend/train_gan.py — diversity_loss' },
+  { term: 'Adversarial loss', name: 'GAN Adversarial Objective', meaning: 'The hinge objective + auxiliary AC-GAN classification cross-entropy that trains the Projection Discriminator and Residual Generator.', model: 'GAN', code: 'backend/models/gan.py; outputs/aid_results/gan_best_ema_seed42.pth' },
+  { term: 'Class-guidance loss', name: 'GAN / Diffusion Class Guidance', meaning: 'An independent classifier signal or auxiliary head encouraging generated pixels to match the requested AID class.', model: 'GAN, Diffusion', code: 'backend/models/gan.py — fc_cls; backend/models/diffusion.py — classifier guidance' },
+  { term: 'EMA Generator', name: 'Exponential Moving Average Generator', meaning: 'Shadow generator weights maintained at decay 0.999 during 100-epoch training and used for all inference.', model: 'GAN, Diffusion', code: 'outputs/aid_results/gan_best_ema_seed42.pth' },
 ];
 
 const DIFFUSION: Row[] = [
@@ -77,7 +77,7 @@ const EVALUATION: Row[] = [
   { term: 'Recognition proxy', name: 'Classifier Recognition Rate', meaning: 'Fraction of generated GAN samples that the independently trained classifier assigns to the requested class. It is a semantic proxy, not FID, human preference, photorealism, or planning validity.', model: 'GAN evaluation', code: 'backend/api.py — compute_gan_evaluation()' },
   { term: 'Perplexity', name: 'Language-Model Perplexity', meaning: 'exp(cross-entropy) on held-out planning text. Lower is better; it measures next-token prediction difficulty, not factuality or planning quality.', model: 'MiniGPT', code: 'backend/api.py — compute_gpt_evaluation()' },
   { term: 'Bits per character', name: 'BPC', meaning: 'Held-out cross-entropy expressed in base-2 bits per character. Lower is better for the same corpus and tokenization.', model: 'MiniGPT', code: 'backend/api.py — compute_gpt_evaluation()' },
-  { term: 'Validation accuracy', name: 'Held-Out Classification Accuracy', meaning: 'Fraction of labels correctly predicted on the classifier validation split. It is separate from runtime representative evaluations shown in the Evaluation page.', model: 'Classifier', code: 'outputs/transformer/history.json; backend/api.py' },
+  { term: 'Validation accuracy', name: 'Held-Out Classification Accuracy', meaning: 'Fraction of labels correctly predicted on the 30-class AID validation/test splits (96.14% val, 96.73% test on 1,498 tiles), reported separately from the 150-tile live sample.', model: 'Classifier', code: 'outputs/aid_results/results_probe.json; backend/api.py' },
   { term: 'Confidence', name: 'Softmax Class Probability', meaning: 'The classifier’s normalized probability for a predicted class. High confidence is not proof that a generated image is visually correct.', model: 'Classifier, Diffusion verification', code: 'backend/api.py — F.softmax()' },
   { term: 'Active latent dimensions', name: 'Latent Activity', meaning: 'Number and fraction of VAE latent dimensions with meaningful divergence from the prior. It helps distinguish an active latent space from posterior collapse.', model: 'VAE evaluation', code: 'backend/api.py — compute_vae_evaluation()' },
   { term: 'Held-out evaluation', name: 'Evaluation Protocol', meaning: 'Metrics computed on data excluded from the corresponding training objective. Runtime representative panels are labelled separately and must not be described as a held-out benchmark.', model: 'All models', code: 'backend/api.py — /evaluate/*' },
@@ -114,10 +114,10 @@ const CONCEPTS: Row[] = [
   { term: 'Embedding', name: 'Embedding', meaning: 'A learned lookup table mapping a discrete id (a class label, a character) to a dense vector.', model: 'GAN (class), MiniGPT (token + position)', code: 'backend/models/gan.py — nn.Embedding; backend/models/gpt.py — tok_emb, pos_emb' },
   { term: 'Reparameterization trick', name: 'Reparameterization Trick', meaning: 'Rewriting a random sample as a deterministic function of a fixed-distribution noise input (z = μ + σ⊙ε), so gradients can flow through what would otherwise be a non-differentiable random draw.', model: 'VAE', code: 'backend/models/vae.py — reparameterize()' },
   { term: 'Posterior collapse', name: 'Posterior Collapse', meaning: 'A VAE failure mode where the KL term dominates and the latent z becomes uninformative — the decoder learns to ignore it. Measured here to occur at β≥0.02.', model: 'VAE', code: 'documented in backend/train_vae.py comments' },
-  { term: 'Mode collapse', name: 'Mode Collapse', meaning: 'A GAN failure mode where the Generator produces only a limited variety of outputs regardless of input noise.', model: 'GAN', code: 'mitigated via spectral norm + label smoothing, backend/models/gan.py' },
+  { term: 'Mode collapse', name: 'Mode Collapse', meaning: 'A GAN failure mode where the Generator produces only a limited variety of outputs regardless of input noise.', model: 'GAN', code: 'mitigated via spectral norm + projection conditioning, backend/models/gan.py' },
   { term: 'Autoregressive', name: 'Autoregressive Generation', meaning: 'Generating a sequence one element at a time, each new element conditioned on everything generated so far.', model: 'MiniGPT', code: 'backend/models/gpt.py — generate()' },
   { term: 'Causal mask', name: 'Causal (Attention) Mask', meaning: 'A mask preventing a position from attending to future positions, making a Transformer valid for left-to-right generation instead of bidirectional encoding.', model: 'MiniGPT', code: 'backend/models/gpt.py — self.mask = torch.tril(...)' },
-  { term: 'Label smoothing', name: 'Label Smoothing', meaning: 'Replacing hard 0/1 training targets with softer values (0.9/0.1 here) to prevent a discriminator from becoming overconfident.', model: 'GAN', code: 'backend/train_gan.py — real_targets=0.9, fake_targets=0.1' },
+  { term: 'Projection Conditioning', name: 'Miyato Projection Discriminator', meaning: 'Computes inner product yᵀVφ(x) between class embedding y and pooled discriminator features φ(x), preserving spatial class discrimination.', model: 'GAN', code: 'backend/models/gan.py — embed_proj' },
 ];
 
 export default function Glossary() {
@@ -134,7 +134,7 @@ export default function Glossary() {
       <div className="panel-header">
         <h1 className="panel-title">Glossary &amp; Notation Reference</h1>
         <div className="panel-desc">
-          Every symbol, formula, and abbreviation used across the four model pages — its full
+          Every symbol, formula, and abbreviation used across the 6 active model pipelines — its full
           name, what it means, which model it belongs to, and exactly where it lives in the code.
           Some symbols (like <code>z</code>) mean different things in different models — that's
           called out explicitly rather than glossed over.
@@ -189,7 +189,7 @@ export default function Glossary() {
               Current backend: <code>{summary.hardware?.device ?? 'unknown device'}</code> · dataset:{' '}
               <code>{summary.dataset?.name ?? 'unknown'}</code> · classes: <code>{summary.dataset?.classes ?? '—'}</code>.
               Values on Evaluation and Model Comparison are loaded from the same <code>/evaluate/*</code> contract;
-              training curves are loaded from <code>/history/&lt;model&gt;</code>.
+              training benchmarks and curves are loaded from <code>/aid/benchmark</code> and <code>/aid/charts/&lt;model&gt;</code>.
             </>
           ) : (
             'Live metric metadata is unavailable. Start the backend to read the current checkpoint and evaluation contract.'

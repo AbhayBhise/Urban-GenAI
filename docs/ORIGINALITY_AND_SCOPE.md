@@ -38,9 +38,10 @@ and claims that cannot be reproduced from this repository.
 
 ## Diffusion claim boundary
 
-The current UCMerced diffusion checkpoint is a source-conditioned scenario
-generator. UCMerced has no paired before/after planning labels, so the paper
-must not call this checkpoint a validated future-land-use forecasting model.
-Any change-mask or temporal prediction experiment must use a dataset with real
-change supervision and must be reported separately from the static UCMerced
-baseline.
+The current AID Conditional DDPM checkpoint (`outputs/aid_results/ddpm_best_seed42.pth`)
+is a class-conditional pixel-space scenario generator (`condition_channels=0`), paired
+with ResNet-18 classifier-guided SDEdit in the UI. Neither AID nor earlier UCMerced
+splits contain paired longitudinal before/after planning labels, so documentation and the
+paper must not present any checkpoint as a validated temporal land-use forecasting model.
+Any change-mask or temporal prediction experiment must use a dataset with real change
+supervision and must be reported separately from the static AID baseline.

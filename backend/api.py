@@ -36,6 +36,7 @@ def resolve_path(rel_path: str) -> str:
 SERVER_START_TIME = time.time()
 
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
 import psutil
 import platform
@@ -43,7 +44,7 @@ from fastapi import FastAPI, UploadFile, File, Form, Depends, Request, HTTPExcep
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from fastapi.responses import Response, PlainTextResponse
-from torchvision import transforms, models as tv_models
+from torchvision import transforms
 from torchvision.utils import make_grid
 from PIL import Image
 from slowapi.errors import RateLimitExceeded
@@ -63,6 +64,9 @@ from sustainability import (
     SustainabilityPlanRequest, SustainabilityReport,
     evaluate_sustainability_plan, get_pune_ward_baselines,
 )
+from pune_spatial import list_pune_wards, compute_pune_ward_spatial_metrics
+from report_pdf import build_sustainability_pdf_bytes
+from audit_log import should_audit_path, record_audit_event, read_audit_events
 from security import (
     ALLOWED_ORIGINS, AUTH_ENABLED, RATE_LIMIT, limiter,
     require_api_key, read_image_upload, privacy_policy,
@@ -70,6 +74,18 @@ from security import (
 )
 
 app = FastAPI(title="UrbanGen AI API", version="1.0.0")
+
+
+@app.middleware("http")
+async def audit_trail_middleware(request: Request, call_next):
+    path = request.url.path
+    if not should_audit_path(path):
+        return await call_next(request)
+    t0 = time.perf_counter()
+    response = await call_next(request)
+    ms = (time.perf_counter() - t0) * 1000.0
+    record_audit_event(request.method, path, response.status_code, ms)
+    return response
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
@@ -194,9 +210,15 @@ else:
 _MODEL_LOCK = threading.RLock()
 
 
+def _load_required_checkpoint(model: nn.Module, path: str, label: str):
+    if not load_model_if_exists(model, path):
+        raise RuntimeError(f"Failed to load {label} checkpoint from {path}.")
+
+
 def _use_model(name: str):
     """In LOW_MEMORY_MODE (e.g. Render 512MB Free Tier), keep only one model in RAM at a time."""
-    global ae, vae, transformer, gan_generator, diffusion_unet, diffusion_model, gpt, gpt_stoi, gpt_itos
+    global ae, vae, transformer, gan_generator, diffusion_unet, diffusion_model, gpt
+    global ae_loaded, vae_loaded, trans_loaded, gan_loaded, diffusion_loaded
     if not LOW_MEMORY_MODE:
         return
     with _MODEL_LOCK:
@@ -217,27 +239,38 @@ def _use_model(name: str):
 
         if name == "ae" and ae is None and ae_loaded:
             m = DenoisingAE(pretrained=False).to(device)
-            load_model_if_exists(m, _AE_CHECKPOINT)
+            if not load_model_if_exists(m, _AE_CHECKPOINT):
+                ae_loaded = False
+                raise HTTPException(status_code=503, detail=f"AE checkpoint failed to load: {_AE_CHECKPOINT}")
             ae = m
         elif name == "vae" and vae is None and vae_loaded:
             m = VAE(latent_channels=VAE_LATENT_CHANNELS, skip_channels=16, skip0_channels=16, pretrained=False).to(device)
-            load_model_if_exists(m, _VAE_CHECKPOINT)
+            if not load_model_if_exists(m, _VAE_CHECKPOINT):
+                vae_loaded = False
+                raise HTTPException(status_code=503, detail=f"VAE checkpoint failed to load: {_VAE_CHECKPOINT}")
             vae = m
         elif name == "transformer" and transformer is None and trans_loaded:
             m = UrbanClassifier(num_classes=ACTIVE_NUM_CLASSES, pretrained=False).to(device)
-            load_model_if_exists(m, _CLASSIFIER_CHECKPOINT)
+            if not load_model_if_exists(m, _CLASSIFIER_CHECKPOINT):
+                trans_loaded = False
+                raise HTTPException(status_code=503, detail=f"Classifier checkpoint failed to load: {_CLASSIFIER_CHECKPOINT}")
             transformer = m
         elif name == "gan" and gan_generator is None and gan_loaded:
             m = GANGenerator(latent_dim=GAN_LATENT_DIM, num_classes=ACTIVE_NUM_CLASSES).to(device)
-            load_model_if_exists(m, _GAN_CHECKPOINT)
+            if not load_model_if_exists(m, _GAN_CHECKPOINT):
+                gan_loaded = False
+                raise HTTPException(status_code=503, detail=f"GAN checkpoint failed to load: {_GAN_CHECKPOINT}")
             gan_generator = m
         elif name == "diffusion" and diffusion_unet is None and diffusion_loaded:
             u = DiffusionUNet(base_ch=32, num_classes=ACTIVE_NUM_CLASSES, condition_channels=0).to(device)
-            load_model_if_exists(u, _DIFFUSION_CHECKPOINT)
+            if not load_model_if_exists(u, _DIFFUSION_CHECKPOINT):
+                diffusion_loaded = False
+                raise HTTPException(status_code=503, detail=f"Diffusion checkpoint failed to load: {_DIFFUSION_CHECKPOINT}")
             diffusion_unet = u
             diffusion_model = DDPM(u, timesteps=1000).to(device)
         elif name == "gpt" and gpt is None:
-            load_gpt()
+            if not load_gpt():
+                raise HTTPException(status_code=503, detail="MiniGPT checkpoint failed to load.")
 
 
 def refresh_diffusion_checkpoint():
@@ -252,14 +285,16 @@ def refresh_diffusion_checkpoint():
             )
     return diffusion_loaded
 
-GAN_META: dict = {}
-_gan_meta_path = resolve_path('outputs/gan/meta.json')
-if os.path.exists(_gan_meta_path):
-    try:
-        with open(_gan_meta_path, encoding='utf-8') as _f:
-            GAN_META = json.load(_f)
-    except Exception as _e:
-        print(f"Warning: could not load GAN meta: {_e}")
+
+def _read_gan_epochs_trained() -> int:
+    summary_p = resolve_path("outputs/aid_results/results_gan_summary.json")
+    if os.path.exists(summary_p):
+        try:
+            with open(summary_p, encoding="utf-8") as f:
+                return int(json.load(f).get("epochs", 100))
+        except Exception as exc:
+            print(f"Warning: could not read GAN summary metadata: {exc}")
+    return 100
 
 # ---------------------------------------------------------------------------
 # MiniGPT (transformer-based generative model) — trained on the urban-planning
@@ -284,7 +319,8 @@ def load_gpt():
         )
         return False
     try:
-        meta = json.load(open(meta_path, encoding='utf-8'))
+        with open(meta_path, encoding='utf-8') as f:
+            meta = json.load(f)
         cfg = GPTConfig(**meta['config'])
         m = MiniGPT(cfg).to(device)
         m.load_state_dict(torch.load(model_path, map_location=device, weights_only=True))
@@ -300,36 +336,6 @@ def load_gpt():
 
 gpt_loaded = _checkpoint_available(os.path.join(GPT_DIR, 'model.pth')) if LOW_MEMORY_MODE else load_gpt()
 
-# ---------------------------------------------------------------------------
-# VGG16 feature extractor for neural style transfer (infer_vae_urbanize).
-# Pretrained ImageNet weights only -- no UrbanGen training involved, this is
-# purely the classic Gatys/Ecker/Bethge (2015) content+style optimization
-# using VGG's conv activations as a perceptual feature space.
-# ---------------------------------------------------------------------------
-style_vgg = None
-style_vgg_loaded = False
-import threading
-_vgg_lock = threading.Lock()
-
-def get_style_vgg():
-    global style_vgg, style_vgg_loaded
-    if style_vgg is not None:
-        return style_vgg
-    with _vgg_lock:
-        if style_vgg is not None:
-            return style_vgg
-        try:
-            vgg = tv_models.vgg16(weights='IMAGENET1K_V1').features.to(device).eval()
-            for _p in vgg.parameters():
-                _p.requires_grad_(False)
-            style_vgg = vgg
-            style_vgg_loaded = True
-        except Exception as e:
-            style_vgg = None
-            style_vgg_loaded = False
-            print(f"Warning: Failed to load VGG16 for style transfer: {e}")
-        return style_vgg
-
 # Anomaly-detection baseline: reconstruction error on held-out AID tiles.
 # Computed lazily on demand from real AID tiles (never hardcoded).
 VAE_ANOMALY_MEAN = None
@@ -344,32 +350,35 @@ def compute_vae_anomaly_baseline(n_samples=300):
     if not AID_ROOT.exists():
         return
 
-    random.seed(0)
-    try:
-        test_paths = split_aid_paths("test", seed=42)
-    except Exception:
-        test_paths = []
-    if not test_paths:
-        return
+    with _MODEL_LOCK:
+        _use_model("vae")
+        random.seed(0)
+        try:
+            test_paths = split_aid_paths("test", seed=42)
+        except Exception as exc:
+            print(f"Warning: AID test split lookup failed for anomaly baseline: {exc}")
+            test_paths = []
+        if not test_paths:
+            return
 
-    paths = random.sample(test_paths, min(n_samples, len(test_paths)))
-    errors = []
-    batch = []
-    with torch.no_grad():
-        for path in paths:
-            img = Image.open(path).convert('RGB')
-            batch.append(vae_transform(img))
-            if len(batch) == 32:
+        paths = random.sample(test_paths, min(n_samples, len(test_paths)))
+        errors = []
+        batch = []
+        with torch.no_grad():
+            for path in paths:
+                img = Image.open(path).convert('RGB')
+                batch.append(vae_transform(img))
+                if len(batch) == 32:
+                    x = torch.stack(batch).to(device)
+                    recon, _, _ = vae.reconstruct(x)
+                    per_image_mse = F.mse_loss(recon, x, reduction='none').mean(dim=[1, 2, 3])
+                    errors.extend(per_image_mse.cpu().tolist())
+                    batch = []
+            if batch:
                 x = torch.stack(batch).to(device)
                 recon, _, _ = vae.reconstruct(x)
                 per_image_mse = F.mse_loss(recon, x, reduction='none').mean(dim=[1, 2, 3])
                 errors.extend(per_image_mse.cpu().tolist())
-                batch = []
-        if batch:
-            x = torch.stack(batch).to(device)
-            recon, _, _ = vae.reconstruct(x)
-            per_image_mse = F.mse_loss(recon, x, reduction='none').mean(dim=[1, 2, 3])
-            errors.extend(per_image_mse.cpu().tolist())
 
     if not errors:
         return
@@ -405,12 +414,8 @@ def score_anomaly(mse):
 
 # ---------------------------------------------------------------------------
 # VAE evaluation metrics: reconstruction quality (MSE/PSNR/SSIM) and latent
-# health (KL divergence, active-dimension count) computed once at startup
-# over a representative sample spanning all 21 UCMerced classes, then served as-is
-# by GET /evaluate/vae. This is the model's actual measured performance --
-# not a guess -- and the honest answer to "why is the reconstruction soft":
-# these numbers quantify exactly how soft, and the per-class breakdown shows
-# where the 8x8-bottleneck architecture (see models/vae.py) costs the most.
+# health (KL divergence, active-dimension count) computed over 150 AID samples
+# (30 classes x 5) on demand or at startup, served by GET /evaluate/vae.
 # ---------------------------------------------------------------------------
 _SSIM_WINDOW_SIZE = 11
 
@@ -465,41 +470,43 @@ def compute_vae_evaluation(n_per_class=5):
     kl_per_channel_sum = torch.zeros(VAE_LATENT_CHANNELS)
     n_samples = 0
 
-    with torch.no_grad():
-        for cls in AID_CLASSES:
-            candidates = sorted((AID_ROOT / cls).glob("*.jpg"))
-            paths = random.sample(candidates, min(n_per_class, len(candidates)))
-            if not paths:
-                continue
-            cls_mse, cls_psnr, cls_ssim = [], [], []
-            for path in paths:
-                img = Image.open(path).convert('RGB')
-                x = vae_transform(img).unsqueeze(0).to(device)
-                recon, mu, logvar = vae.reconstruct(x)
+    with _MODEL_LOCK:
+        _use_model("vae")
+        with torch.no_grad():
+            for cls in AID_CLASSES:
+                candidates = sorted((AID_ROOT / cls).glob("*.jpg"))
+                paths = random.sample(candidates, min(n_per_class, len(candidates)))
+                if not paths:
+                    continue
+                cls_mse, cls_psnr, cls_ssim = [], [], []
+                for path in paths:
+                    img = Image.open(path).convert('RGB')
+                    x = vae_transform(img).unsqueeze(0).to(device)
+                    recon, mu, logvar = vae.reconstruct(x)
 
-                mse = F.mse_loss(recon, x).item()
-                psnr = 10 * math.log10(4.0 / mse) if mse > 0 else 100.0
-                ssim = compute_ssim((recon.clamp(-1, 1) * 0.5 + 0.5), (x * 0.5 + 0.5)).item()
-                kl_total, kl_per_dim = kl_divergence(mu, logvar)
-                kl_map = -0.5 * (1 + logvar - mu.pow(2) - logvar.exp())
-                kl_per_channel_sum += kl_map.mean(dim=[0, 2, 3]).cpu()
+                    mse = F.mse_loss(recon, x).item()
+                    psnr = 10 * math.log10(4.0 / mse) if mse > 0 else 100.0
+                    ssim = compute_ssim((recon.clamp(-1, 1) * 0.5 + 0.5), (x * 0.5 + 0.5)).item()
+                    kl_total, kl_per_dim = kl_divergence(mu, logvar)
+                    kl_map = -0.5 * (1 + logvar - mu.pow(2) - logvar.exp())
+                    kl_per_channel_sum += kl_map.mean(dim=[0, 2, 3]).cpu()
 
-                cls_mse.append(mse)
-                cls_psnr.append(psnr)
-                cls_ssim.append(ssim)
-                all_mse.append(mse)
-                all_psnr.append(psnr)
-                all_ssim.append(ssim)
-                all_kl.append(kl_total)
-                all_kl_per_dim.append(kl_per_dim)
-                n_samples += 1
+                    cls_mse.append(mse)
+                    cls_psnr.append(psnr)
+                    cls_ssim.append(ssim)
+                    all_mse.append(mse)
+                    all_psnr.append(psnr)
+                    all_ssim.append(ssim)
+                    all_kl.append(kl_total)
+                    all_kl_per_dim.append(kl_per_dim)
+                    n_samples += 1
 
-            per_class[cls] = {
-                "mse": sum(cls_mse) / len(cls_mse),
-                "psnr": sum(cls_psnr) / len(cls_psnr),
-                "ssim": sum(cls_ssim) / len(cls_ssim),
-                "n": len(cls_mse),
-            }
+                per_class[cls] = {
+                    "mse": sum(cls_mse) / len(cls_mse),
+                    "psnr": sum(cls_psnr) / len(cls_psnr),
+                    "ssim": sum(cls_ssim) / len(cls_ssim),
+                    "n": len(cls_mse),
+                }
 
     if n_samples == 0:
         print("VAE evaluation skipped: dataset missing or empty.")
@@ -530,191 +537,6 @@ def compute_vae_evaluation(n_per_class=5):
     print(f"VAE evaluation computed over {n_samples} AID samples across {len(per_class)} classes: "
           f"MSE={VAE_EVAL_METRICS['mse']['mean']:.5f} PSNR={VAE_EVAL_METRICS['psnr']['mean']:.2f}dB "
           f"SSIM={VAE_EVAL_METRICS['ssim']['mean']:.4f} active_dims={active_dims}/{VAE_LATENT_CHANNELS}")
-
-
-# "Urbanization projection": neural style transfer (Gatys/Ecker/Bethge
-# 2015) using VGG16 features, NOT a VAE-latent technique.
-#
-# Two earlier VAE-latent approaches were tried and both failed to show
-# "this same land, developed" the way a planner would expect:
-#   1. Blending toward the *mean* latent of developed-class images decoded
-#      to a flat, structureless blob -- an average of many real latents
-#      lands in a region of this narrow, reconstruction-priority latent
-#      space (near-zero KL weight, see models/vae.py) that doesn't
-#      correspond to any real tile, so the decoder never learned to render
-#      it well.
-#   2. Blending toward one specific REAL tile's latent decoded cleanly, but
-#      at any blend strong enough to see a real structural change, the
-#      result was that OTHER real tile's own layout -- a different plot of
-#      land, not the user's, cross-fading in. That's honest about what
-#      latent blending between two images actually does, but it isn't
-#      "this land, developed."
-#
-# Style transfer optimizes the pixels of a copy of the UPLOADED image
-# directly (initialized from it, not from any latent), so the original
-# layout/boundaries are preserved by construction -- a content loss keeps
-# it close to the original's own VGG features at a mid-level layer, while
-# a style loss (Gram-matrix matching) pulls its LOCAL TEXTURE toward a real
-# developed tile's texture. This changes material/pattern, not geometry:
-# it cannot invent roads or parcel lines that aren't implied by the
-# original layout, but it does show the actual uploaded scene textured
-# like real built-up UCMerced imagery, which is what "same land, developed
-# version" needs.
-DEVELOPED_CLASSES = ["denseresidential", "mediumresidential", "buildings", "intersection", "freeway"]
-
-# Natural, developable-land UCMerced classes -- used by /sample/ucmerced/undeveloped
-# so "Load Real Sample" on the VAE page surfaces tiles that actually show a
-# visible before/after with the urbanization projection (a tile that's
-# already built-up, e.g. a runway or tennis court, has little room to
-# visibly "develop" further). Deliberately excludes "beach" and "river":
-# besides not being land anyone would realistically build over, water has
-# no land-like surface texture for Gram-matrix style transfer to work
-# with, so those two classes only ever produced a color-tinted version of
-# the same water body, never a convincing "developed" result.
-UNDEVELOPED_CLASSES = ["agricultural", "chaparral", "forest"]
-URBANIZATION_TARGET_PATHS = []  # paths to real developed tiles, used as style targets
-
-STYLE_IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406], device=device).view(1, 3, 1, 1)
-STYLE_IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225], device=device).view(1, 3, 1, 1)
-STYLE_LAYERS = [3, 8, 15, 22]  # vgg16 relu1_2, relu2_2, relu3_3, relu4_3
-STYLE_CONTENT_LAYER = 15       # relu3_3
-
-
-def compute_urbanization_targets(n_targets=12):
-    global URBANIZATION_TARGET_PATHS
-    import random
-    from pathlib import Path
-
-    # Comprehensive multi-path resolution for UCMerced dataset
-    candidate_roots = []
-    try:
-        from dataset import DATASET_PATH
-        candidate_roots.append(Path(DATASET_PATH))
-    except Exception:
-        pass
-
-    backend_dir = Path(__file__).resolve().parent
-    repo_root = backend_dir.parent
-    cwd = Path.cwd()
-
-    candidate_roots.extend([
-        repo_root / "UCMerced_LandUse" / "UCMerced_LandUse" / "Images",
-        repo_root / "UCMerced_LandUse" / "Images",
-        cwd / "UCMerced_LandUse" / "UCMerced_LandUse" / "Images",
-        cwd / "UCMerced_LandUse" / "Images",
-        cwd.parent / "UCMerced_LandUse" / "UCMerced_LandUse" / "Images",
-    ])
-
-    found_root = None
-    for root in candidate_roots:
-        if root.exists() and any((root / cls).exists() for cls in DEVELOPED_CLASSES):
-            found_root = root
-            break
-
-    paths = []
-    if found_root:
-        random.seed(2)
-        per_class = max(1, n_targets // len(DEVELOPED_CLASSES))
-        for cls in DEVELOPED_CLASSES:
-            cls_dir = found_root / cls
-            if cls_dir.exists():
-                c = []
-                for ext in ("*.tif", "*.TIF", "*.tiff", "*.png", "*.jpg"):
-                    c.extend(list(cls_dir.glob(ext)))
-                if c:
-                    paths.extend(random.sample(c, min(per_class, len(c))))
-
-    if not paths:
-        sample_tiles_dir = backend_dir / "sample_tiles"
-        if sample_tiles_dir.exists():
-            for prefix in ("denseresidential", "buildings"):
-                paths.extend(sorted(sample_tiles_dir.glob(f"{prefix}_*.jpg")))
-
-    URBANIZATION_TARGET_PATHS = paths
-    if not paths:
-        print(f"Urbanization targets warning: no developed tiles found in candidate locations.")
-    else:
-        print(f"Urbanization targets ready: {len(paths)} real developed tiles loaded from {found_root}.")
-
-
-# Pre-populate urbanization targets unconditionally so scenario projection is always ready
-compute_urbanization_targets()
-
-
-def _vgg_features(x, layers):
-    vgg = get_style_vgg()
-    if vgg is None:
-        raise RuntimeError("VGG16 style feature extractor is not available.")
-    x = (x - STYLE_IMAGENET_MEAN) / STYLE_IMAGENET_STD
-    feats = {}
-    max_layer = max(layers)
-    for i, layer in enumerate(vgg):
-        x = layer(x)
-        if i in layers:
-            feats[i] = x
-        if i >= max_layer:
-            break
-    return feats
-
-
-def _gram_matrix(x):
-    b, c, h, w = x.shape
-    f = x.view(b, c, h * w)
-    return f @ f.transpose(1, 2) / (c * h * w)
-
-
-def _tv_loss(x):
-    """Total-variation regularizer: penalizes sharp pixel-to-pixel jumps.
-
-    Without this, the optimizer readily finds a "wrinkled foil" solution --
-    high-frequency noise that satisfies the Gram-matrix style loss (texture
-    statistics don't care about spatial coherence) while looking nothing
-    like a real material. TV pushes the optimizer toward locally smooth
-    solutions instead, which is what turns the result from incoherent
-    noise into a plausible-looking texture."""
-    return (torch.abs(x[:, :, 1:, :] - x[:, :, :-1, :]).mean()
-            + torch.abs(x[:, :, :, 1:] - x[:, :, :, :-1]).mean())
-
-
-def run_urbanization_style_transfer(content_img, target_img, size=512, steps=250,
-                                     content_weight=3.0, style_weight=5e4, tv_weight=8.0,
-                                     grad_clip=1.0, lr=0.03):
-    """Optimizes pixel values of a copy of `content_img` (the user's own
-    upload) so its VGG features match `target_img`'s texture (Gram
-    matrices, i.e. style) while staying close to its own VGG features at
-    STYLE_CONTENT_LAYER (i.e. content/structure), regularized by _tv_loss
-    to keep the result spatially coherent (see its docstring)."""
-    opt_size = size if device.type == "cuda" else 192
-    opt_steps = steps if device.type == "cuda" else 45
-    to_tensor = transforms.Compose([transforms.Resize((opt_size, opt_size)), transforms.ToTensor()])
-    content = to_tensor(content_img).unsqueeze(0).to(device)
-    target = to_tensor(target_img).unsqueeze(0).to(device)
-
-    all_layers = set(STYLE_LAYERS + [STYLE_CONTENT_LAYER])
-    with torch.no_grad():
-        content_feats = _vgg_features(content, all_layers)
-        target_feats = _vgg_features(target, all_layers)
-        target_grams = {l: _gram_matrix(target_feats[l]) for l in STYLE_LAYERS}
-        fixed_content = content_feats[STYLE_CONTENT_LAYER]
-
-    gen = content.clone().requires_grad_(True)
-    optimizer = torch.optim.Adam([gen], lr=lr)
-
-    for _ in range(opt_steps):
-        optimizer.zero_grad()
-        feats = _vgg_features(gen.clamp(0, 1), all_layers)
-        c_loss = F.mse_loss(feats[STYLE_CONTENT_LAYER], fixed_content)
-        s_loss = sum(F.mse_loss(_gram_matrix(feats[l]), target_grams[l]) for l in STYLE_LAYERS)
-        t_loss = _tv_loss(gen)
-        (content_weight * c_loss + style_weight * s_loss + tv_weight * t_loss).backward()
-        if grad_clip:
-            torch.nn.utils.clip_grad_norm_([gen], grad_clip)
-        optimizer.step()
-
-    out = gen.clamp(0, 1).detach()
-    if opt_size != size:
-        out = F.interpolate(out, size=(size, size), mode="bicubic", align_corners=False).clamp(0, 1)
-    return out
 
 
 ae_transform = transforms.Compose([
@@ -798,7 +620,6 @@ def score_diffusion_candidate(sample, target_index):
 
 if RUN_STARTUP_EVALUATIONS:
     compute_vae_anomaly_baseline()
-    compute_urbanization_targets()
     compute_vae_evaluation()
 
 
@@ -827,37 +648,39 @@ def compute_ae_evaluation(n_per_class=5):
     all_mse, all_psnr, all_ssim = [], [], []
     n_samples = 0
 
-    with torch.no_grad():
-        for cls in AID_CLASSES:
-            candidates = sorted((AID_ROOT / cls).glob("*.jpg"))
-            paths = random.sample(candidates, min(n_per_class, len(candidates)))
-            if not paths:
-                continue
-            cls_mse, cls_psnr, cls_ssim = [], [], []
-            for path in paths:
-                img = Image.open(path).convert('RGB')
-                x = ae_transform(img).unsqueeze(0).to(device)
-                noisy = add_noise(x)
-                recon = ae(noisy)
+    with _MODEL_LOCK:
+        _use_model("ae")
+        with torch.no_grad():
+            for cls in AID_CLASSES:
+                candidates = sorted((AID_ROOT / cls).glob("*.jpg"))
+                paths = random.sample(candidates, min(n_per_class, len(candidates)))
+                if not paths:
+                    continue
+                cls_mse, cls_psnr, cls_ssim = [], [], []
+                for path in paths:
+                    img = Image.open(path).convert('RGB')
+                    x = ae_transform(img).unsqueeze(0).to(device)
+                    noisy = add_noise(x)
+                    recon = ae(noisy)
 
-                mse = F.mse_loss(recon, x).item()
-                psnr = 10 * math.log10(4.0 / mse) if mse > 0 else 100.0
-                ssim = compute_ssim((recon.clamp(-1, 1) * 0.5 + 0.5), (x * 0.5 + 0.5)).item()
+                    mse = F.mse_loss(recon, x).item()
+                    psnr = 10 * math.log10(4.0 / mse) if mse > 0 else 100.0
+                    ssim = compute_ssim((recon.clamp(-1, 1) * 0.5 + 0.5), (x * 0.5 + 0.5)).item()
 
-                cls_mse.append(mse)
-                cls_psnr.append(psnr)
-                cls_ssim.append(ssim)
-                all_mse.append(mse)
-                all_psnr.append(psnr)
-                all_ssim.append(ssim)
-                n_samples += 1
+                    cls_mse.append(mse)
+                    cls_psnr.append(psnr)
+                    cls_ssim.append(ssim)
+                    all_mse.append(mse)
+                    all_psnr.append(psnr)
+                    all_ssim.append(ssim)
+                    n_samples += 1
 
-            per_class[cls] = {
-                "mse": sum(cls_mse) / len(cls_mse),
-                "psnr": sum(cls_psnr) / len(cls_psnr),
-                "ssim": sum(cls_ssim) / len(cls_ssim),
-                "n": len(cls_mse),
-            }
+                per_class[cls] = {
+                    "mse": sum(cls_mse) / len(cls_mse),
+                    "psnr": sum(cls_psnr) / len(cls_psnr),
+                    "ssim": sum(cls_ssim) / len(cls_ssim),
+                    "n": len(cls_mse),
+                }
 
     if n_samples == 0:
         print("AE evaluation skipped: dataset missing or empty.")
@@ -901,19 +724,21 @@ def compute_classifier_evaluation(n_per_class=5):
     correct = 0
     total = 0
 
-    with torch.no_grad():
-        for true_idx, cls in enumerate(AID_CLASSES):
-            candidates = sorted((AID_ROOT / cls).glob("*.jpg"))
-            paths = random.sample(candidates, min(n_per_class, len(candidates)))
-            for path in paths:
-                img = Image.open(path).convert('RGB')
-                x = transformer_transform(img).unsqueeze(0).to(device)
-                logits = transformer(x)
-                pred_idx = int(logits.argmax(dim=1).item())
-                confusion[true_idx][pred_idx] += 1
-                if pred_idx == true_idx:
-                    correct += 1
-                total += 1
+    with _MODEL_LOCK:
+        _use_model("transformer")
+        with torch.no_grad():
+            for true_idx, cls in enumerate(AID_CLASSES):
+                candidates = sorted((AID_ROOT / cls).glob("*.jpg"))
+                paths = random.sample(candidates, min(n_per_class, len(candidates)))
+                for path in paths:
+                    img = Image.open(path).convert('RGB')
+                    x = transformer_transform(img).unsqueeze(0).to(device)
+                    logits = transformer(x)
+                    pred_idx = int(logits.argmax(dim=1).item())
+                    confusion[true_idx][pred_idx] += 1
+                    if pred_idx == true_idx:
+                        correct += 1
+                    total += 1
 
     if total == 0:
         print("Classifier evaluation skipped: dataset missing or empty.")
@@ -948,30 +773,38 @@ def compute_gan_evaluation(n_per_class=8):
         return
     n_classes = len(AID_CLASSES)
 
-    torch.manual_seed(2026)
-
     per_class = {}
     total_correct = 0
     total_n = 0
 
-    with torch.no_grad():
-        for class_idx, cls in enumerate(AID_CLASSES):
-            z = torch.randn(n_per_class, GAN_LATENT_DIM, device=device)
-            labels = torch.full((n_per_class,), class_idx, device=device, dtype=torch.long)
-            fake_imgs = gan_generator(z, labels)  # [-1, 1], 128x128
+    with _MODEL_LOCK:
+        _use_model("gan")
+        generated_batches = []
+        with torch.random.fork_rng(devices=[0] if device.type == "cuda" else []):
+            torch.manual_seed(2026)
+            with torch.no_grad():
+                for class_idx, cls in enumerate(AID_CLASSES):
+                    z = torch.randn(n_per_class, GAN_LATENT_DIM, device=device)
+                    labels = torch.full((n_per_class,), class_idx, device=device, dtype=torch.long)
+                    fake_imgs = gan_generator(z, labels)  # [-1, 1], 128x128
+                    generated_batches.append((class_idx, cls, fake_imgs.cpu()))
 
-            resized = F.interpolate(fake_imgs, size=(224, 224), mode='bilinear', align_corners=False)
-            unnorm = (resized + 1.0) * 0.5
-            mean = torch.tensor([0.485, 0.456, 0.406], device=device).view(1, 3, 1, 1)
-            std = torch.tensor([0.229, 0.224, 0.225], device=device).view(1, 3, 1, 1)
-            normed = (unnorm - mean) / std
-            logits = transformer(normed)
-            preds = logits.argmax(dim=1)
-            correct = int((preds == class_idx).sum().item())
+        if LOW_MEMORY_MODE:
+            _use_model("transformer")
 
-            per_class[cls] = {"recognized": correct, "n": n_per_class, "rate": correct / n_per_class}
-            total_correct += correct
-            total_n += n_per_class
+        mean = torch.tensor([0.485, 0.456, 0.406], device=device).view(1, 3, 1, 1)
+        std = torch.tensor([0.229, 0.224, 0.225], device=device).view(1, 3, 1, 1)
+        with torch.no_grad():
+            for class_idx, cls, fake_cpu in generated_batches:
+                resized = F.interpolate(fake_cpu.to(device), size=(224, 224), mode='bilinear', align_corners=False)
+                normed = (((resized + 1.0) * 0.5) - mean) / std
+                logits = transformer(normed)
+                preds = logits.argmax(dim=1)
+                correct = int((preds == class_idx).sum().item())
+
+                per_class[cls] = {"recognized": correct, "n": n_per_class, "rate": correct / n_per_class}
+                total_correct += correct
+                total_n += n_per_class
 
     GAN_EVAL_METRICS = {
         "n_samples": total_n,
@@ -1010,49 +843,52 @@ def compute_gpt_evaluation():
         print("MiniGPT evaluation skipped: corpus missing.")
         return
 
-    text = open(corpus_path, encoding="utf-8").read()
-    ids = [gpt_stoi[c] for c in text if c in gpt_stoi]
-    data = torch.tensor(ids, dtype=torch.long)
-    n = int(0.9 * len(data))
-    val_data = data[n:]
+    with _MODEL_LOCK:
+        _use_model("gpt")
+        text = open(corpus_path, encoding="utf-8").read()
+        ids = [gpt_stoi[c] for c in text if c in gpt_stoi]
+        data = torch.tensor(ids, dtype=torch.long)
+        n = int(0.9 * len(data))
+        val_data = data[n:]
 
-    block_size = gpt.cfg.block_size
-    if len(val_data) <= block_size + 1:
-        print("MiniGPT evaluation skipped: held-out slice too small.")
-        return
+        block_size = gpt.cfg.block_size
+        if len(val_data) <= block_size + 1:
+            print("MiniGPT evaluation skipped: held-out slice too small.")
+            return
 
-    losses = []
-    n_chars = 0
-    gpt.eval()
-    with torch.no_grad():
-        for i in range(0, len(val_data) - block_size - 1, block_size):
-            x = val_data[i:i + block_size].unsqueeze(0).to(device)
-            y = val_data[i + 1:i + 1 + block_size].unsqueeze(0).to(device)
-            _, loss = gpt(x, y)
-            losses.append(loss.item() * block_size)
-            n_chars += block_size
+        losses = []
+        n_chars = 0
+        gpt.eval()
+        with torch.no_grad():
+            for i in range(0, len(val_data) - block_size - 1, block_size):
+                x = val_data[i:i + block_size].unsqueeze(0).to(device)
+                y = val_data[i + 1:i + 1 + block_size].unsqueeze(0).to(device)
+                _, loss = gpt(x, y)
+                losses.append(loss.item() * block_size)
+                n_chars += block_size
 
-    mean_loss = sum(losses) / n_chars
-    history_path = os.path.join(GPT_DIR, "history.json")
-    final_train_loss = None
-    if os.path.exists(history_path):
-        try:
-            hist = json.load(open(history_path))
-            if hist:
-                final_train_loss = hist[-1].get("loss")
-        except Exception:
-            pass
+        mean_loss = sum(losses) / n_chars
+        history_path = os.path.join(GPT_DIR, "history.json")
+        final_train_loss = None
+        if os.path.exists(history_path):
+            try:
+                with open(history_path, encoding="utf-8") as hf:
+                    hist = json.load(hf)
+                if hist:
+                    final_train_loss = hist[-1].get("loss")
+            except Exception as exc:
+                print(f"Warning: failed to read GPT history.json: {exc}")
 
-    GPT_EVAL_METRICS = {
-        "held_out_chars": n_chars,
-        "vocab_size": gpt.cfg.vocab_size,
-        "cross_entropy": mean_loss,
-        "perplexity": math.exp(mean_loss),
-        "bits_per_char": mean_loss / math.log(2),
-        "uniform_baseline_perplexity": float(gpt.cfg.vocab_size),
-        "final_train_loss": final_train_loss,
-        "n_params_millions": sum(p.numel() for p in gpt.parameters()) / 1e6,
-    }
+        GPT_EVAL_METRICS = {
+            "held_out_chars": n_chars,
+            "vocab_size": gpt.cfg.vocab_size,
+            "cross_entropy": mean_loss,
+            "perplexity": math.exp(mean_loss),
+            "bits_per_char": mean_loss / math.log(2),
+            "uniform_baseline_perplexity": float(gpt.cfg.vocab_size),
+            "final_train_loss": final_train_loss,
+            "n_params_millions": sum(p.numel() for p in gpt.parameters()) / 1e6,
+        }
     print(f"MiniGPT evaluation computed over {n_chars} held-out chars: "
           f"cross-entropy={mean_loss:.4f} perplexity={GPT_EVAL_METRICS['perplexity']:.3f} "
           f"bits/char={GPT_EVAL_METRICS['bits_per_char']:.4f}")
@@ -1338,41 +1174,29 @@ async def infer_vae(request: Request, file: UploadFile = File(...)):
     img = await read_image_upload(file)
     clean_x = vae_transform(img).unsqueeze(0).to(device)
     with torch.no_grad():
-        # This checkpoint is skip-connected.  Reconstruction and generation
-        # must pass the encoded skip tensors to the decoder; omitting them
-        # produces the noise/flat image previously shown in the UI.
         mu, logvar, skips = vae.encode_with_skips(clean_x)
         recon = vae.decode(mu, skips)
         mse = F.mse_loss(recon, clean_x).item()
         display_recon = sharpen_vae_reconstruction(recon, clean_x)
-        # This checkpoint's KL term is intentionally reconstruction-oriented,
-        # so independent N(0, I) samples are not valid. Generate a new,
-        # identifiable variation by interpolating the upload with a second
-        # real posterior and adding only a small local perturbation.
-        other_img = _random_ucmerced_image()
-        other_x = vae_transform(other_img).unsqueeze(0).to(device)
-        other_mu, _, other_skips = vae.encode_with_skips(other_x)
-        alpha = 0.55
-        generation_std = torch.exp(0.5 * logvar).clamp(min=0.05, max=0.25)
-        generated_z = (1.0 - alpha) * mu + alpha * other_mu
-        generated_z = generated_z + 0.08 * generation_std * torch.randn_like(mu)
-        generated_skips = tuple(
-            (1.0 - alpha) * source + alpha * target
-            for source, target in zip(skips, other_skips)
-        )
-        generated = vae.decode(generated_z, generated_skips)
-        display_generated = enhance_generated_urban_image(generated)
-        generated_mse = F.mse_loss(generated, clean_x).item()
+
+        # Pixel-wise spatial reconstruction error map |x - x_hat| in [0, 1]
+        # normalized over [0, 0.25] RGB range so structural anomaly hotspots stand out clearly.
+        err = torch.mean(torch.abs(clean_x - recon), dim=1, keepdim=True) / 2.0  # mean abs diff in [0, 1]
+        norm_err = (err / 0.22).clamp(0.0, 1.0)
+        # 3-stop thermal ramp (slate-blue -> amber -> crimson) in [0, 1] then [-1, 1]
+        r_ch = (norm_err * 2.0).clamp(0.0, 1.0)
+        g_ch = (1.5 * norm_err - 1.6 * (norm_err - 0.5).clamp(min=0.0)).clamp(0.0, 1.0)
+        b_ch = (0.35 - 0.7 * norm_err).clamp(0.0, 1.0)
+        heatmap = torch.cat([r_ch, g_ch, b_ch], dim=1) * 2.0 - 1.0
+        heatmap_up = F.interpolate(heatmap, size=(512, 512), mode="bilinear", align_corners=False).clamp(-1.0, 1.0)
 
     kl_total, kl_per_dim = kl_divergence(mu, logvar)
     anomaly_score, anomaly_level, anomaly_percent_diff, anomaly_reason = score_anomaly(mse)
 
     return {
         "reconstructed": tensor_to_b64(display_recon[0]),
-        "generated": tensor_to_b64(display_generated[0]),
-        "generation_method": "skip-aware latent and feature interpolation between the upload and a second real tile",
-        "generation_alpha": alpha,
-        "generated_mse_vs_input": generated_mse,
+        "anomaly_map": tensor_to_b64(heatmap_up[0]),
+        "generation_method": "Spatial Beta-VAE (64×8×8 bottleneck) reconstruction + pixel-wise anomaly error map",
         "mu": mu.mean().item(),
         "logvar": logvar.mean().item(),
         "kl": kl_total,
@@ -1385,26 +1209,13 @@ async def infer_vae(request: Request, file: UploadFile = File(...)):
     }
 
 
-def _random_eurosat_path():
-    import random
-    from dataset import EUROSAT_PATH, EURO_CLASSES
-    cls = random.choice(EURO_CLASSES)
-    cls_dir = EUROSAT_PATH / cls
-    candidates = list(cls_dir.glob("*.jpg"))
-    return random.choice(candidates)
-
-
-def _random_eurosat_image():
-    return Image.open(_random_eurosat_path()).convert('RGB')
-
-
 def _random_aid_path(undeveloped_only=False):
     import random
-    from pathlib import Path
     aid_natural = {"BareLand", "Desert", "Farmland", "Forest", "Meadow", "Mountain"}
     try:
         test_paths = split_aid_paths("test", seed=42)
-    except Exception:
+    except Exception as exc:
+        print(f"Warning: AID test split lookup failed: {exc}")
         test_paths = []
     if undeveloped_only:
         filtered = [p for p in test_paths if p.parent.name in aid_natural]
@@ -1420,25 +1231,12 @@ def _random_aid_path(undeveloped_only=False):
     raise FileNotFoundError("AID dataset tiles unavailable on disk.")
 
 
-def _random_ucmerced_path():
-    return _random_aid_path(undeveloped_only=False)
-
-
-def _random_ucmerced_image():
-    return Image.open(_random_ucmerced_path()).convert('RGB')
-
-
-def _random_undeveloped_ucmerced_path():
-    return _random_aid_path(undeveloped_only=True)
-
-
 def _class_name_for_sample(path):
     return path.parent.name
 
 
 @app.get("/sample/aid")
-@app.get("/sample/ucmerced")
-def sample_ucmerced():
+def sample_aid():
     """A random real held-out AID tile."""
     try:
         path = _random_aid_path(undeveloped_only=False)
@@ -1451,8 +1249,7 @@ def sample_ucmerced():
 
 
 @app.get("/sample/aid/undeveloped")
-@app.get("/sample/ucmerced/undeveloped")
-def sample_ucmerced_undeveloped():
+def sample_aid_undeveloped():
     """A random real held-out AID tile from natural/low-development classes."""
     try:
         path = _random_aid_path(undeveloped_only=True)
@@ -1464,139 +1261,267 @@ def sample_ucmerced_undeveloped():
     return Response(content=buf.getvalue(), media_type="image/jpeg", headers={"X-Class": _class_name_for_sample(path)})
 
 
-@app.get("/sample/eurosat")
-def sample_eurosat():
-    """A random real EuroSAT tile — the domain the VAE was trained on."""
-    path = _random_eurosat_path()
-    img = Image.open(path).convert('RGB')
-    buf = io.BytesIO()
-    img.save(buf, format="JPEG")
-    return Response(content=buf.getvalue(), media_type="image/jpeg", headers={"X-Class": path.parent.name})
+def _run_vae_interpolate_sync(img: Image.Image) -> bytes:
+    other_img = Image.open(_random_aid_path(undeveloped_only=False)).convert('RGB')
+    with _MODEL_LOCK:
+        _use_model("vae")
+        clean_x = vae_transform(img).unsqueeze(0).to(device)
+        other_x = vae_transform(other_img).unsqueeze(0).to(device)
+        with torch.no_grad():
+            mu0, _, skips0 = vae.encode_with_skips(clean_x)
+            mu1, _, skips1 = vae.encode_with_skips(other_x)
+            alphas = torch.linspace(0, 1, 8, device=device)
+            interp_z = torch.cat([(1 - a) * mu0 + a * mu1 for a in alphas], dim=0)
+            interp_skips = tuple(
+                torch.cat([(1 - a) * s0 + a * s1 for a in alphas], dim=0)
+                for s0, s1 in zip(skips0, skips1)
+            )
+            interp_imgs = vae.decode(interp_z, interp_skips)
+    return tensor_to_image_bytes(interp_imgs)
 
 
 @app.post("/infer/vae/interpolate", dependencies=GUARDED)
 @limiter.limit(RATE_LIMIT)
 async def infer_vae_interpolate(request: Request, file: UploadFile = File(...)):
     """Interpolates between the uploaded image's latent (posterior mean) and
-    a second REAL encoded image's latent, decoding 8 evenly-spaced points
-    along the way. This is the meaningful latent-space demo for this
-    checkpoint: the endpoints are real tiles and the steps between them are
-    plausible blends, which shows the latent space is smooth and
-    continuous."""
+    a second REAL held-out AID image's latent, decoding 8 evenly-spaced points."""
     if not vae_loaded:
         return Response(status_code=400, content="VAE not trained")
-    _use_model("vae")
-    model = vae
     img = await read_image_upload(file)
-    clean_x = vae_transform(img).unsqueeze(0).to(device)
-    other_img = _random_ucmerced_image()
-    other_x = vae_transform(other_img).unsqueeze(0).to(device)
+    try:
+        out_bytes = await asyncio.to_thread(_run_vae_interpolate_sync, img)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    return Response(content=out_bytes, media_type="image/jpeg")
 
+
+_VAE_URBAN_DELTA_Z = None
+
+
+def _get_vae_urban_direction():
+    """Computes and caches the empirical 8x8x64 Spatial VAE latent urbanization
+    direction vector: E[mu(AID developed)] - E[mu(AID undeveloped)]. Zero pixel copying."""
+    global _VAE_URBAN_DELTA_Z
+    if _VAE_URBAN_DELTA_Z is not None:
+        return _VAE_URBAN_DELTA_Z.to(device)
+    import glob
+    from pathlib import Path
+    aid_root = Path(AID_ROOT) if os.path.exists(AID_ROOT) else (Path(__file__).resolve().parent.parent / "data" / "AID")
+    dev_paths = []
+    for cls in ("DenseResidential", "Commercial", "MediumResidential"):
+        dev_paths.extend(glob.glob(str(aid_root / cls / "*.jpg"))[:10])
+    undev_paths = []
+    for cls in ("BareLand", "Meadow", "Farmland"):
+        undev_paths.extend(glob.glob(str(aid_root / cls / "*.jpg"))[:10])
+    if not dev_paths or not undev_paths:
+        return None
     with torch.no_grad():
-        mu0, _, skips0 = model.encode_with_skips(clean_x)
-        mu1, _, skips1 = model.encode_with_skips(other_x)
-        alphas = torch.linspace(0, 1, 8, device=device)
-        interp_z = torch.cat([(1 - a) * mu0 + a * mu1 for a in alphas], dim=0)
-        interp_skips = tuple(
-            torch.cat([(1 - a) * s0 + a * s1 for a in alphas], dim=0)
-            for s0, s1 in zip(skips0, skips1)
-        )
-        interp_imgs = model.decode(interp_z, interp_skips)
+        dev_mus = [
+            vae.encode(vae_transform(Image.open(p).convert("RGB")).unsqueeze(0).to(device))[0]
+            for p in dev_paths
+        ]
+        undev_mus = [
+            vae.encode(vae_transform(Image.open(p).convert("RGB")).unsqueeze(0).to(device))[0]
+            for p in undev_paths
+        ]
+        delta_z = torch.cat(dev_mus, dim=0).mean(dim=0, keepdim=True) - torch.cat(undev_mus, dim=0).mean(dim=0, keepdim=True)
+    _VAE_URBAN_DELTA_Z = delta_z.detach().cpu()
+    return _VAE_URBAN_DELTA_Z.to(device)
 
-    return Response(content=tensor_to_image_bytes(interp_imgs), media_type="image/jpeg")
+
+def _run_vae_urbanize_sync(img: Image.Image, alpha: float) -> dict:
+    with _MODEL_LOCK:
+        _use_model("vae")
+        src_x = vae_transform(img).unsqueeze(0).to(device)
+        delta_z = _get_vae_urban_direction()
+        if delta_z is None:
+            raise HTTPException(status_code=503, detail="AID dataset unavailable to compute VAE urbanization direction.")
+
+        with torch.no_grad():
+            mu0, logvar0, skips0 = vae.encode_with_skips(src_x)
+            std0 = torch.exp(0.5 * logvar0).clamp(min=0.02, max=0.25)
+            z_urban = mu0 + (2.2 * alpha) * delta_z + (0.08 * alpha) * std0 * torch.randn_like(mu0)
+            skip_scale = max(0.40, 1.0 - 0.35 * alpha)
+            steered_skips = tuple(s * skip_scale for s in skips0)
+            decoded_vae = vae.decode(z_urban, steered_skips)
+            vae_blueprint_b64 = tensor_to_b64(enhance_generated_urban_image(decoded_vae, target=None)[0])
+
+        z_urban_cpu = z_urban.detach().cpu()
+        decoded_vae_cpu = decoded_vae.detach().cpu()
+        delta_l2 = round(float(delta_z.norm().item()), 4)
+
+        detected_class = "BareLand"
+        if trans_loaded:
+            _use_model("transformer")
+            with torch.no_grad():
+                in_cls = transformer_transform(img).unsqueeze(0).to(device)
+                top_i = int(transformer(in_cls)[0].argmax().item())
+                detected_class = AID_CLASSES[top_i]
+
+        profile = _derive_site_profile_from_aid(detected_class)
+        target_class = "MediumResidential" if (alpha >= 0.45 and "MediumResidential" in AID_CLASSES) else profile["recommended_target_class"]
+        target_idx = AID_CLASSES.index(target_class) if target_class in AID_CLASSES else 0
+
+        predicted_class = target_class
+        predicted_conf = None
+        if refresh_diffusion_checkpoint():
+            _use_model("diffusion")
+            sdedit_anchor = (0.62 * src_x.detach().cpu().to(device) + 0.38 * decoded_vae_cpu.to(device)).clamp(-1.0, 1.0)
+            guide_net = transformer if (not LOW_MEMORY_MODE and transformer is not None) else None
+            c_target = torch.tensor([target_idx], device=device, dtype=torch.long)
+            sdedit_strength = max(0.52, min(0.84, 0.38 + 0.30 * alpha))
+            with torch.random.fork_rng(devices=[0] if device.type == "cuda" else []):
+                torch.manual_seed(42 + int(alpha * 100))
+                with torch.amp.autocast(device.type, enabled=False):
+                    refined = diffusion_model.ddim_sample(
+                        (1, 3, 128, 128),
+                        c_target,
+                        steps=26,
+                        eta=0.0,
+                        classifier=guide_net,
+                        classifier_guidance_scale=0.014 if guide_net is not None else 0.0,
+                        init_image=sdedit_anchor,
+                        strength=sdedit_strength,
+                    ).float()
+            if ae_loaded:
+                _use_model("ae")
+                with torch.no_grad():
+                    ae_clean = ae(refined)
+                    refined = (0.50 * ae_clean + 0.50 * refined).clamp(-1.0, 1.0)
+
+            masterplan_grid, masterplan_counts = _build_masterplan_grid(refined, z_urban_cpu.to(device), profile)
+            if trans_loaded:
+                if LOW_MEMORY_MODE:
+                    _use_model("transformer")
+                scored = score_diffusion_candidate(refined, target_idx)
+                predicted_class = scored["verified_class_name"]
+                predicted_conf = round(float(scored["verified_class_confidence"]) * 100.0, 1)
+            display = enhance_generated_urban_image(refined, target=None)
+        else:
+            masterplan_grid, masterplan_counts = _build_masterplan_grid(decoded_vae_cpu.to(device), z_urban_cpu.to(device), profile)
+            display = enhance_generated_urban_image(decoded_vae_cpu.to(device), target=None)
+
+    return {
+        "urbanized": tensor_to_b64(display[0]),
+        "vae_blueprint": vae_blueprint_b64,
+        "alpha": alpha,
+        "method": "spatial_vae_latent_semantic_arithmetic",
+        "delta_z_l2": delta_l2,
+        "target_class": target_class,
+        "predicted_class": predicted_class,
+        "predicted_confidence": predicted_conf,
+        "masterplan_grid": masterplan_grid,
+        "masterplan_counts": masterplan_counts,
+    }
 
 
 @app.post("/infer/vae/urbanize", dependencies=GUARDED)
 @limiter.limit(RATE_LIMIT)
 async def infer_vae_urbanize(request: Request, file: UploadFile = File(...), alpha: float = Form(0.6)):
-    """Projects the SAME uploaded land toward a more built-up appearance
-    using neural style transfer (see run_urbanization_style_transfer), not
-    any VAE latent technique: the output is optimized starting from the
-    user's own upload, so its layout/boundaries stay recognizably the same
-    scene, textured toward a randomly picked REAL developed/built-up tile.
-    `alpha` (0-1) scales how strongly the target's texture is pulled in.
-
-    Optimizes natively at 512x512 (see run_urbanization_style_transfer) --
-    ~15s on this GPU deployment. Offloaded to a worker thread via
-    asyncio.to_thread so it doesn't block other requests; the frontend
-    still shows a brief loading state since this is well over a typical
-    request latency, just not the ~40-60s an earlier, lower-resolution
-    version of this endpoint took."""
-    global URBANIZATION_TARGET_PATHS
-    if not URBANIZATION_TARGET_PATHS:
-        compute_urbanization_targets()
-    if not URBANIZATION_TARGET_PATHS:
-        return Response(status_code=400, content="Urbanization targets unavailable (dataset missing).")
-    import random
-    alpha = max(0.05, min(alpha, 1.0))
+    """Projects the uploaded parcel toward a sustainable developed-urban scenario."""
+    if not vae_loaded:
+        raise HTTPException(status_code=503, detail="Spatial beta-VAE checkpoint is not loaded.")
+    alpha = max(0.05, min(float(alpha), 1.5))
     img = await read_image_upload(file)
-    target_path = random.choice(URBANIZATION_TARGET_PATHS)
-    target_img = Image.open(target_path).convert('RGB')
+    return await asyncio.to_thread(_run_vae_urbanize_sync, img, alpha)
 
-    if LOW_MEMORY_MODE and vae_loaded:
-        # In 512MB cloud containers, VGG-16 (528MB) would OOM; project urbanization
-        # directly through the trained Spatial VAE latent & skip manifold instead.
+
+def _run_vae_random_sync() -> dict:
+    import random
+    with _MODEL_LOCK:
         _use_model("vae")
-        src_x = vae_transform(img).unsqueeze(0).to(device)
-        tgt_x = vae_transform(target_img).unsqueeze(0).to(device)
         with torch.no_grad():
-            mu0, _, skips0 = vae.encode_with_skips(src_x)
-            mu1, _, skips1 = vae.encode_with_skips(tgt_x)
-            z_blend = (1.0 - alpha) * mu0 + alpha * mu1
-            skips_blend = tuple((1.0 - alpha) * s0 + alpha * s1 for s0, s1 in zip(skips0, skips1))
-            decoded = vae.decode(z_blend, skips_blend)
-            display = enhance_generated_urban_image(decoded, tgt_x, strength=alpha)
-        return {"urbanized": tensor_to_b64(display[0]), "alpha": alpha}
+            z_prior = torch.randn(1, VAE_LATENT_CHANNELS, 8, 8, device=device) * 1.15
+            vae_macro = vae.decode(z_prior, skips=None)
+            macro_up = F.interpolate(vae_macro, size=(512, 512), mode="bicubic", align_corners=False).clamp(-1.0, 1.0)
 
-    vgg = get_style_vgg()
-    if vgg is None:
-        return Response(status_code=400, content="Style transfer model unavailable.")
+        vae_macro_cpu = vae_macro.detach().cpu()
+        candidate_classes = ["MediumResidential", "Park", "DenseResidential", "Commercial", "Resort", "Farmland"]
+        valid_targets = [c for c in candidate_classes if c in AID_CLASSES]
+        target_class = random.choice(valid_targets) if valid_targets else AID_CLASSES[0]
+        target_idx = AID_CLASSES.index(target_class)
 
-    # Keep the original scene layout, but make the developed-tile texture
-    # materially visible. A weak style term can converge to an almost unchanged
-    # copy of the upload.
-    result = await asyncio.to_thread(
-        run_urbanization_style_transfer, img, target_img,
-        content_weight=0.75, style_weight=alpha * 4.0e5,
-    )
-    target_tensor = transforms.ToTensor()(target_img).unsqueeze(0).to(device) * 2.0 - 1.0
-    display = enhance_generated_urban_image(result * 2.0 - 1.0, target_tensor, strength=alpha)
-    return {"urbanized": tensor_to_b64(display[0]), "alpha": alpha}
+        if refresh_diffusion_checkpoint():
+            _use_model("diffusion")
+            guidance_clf = transformer if (trans_loaded and not LOW_MEMORY_MODE) else None
+            c_tensor = torch.tensor([target_idx], device=device, dtype=torch.long)
+            with torch.amp.autocast(device.type, enabled=False):
+                refined = diffusion_model.ddim_sample(
+                    shape=(1, 3, 128, 128),
+                    c=c_tensor,
+                    steps=24,
+                    eta=0.0,
+                    classifier=guidance_clf,
+                    classifier_guidance_scale=0.015 if guidance_clf is not None else 0.0,
+                    init_image=vae_macro_cpu.to(device),
+                    strength=0.86,
+                ).float()
+            if ae_loaded:
+                _use_model("ae")
+                with torch.no_grad():
+                    ae_clean = ae(refined)
+                    refined = (0.55 * ae_clean + 0.45 * refined).clamp(-1.0, 1.0)
+
+            predicted_class = target_class
+            predicted_conf = None
+            if trans_loaded:
+                _use_model("transformer")
+                with torch.no_grad():
+                    logits = transformer(F.interpolate(refined, size=(224, 224), mode="bilinear", align_corners=False))
+                    probs = F.softmax(logits, dim=1)[0]
+                    top_p, top_i = probs.max(dim=0)
+                    predicted_class = AID_CLASSES[top_i.item()]
+                    predicted_conf = round(float(top_p.item() * 100.0), 1)
+
+            final_display = enhance_generated_urban_image(refined, target=None)
+            return {
+                "generated": tensor_to_b64(final_display[0]),
+                "vae_macro": tensor_to_b64(macro_up[0]),
+                "sampling_method": "vae_prior_ddpm_dae_cascade",
+                "target_class": target_class,
+                "predicted_class": predicted_class,
+                "predicted_confidence": predicted_conf,
+                "z_mean": round(float(z_prior.mean().item()), 4),
+                "z_std": round(float(z_prior.std().item()), 4),
+                "note": (
+                    "Stage 1 decoded pure Gaussian noise z ~ N(0, I) through Spatial β-VAE (skips=None, zero dataset images). "
+                    "Stage 2 refined that macro composition via 24-step deterministic DDIM SDEdit + ResNet-18 guidance, and "
+                    "Stage 3 denoised residual grain with U-Net DAE."
+                ),
+            }
+
+        return {
+            "generated": tensor_to_b64(macro_up[0]),
+            "vae_macro": tensor_to_b64(macro_up[0]),
+            "sampling_method": "pure_prior_no_skips",
+            "z_mean": round(float(z_prior.mean().item()), 4),
+            "z_std": round(float(z_prior.std().item()), 4),
+            "note": "DDPM checkpoint unavailable; returning raw zero-skip VAE N(0, I) prior decode.",
+        }
 
 
 @app.post("/generate/vae/random", dependencies=GUARDED)
 @limiter.limit(RATE_LIMIT)
 async def generate_vae_random(request: Request):
-    """Samples z ~ N(0, I) directly from the prior -- independent of any
-    encoded image -- and decodes it. This is the VAE's defining generative
-    capability, distinct from reconstruction (which decodes the posterior
-    mean of a real encoded image, see infer_vae) and interpolation (which
-    blends two real posteriors, see infer_vae_interpolate).
-
-    Because the KL term is deliberately near-zero, independent prior noise
-    does not match the spatial latent distribution learned by this decoder.
-    The endpoint therefore samples around a real posterior instead, which is
-    the reason its output remains visually identifiable."""
+    """True zero-dataset-image synthesis starting strictly from z ~ N(0, I)."""
     if not vae_loaded:
         return Response(status_code=400, content="VAE not trained")
-    _use_model("vae")
-    # This checkpoint's near-zero KL weight means independent N(0, I) noise is
-    # outside the spatial latent distribution the decoder learned. Start from
-    # a randomly selected real tile's posterior, then add controlled noise so
-    # the output remains a random but recognizable land-use sample.
-    source_img = _random_ucmerced_image()
-    source_x = vae_transform(source_img).unsqueeze(0).to(device)
-    with torch.no_grad():
-        mu, logvar, skips = vae.encode_with_skips(source_x)
-        std = torch.exp(0.5 * logvar)
-        # Novel latent synthesis: stochastic traversal of the learned manifold around the parcel anchor
-        z_novel = mu + 1.25 * std * torch.randn_like(std) + 0.12 * torch.randn_like(mu)
-        # Single-parcel skip perturbation guarantees zero double-exposure crossfade
-        synthesized_skips = tuple(s + 0.04 * torch.randn_like(s) for s in skips)
-        generated = enhance_generated_urban_image(vae.decode(z_novel, synthesized_skips))
+    return await asyncio.to_thread(_run_vae_random_sync)
+
+
+def _run_classifier_sync(img: Image.Image) -> dict:
+    with _MODEL_LOCK:
+        _use_model("transformer")
+        x = transformer_transform(img).unsqueeze(0).to(device)
+        with torch.no_grad():
+            logits = transformer(x)
+            probs = F.softmax(logits, dim=1)[0]
+            top_probs, top_idx = probs.topk(5)
     return {
-        "generated": tensor_to_b64(generated[0]),
-        "sampling_method": "stochastic manifold traversal from single empirical parcel anchor",
+        "predictions": [
+            {"class": AID_CLASSES[idx.item()], "confidence": prob.item() * 100}
+            for prob, idx in zip(top_probs, top_idx)
+        ]
     }
 
 
@@ -1604,27 +1529,11 @@ async def generate_vae_random(request: Request):
 @app.post("/infer/classifier", dependencies=GUARDED)
 @limiter.limit(RATE_LIMIT)
 async def infer_transformer(request: Request, file: UploadFile = File(...)):
-    """Land-use / zoning classification (ResNet18). Route name kept for
-    backward compatibility; see /generate/plan for the transformer model."""
+    """30-Class AID land-use classification (ResNet-18 probe)."""
     if not trans_loaded:
         return Response(status_code=400, content="Classifier not trained")
-    _use_model("transformer")
     img = await read_image_upload(file)
-    x = transformer_transform(img).unsqueeze(0).to(device)
-    with torch.no_grad():
-        logits = transformer(x)
-        probs = F.softmax(logits, dim=1)[0]
-        top_probs, top_idx = probs.topk(5)
-
-    predictions = [
-        {"class": AID_CLASSES[idx.item()], "confidence": prob.item() * 100}
-        for prob, idx in zip(top_probs, top_idx)
-    ]
-    return {"predictions": predictions}
-
-
-# alias
-app.add_api_route("/infer/classifier", infer_transformer, methods=["POST"], dependencies=GUARDED)
+    return await asyncio.to_thread(_run_classifier_sync, img)
 
 
 # ---------------------------------------------------------------------------
@@ -1633,6 +1542,7 @@ app.add_api_route("/infer/classifier", infer_transformer, methods=["POST"], depe
 
 class GANRequest(BaseModel):
     class_index: int = 0          # AID class index 0-29
+    class_name: str | None = None # optional AID class name (validated strictly)
     num_images: int = 4           # how many tiles to generate (1-16)
     seed: int | None = None       # optional reproducibility seed
 
@@ -1646,20 +1556,35 @@ def infer_gan(request: Request, req: GANRequest):
             status_code=503,
             detail="cDCGAN EMA checkpoint (outputs/aid_results/gan_best_ema_seed42.pth) is not loaded.",
         )
-    _use_model("gan")
 
-    class_idx = max(0, min(int(req.class_index), ACTIVE_NUM_CLASSES - 1))
+    if req.class_name is not None:
+        lookup = {c.lower(): i for i, c in enumerate(AID_CLASSES)}
+        key = req.class_name.strip().lower()
+        if key not in lookup:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown AID class_name '{req.class_name}'. Valid classes: {AID_CLASSES}",
+            )
+        class_idx = lookup[key]
+    else:
+        if req.class_index < 0 or req.class_index >= ACTIVE_NUM_CLASSES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"class_index must be between 0 and {ACTIVE_NUM_CLASSES - 1} (got {req.class_index}).",
+            )
+        class_idx = int(req.class_index)
     n = max(1, min(int(req.num_images), 16))
 
-    if req.seed is not None:
-        torch.manual_seed(int(req.seed))
-
-    z = torch.randn(n, GAN_LATENT_DIM, device=device)
-    labels = torch.full((n,), class_idx, dtype=torch.long, device=device)
-
-    gan_generator.eval()
-    with torch.no_grad():
-        gen_imgs = gan_generator(z, labels)   # (n, 3, 128, 128) in [-1,1]
+    with _MODEL_LOCK:
+        _use_model("gan")
+        gan_generator.eval()
+        with torch.random.fork_rng(devices=[0] if device.type == "cuda" else []):
+            if req.seed is not None:
+                torch.manual_seed(int(req.seed))
+            z = torch.randn(n, GAN_LATENT_DIM, device=device)
+            labels = torch.full((n,), class_idx, dtype=torch.long, device=device)
+            with torch.no_grad():
+                gen_imgs = gan_generator(z, labels).cpu()
 
     nrow = min(n, 4)
     grid = make_grid(gen_imgs, nrow=nrow, padding=2, normalize=True, value_range=(-1, 1))
@@ -1670,13 +1595,12 @@ def infer_gan(request: Request, req: GANRequest):
     individual = []
     for i in range(n):
         b = io.BytesIO()
-        single = gen_imgs[i] * 0.5 + 0.5
-        single = single.clamp(0, 1).cpu()
+        single = (gen_imgs[i] * 0.5 + 0.5).clamp(0, 1)
         transforms.ToPILImage()(single).save(b, format="JPEG", quality=90)
         individual.append(base64.b64encode(b.getvalue()).decode("utf-8"))
 
     class_name = AID_CLASSES[class_idx]
-    epochs_trained = 100
+    epochs_trained = _read_gan_epochs_trained()
 
     return {
         "grid": img_b64,
@@ -1698,11 +1622,11 @@ def gan_classes():
             for i, name in enumerate(AID_CLASSES)
         ],
         "trained": gan_loaded,
-        "epochs_trained": 100 if gan_loaded else None,
+        "epochs_trained": _read_gan_epochs_trained() if gan_loaded else None,
     }
 
 
-@app.get("/infer/gan/grid")
+@app.get("/infer/gan/grid", dependencies=GUARDED)
 @limiter.limit(RATE_LIMIT)
 def gan_class_grid(request: Request):
     """Generate one sample per class (30 images, 5x6 grid) as a live reference grid."""
@@ -1782,7 +1706,8 @@ def generate_plan_presets():
         stats_prompt = build_stats_prompt()
         if stats_prompt != "Recommendations:\n-":
             presets.append(stats_prompt)
-    except Exception:
+    except Exception as exc:
+        print(f"Warning: failed to build plan presets: {exc}")
         return {"presets": []}
     return {"presets": presets}
 
@@ -1793,7 +1718,6 @@ def generate_plan(request: Request, req: PlanRequest):
     if not gpt_loaded:
         return Response(status_code=400,
                         content="MiniGPT not trained (run: python train_gpt.py)")
-    _use_model("gpt")
     prompt = (req.prompt or "").strip()
     if not prompt:
         prompt = build_stats_prompt()
@@ -1805,14 +1729,15 @@ def generate_plan(request: Request, req: PlanRequest):
     max_new = max(16, min(int(req.max_new_tokens), 400))
     temp = float(min(max(req.temperature, 0.2), 1.5))
 
-    ids = [gpt_stoi[c] for c in prompt if c in gpt_stoi]
-    if not ids:
-        ids = [gpt_stoi.get(" ", 0)]
-    idx = torch.tensor([ids], dtype=torch.long, device=device)
-    out = gpt.generate(idx, max_new_tokens=max_new, temperature=temp, top_k=40)[0].tolist()
-    text = "".join(gpt_itos.get(i, "") for i in out)
+    with _MODEL_LOCK:
+        _use_model("gpt")
+        ids = [gpt_stoi[c] for c in prompt if c in gpt_stoi]
+        if not ids:
+            ids = [gpt_stoi.get(" ", 0)]
+        idx = torch.tensor([ids], dtype=torch.long, device=device)
+        out = gpt.generate(idx, max_new_tokens=max_new, temperature=temp, top_k=40)[0].tolist()
+        text = "".join(gpt_itos.get(i, "") for i in out)
 
-    # Trim to the end of the current record for a clean result.
     body = text
     if "\n===" in body[len(prompt):]:
         body = body[: body.index("\n===", len(prompt))]
@@ -1859,24 +1784,28 @@ def get_privacy():
 
 
 def _sample_diffusion_candidates(c_tensor, c_idx, steps, eta):
+    import random
     with _MODEL_LOCK:
         _use_model("diffusion")
         candidates = []
-        candidate_seeds = [2026, 2027, 2028, 2029] if device.type == "cuda" else [2026]
+        base_seed = random.randint(1000, 999999)
+        candidate_seeds = [base_seed, base_seed + 1, base_seed + 2] if device.type == "cuda" else [base_seed]
         raw_samples = []
         diffusion_unet.eval()
+        guide_net = transformer if (not LOW_MEMORY_MODE and trans_loaded and transformer is not None) else None
+        if guide_net is not None:
+            guide_net.eval()
         for seed in candidate_seeds:
             with torch.random.fork_rng(devices=[0] if device.type == "cuda" else []):
                 torch.manual_seed(seed)
-                # Strictly pure FP32 inference (no autocast) with per-step pred_x0 clamp [-1, 1]
                 with torch.no_grad(), torch.amp.autocast(device.type, enabled=False):
                     candidate = diffusion_model.ddim_sample(
                         (1, 3, 128, 128),
                         c_tensor,
                         steps=steps,
                         eta=eta,
-                        classifier=None,
-                        classifier_guidance_scale=0.0,
+                        classifier=guide_net,
+                        classifier_guidance_scale=0.025 if guide_net is not None else 0.0,
                     ).float()
             raw_samples.append((seed, candidate.detach().cpu()))
         if LOW_MEMORY_MODE and trans_loaded:
@@ -1888,12 +1817,9 @@ def _sample_diffusion_candidates(c_tensor, c_idx, steps, eta):
         return candidates
 
 
-# ---------------------------------------------------------------------------
-# Diffusion Inference & Evaluation Endpoints
-# ---------------------------------------------------------------------------
 @app.post("/infer/diffusion", dependencies=GUARDED)
 @limiter.limit(RATE_LIMIT)
-async def infer_diffusion(request: Request, file: UploadFile = File(...),
+async def infer_diffusion(request: Request, file: UploadFile | None = File(None),
                           class_name: str = Form(...), steps: int = Form(50),
                           eta: float = Form(0.0)):
     if not refresh_diffusion_checkpoint():
@@ -1902,7 +1828,8 @@ async def infer_diffusion(request: Request, file: UploadFile = File(...),
         raise HTTPException(status_code=503, detail="ResNet-18 probe unavailable; target-class verification required.")
     if class_name not in AID_CLASSES:
         raise HTTPException(status_code=400, detail=f"Unknown AID class {class_name}")
-    _ = await read_image_upload(file)
+    if file is not None:
+        _ = await read_image_upload(file)
     c_idx = AID_CLASSES.index(class_name)
     c_tensor = torch.tensor([c_idx], device=device)
     steps = max(5, min(int(steps), 100))
@@ -1932,7 +1859,7 @@ async def infer_diffusion(request: Request, file: UploadFile = File(...),
         "steps": steps,
         "eta": eta,
         "precision": "fp32",
-        "conditioning_mode": "class-conditional DDIM-50 generation in pure FP32 from Gaussian noise",
+        "conditioning_mode": f"class-conditional DDIM-{steps} generation in pure FP32 from Gaussian noise",
         "verified_class_name": selected["verified_class_name"],
         "verified_class_confidence": selected["verified_class_confidence"],
         "target_class_confidence": selected["target_class_confidence"],
@@ -2068,6 +1995,559 @@ def get_system_info():
 # ---------------------------------------------------------------------------
 # Sustainable Urban Planning & Environmental Engineering
 # ---------------------------------------------------------------------------
+@app.get("/aid/charts/{model_key}")
+def get_aid_model_charts(model_key: str):
+    """Returns real per-seed and checkpoint-progression benchmark metrics directly from
+    outputs/aid_results/*.json and outputs/paper_results/results_text_summary.json."""
+    key = model_key.lower()
+    if key == "ae":
+        seeds_data = []
+        for s in (42, 43, 44):
+            p = resolve_path(f"outputs/aid_results/results_dae_seed{s}.json")
+            if not os.path.exists(p):
+                p = resolve_path(f"outputs/aid_results/results_ae_seed{s}.json")
+            if os.path.exists(p):
+                with open(p, encoding="utf-8") as f:
+                    d = json.load(f)
+                seeds_data.append({
+                    "label": f"Seed {s}",
+                    "degraded_psnr": round(float(d.get("degraded_psnr", 0)), 2),
+                    "restored_psnr": round(float(d.get("psnr", 0)), 2),
+                    "degraded_mse": round(float(d.get("degraded_mse_01", 0)), 6),
+                    "restored_mse": round(float(d.get("mse_01", 0)), 6),
+                    "ssim": round(float(d.get("ssim", 0)), 4),
+                    "energy_wh": round(float(d.get("telemetry", {}).get("energy_wh", 0)), 2),
+                })
+        return {"model": "ae", "dataset": "AID (30 Classes, 100 Epochs)", "series": seeds_data}
+
+    if key == "vae":
+        seeds_data = []
+        for s in (42, 43, 44):
+            p = resolve_path(f"outputs/aid_results/results_vae_seed{s}.json")
+            if os.path.exists(p):
+                with open(p, encoding="utf-8") as f:
+                    d = json.load(f)
+                seeds_data.append({
+                    "label": f"Seed {s}",
+                    "psnr": round(float(d.get("psnr", 0)), 2),
+                    "ssim": round(float(d.get("ssim", 0)), 4),
+                    "mse": round(float(d.get("mse_01", 0)), 6),
+                    "kl": round(float(d.get("kl", 0)), 2),
+                    "anom_auroc": round(float(d.get("anom_auroc", 0)), 4),
+                    "energy_wh": round(float(d.get("telemetry", {}).get("energy_wh", 0)), 2),
+                })
+        return {"model": "vae", "dataset": "AID (30 Classes, 100 Epochs)", "series": seeds_data}
+
+    if key in ("transformer", "classifier"):
+        p = resolve_path("outputs/aid_results/results_probe.json")
+        if not os.path.exists(p):
+            return {"model": "classifier", "dataset": "AID (30 Classes)", "series": []}
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        series = [
+            {"label": "Random Chance", "accuracy_pct": 3.33, "error_pct": 96.67},
+            {"label": "Val (50 ep)", "accuracy_pct": round(float(d.get("best_val_acc_pct", 0)), 2), "error_pct": round(100.0 - float(d.get("best_val_acc_pct", 0)), 2)},
+            {"label": "Test (1,498)", "accuracy_pct": round(float(d.get("test_acc_pct", 0)), 2), "error_pct": round(100.0 - float(d.get("test_acc_pct", 0)), 2)},
+            {"label": "Macro F1 (%)", "accuracy_pct": round(float(d.get("test_macro_f1", 0)) * 100.0, 2), "error_pct": round(100.0 - float(d.get("test_macro_f1", 0)) * 100.0, 2)},
+        ]
+        return {"model": "classifier", "dataset": "AID (30 Classes, 50 Epochs)", "series": series}
+
+    if key == "gan":
+        seeds_data = []
+        for s in (42, 43, 44):
+            p = resolve_path(f"outputs/aid_results/results_gan_seed{s}.json")
+            if os.path.exists(p):
+                with open(p, encoding="utf-8") as f:
+                    d = json.load(f)
+                seeds_data.append({
+                    "label": f"Seed {s}",
+                    "fid": round(float(d.get("fid_1500", 0)), 2),
+                    "kid": round(float(d.get("kid_1500", 0)), 4),
+                    "probe_rec_pct": round(float(d.get("probe_rec_pct", 0)), 2),
+                    "diversity_l2": round(float(d.get("diversity_l2", 0)), 2),
+                })
+        return {"model": "gan", "dataset": "AID (30 Classes, 100 Epochs)", "series": seeds_data}
+
+    if key == "diffusion":
+        progression = []
+        pilot_p = resolve_path("outputs/aid_results/pilot_ddpm.json")
+        if os.path.exists(pilot_p):
+            with open(pilot_p, encoding="utf-8") as f:
+                pd = json.load(f)
+            for ep_key, row in sorted(pd.get("checkpoints", {}).items(), key=lambda kv: int(kv[0])):
+                progression.append({
+                    "label": f"Epoch {row['epoch']}",
+                    "fid": round(float(row["val_fid"]), 2),
+                    "kid": round(float(row["val_kid"]), 4),
+                    "probe_rec_pct": round(float(row["probe_rec_pct"]), 2),
+                })
+        seeds_data = []
+        for s in (42, 43, 44):
+            p = resolve_path(f"outputs/aid_results/results_ddpm_seed{s}.json")
+            if os.path.exists(p):
+                with open(p, encoding="utf-8") as f:
+                    d = json.load(f)
+                seeds_data.append({
+                    "label": f"Seed {s}",
+                    "fid": round(float(d.get("fid_1500", 0)), 2),
+                    "kid": round(float(d.get("kid_1500", 0)), 4),
+                    "probe_rec_pct": round(float(d.get("probe_rec_pct", 0)), 2),
+                })
+        return {"model": "diffusion", "dataset": "AID (30 Classes, Pure FP32 DDIM-50)", "series": seeds_data, "progression": progression}
+
+    if key == "gpt":
+        comparison = []
+        txt_p = resolve_path("outputs/paper_results/results_text_summary.json")
+        if os.path.exists(txt_p):
+            with open(txt_p, encoding="utf-8") as f:
+                td = json.load(f)
+            comparison = [
+                {"label": "Bigram", "ce": round(float(td["bigram"]["ce"]), 4), "ppl": round(float(td["bigram"]["ppl"]), 3)},
+                {"label": "5-Gram", "ce": round(float(td["gram5"]["ce"]), 4), "ppl": round(float(td["gram5"]["ppl"]), 3)},
+                {"label": "CharLSTM", "ce": round(float(td["char_lstm"]["ce"][0]), 4), "ppl": round(float(td["char_lstm"]["ppl"][0]), 3)},
+                {"label": "MiniGPT", "ce": round(float(td["minigpt"]["ce"][0]), 4), "ppl": round(float(td["minigpt"]["ppl"][0]), 3)},
+            ]
+        hist_p = resolve_path("outputs/gpt/history.json")
+        steps = []
+        if os.path.exists(hist_p):
+            with open(hist_p, encoding="utf-8") as f:
+                steps = json.load(f)
+        return {"model": "gpt", "dataset": "Pune Planning Corpus (1,000 Steps, 3 Seeds)", "series": comparison, "steps": steps}
+
+    raise HTTPException(status_code=404, detail=f"Unknown chart model '{model_key}'.")
+
+
+@app.get("/audit/logs")
+def get_audit_logs(limit: int = 50):
+    """Returns recent non-PII system activity & inference audit trail events."""
+    return {"status": "success", **read_audit_events(limit=limit)}
+
+
+_DEVELOPED_HIGH_DENSITY = {
+    "DenseResidential", "Commercial", "Industrial", "Parking", "Center",
+    "Airport", "RailwayStation", "Port", "Stadium", "StorageTanks", "Viaduct", "Bridge",
+}
+_ECOLOGICAL_PROTECT = {"Forest", "Park", "River", "Pond", "Beach", "Mountain", "Resort"}
+
+
+def _derive_site_profile_from_aid(detected_class: str):
+    """Maps a detected 30-class AID scene deterministically to an initial physical
+    land-cover prior and sustainable target class for planning (always editable)."""
+    if detected_class in _DEVELOPED_HIGH_DENSITY:
+        return {
+            "green": 0.10,
+            "roof": 0.44,
+            "paved": 0.36,
+            "target_green_exp": 0.08,
+            "cool_roof": 0.65,
+            "solar_roof": 0.50,
+            "permeable_pave": 0.45,
+            "rainwater": 0.60,
+            "recommended_target_class": "Park",
+            "strategy_headline": f"High-Density Retrofit & Urban Cooling ({detected_class})",
+            "plain_reason": (
+                f"Because our ResNet-18 model detected '{detected_class}' with high impervious roof/pavement cover, "
+                "horizontal sprawl is harmful here. The best sustainable path is vertical retrofitting: reflective cool roofs, "
+                "rooftop solar PV, permeable paving, and pocket-park canopy corridors."
+            ),
+        }
+    if detected_class in _ECOLOGICAL_PROTECT:
+        return {
+            "green": 0.62,
+            "roof": 0.12,
+            "paved": 0.10,
+            "target_green_exp": 0.10,
+            "cool_roof": 0.40,
+            "solar_roof": 0.35,
+            "permeable_pave": 0.40,
+            "rainwater": 0.50,
+            "recommended_target_class": "Park",
+            "strategy_headline": f"Ecological Buffer & Low-Impact Protection ({detected_class})",
+            "plain_reason": (
+                f"Our classifier detected an ecologically valuable '{detected_class}' tile (high natural canopy or water system). "
+                "Converting this land into dense concrete would worsen heat islands and flood runoff; the optimal sustainable choice "
+                "is conservation zoning with clean rainwater retention and zero-carbon periphery buffers."
+            ),
+        }
+    # Open / suburban / agrarian developable parcels (BareLand, Meadow, Farmland, Desert, MediumResidential, SparseResidential, etc.)
+    is_built_suburban = detected_class in {"MediumResidential", "SparseResidential", "School", "Church", "Square", "Playground", "BaseballField"}
+    return {
+        "green": 0.24 if is_built_suburban else 0.18,
+        "roof": 0.28 if is_built_suburban else 0.12,
+        "paved": 0.24 if is_built_suburban else 0.12,
+        "target_green_exp": 0.14,
+        "cool_roof": 0.55,
+        "solar_roof": 0.55,
+        "permeable_pave": 0.50,
+        "rainwater": 0.65,
+        "recommended_target_class": "MediumResidential" if not is_built_suburban else "Park",
+        "strategy_headline": (
+            f"Balanced Sustainable Expansion ({detected_class} → MediumResidential + Green Corridor)"
+            if not is_built_suburban
+            else f"Suburban Green-Infill & Clean Energy Upgrade ({detected_class})"
+        ),
+        "plain_reason": (
+            f"Detected open/low-density '{detected_class}' land. Instead of unplanned concrete sprawl, the best way to urbanize this parcel "
+            "sustainably is compact mid-rise infill paired with 14% preserved native canopy, permeable streets for monsoon absorption, "
+            "and mandatory rooftop solar + rainwater harvesting from day one."
+        ),
+    }
+
+
+def _build_masterplan_grid(sdedit_out: torch.Tensor, z_urban: torch.Tensor, profile: dict):
+    """Derives a deterministic 8x8 spatial masterplan zoning grid directly from
+    the synthesized DDPM pixels + Spatial beta-VAE 8x8 latent energy and the
+    computed sustainable land ratios (trees, solar roofs, cool roofs, permeable roads).
+    """
+    with torch.no_grad():
+        img01 = ((sdedit_out.detach().clamp(-1.0, 1.0) + 1.0) * 0.5).squeeze(0).cpu()  # (3,128,128)
+        pooled = F.avg_pool2d(img01.unsqueeze(0), kernel_size=16, stride=16).squeeze(0)  # (3,8,8)
+        r, g, b = pooled[0], pooled[1], pooled[2]
+        green_excess = g - 0.5 * (r + b)
+        brightness = (r + g + b) / 3.0
+        # 8x8 Spatial VAE latent energy magnitude
+        latent_energy = z_urban.detach().abs().mean(dim=1).squeeze(0).cpu()  # (8,8)
+
+    cells = []
+    for row in range(8):
+        for col in range(8):
+            g_val = float(green_excess[row, col].item())
+            br_val = float(brightness[row, col].item())
+            lat_val = float(latent_energy[row, col].item())
+            # Score how strongly DDPM+VAE pushed each cell toward vegetation vs built structure
+            veg_score = g_val * 2.5 - 0.15 * br_val
+            built_score = lat_val + 0.5 * br_val - max(0.0, g_val)
+            cells.append({
+                "row": row,
+                "col": col,
+                "veg_score": veg_score,
+                "built_score": built_score,
+                "is_corridor": (row in (2, 5) or col in (2, 5)),
+            })
+
+    total_cells = 64
+    target_green_frac = min(0.55, profile["green"] + profile["target_green_exp"])
+    target_roof_frac = min(0.50, profile["roof"] + (0.14 if profile["roof"] < 0.2 else 0.0))
+    n_trees = max(8, min(36, round(total_cells * target_green_frac)))
+    n_roofs = max(8, min(32, round(total_cells * target_roof_frac)))
+    n_solar = max(3, round(n_roofs * profile["solar_roof"]))
+
+    # Rank non-corridor cells for trees first, then roofs; streets form clean permeable grid corridors
+    corridor_cells = [c for c in cells if c["is_corridor"]]
+    parcel_cells = [c for c in cells if not c["is_corridor"]]
+
+    parcel_by_veg = sorted(parcel_cells, key=lambda c: c["veg_score"], reverse=True)
+    assigned = {}
+
+    for c in parcel_by_veg[:min(n_trees, len(parcel_by_veg))]:
+        assigned[(c["row"], c["col"])] = "tree_park"
+
+    remaining = [c for c in parcel_cells if (c["row"], c["col"]) not in assigned]
+    remaining_by_built = sorted(remaining, key=lambda c: c["built_score"], reverse=True)
+    for idx, c in enumerate(remaining_by_built[:min(n_roofs, len(remaining_by_built))]):
+        assigned[(c["row"], c["col"])] = "solar_building" if idx < n_solar else "cool_building"
+
+    # Remaining non-corridor parcels become pocket parks/open buffer; corridors are permeable streets + bioswales
+    grid_out = []
+    counts = {"solar_building": 0, "cool_building": 0, "tree_park": 0, "permeable_road": 0}
+    for c in cells:
+        rc = (c["row"], c["col"])
+        if rc in assigned:
+            role = assigned[rc]
+        elif c["is_corridor"]:
+            role = "permeable_road"
+        else:
+            role = "tree_park"
+        counts[role] += 1
+        if role == "solar_building":
+            label = "Solar PV House / Block"
+            benefit = f"Rooftop Solar PV ({profile['solar_roof']*100:.0f}% adoption) generates clean grid-offsetting power & shades roof slab."
+        elif role == "cool_building":
+            label = "SRI≥78 Cool-Roof House"
+            benefit = f"Reflective Cool Roof ({profile['cool_roof']*100:.0f}% adoption) reflects solar heat (Δalbedo 0.54) to cut AC demand."
+        elif role == "tree_park":
+            label = "Native Tree Canopy / Park"
+            benefit = "Urban tree corridor cools air via evapotranspiration (Oke 1982) & sequesters 2.8 kg CO₂/m²/yr (IPCC)."
+        else:
+            label = "Permeable Street + Bio-Swale"
+            benefit = f"Permeable pavers ({profile['permeable_pave']*100:.0f}%) lower TR-55 Curve Number (92→68) to stop monsoon flooding."
+
+        grid_out.append({
+            "row": c["row"],
+            "col": c["col"],
+            "role": role,
+            "label": label,
+            "benefit": benefit,
+            "vae_latent_energy": round(c["built_score"], 3),
+        })
+
+    return grid_out, counts
+
+
+def _run_urban_studio_models(img: Image.Image, alpha: float):
+    """Thread-safe 5-model combined GenAI pipeline executed under _MODEL_LOCK:
+      1. U-Net DAE cleans uploaded sensor tile
+      2. ResNet-18 AID Probe detects baseline land use & selects sustainable target class
+      3. Spatial beta-VAE scores anomaly & computes latent urbanization blueprint (delta_z)
+      4. DDPM SDEdit (pure FP32 + ResNet-18 classifier guidance) transforms the terrain visually
+      5. Projection cDCGAN synthesizes a clean exemplar of the sustainable target class
+    """
+    orig_resized = img.resize((512, 512), Image.Resampling.BICUBIC)
+    obuf = io.BytesIO()
+    orig_resized.save(obuf, format="JPEG", quality=92)
+    orig_b64 = base64.b64encode(obuf.getvalue()).decode("utf-8")
+
+    with _MODEL_LOCK:
+        # 1. Denoising AE — clean input parcel
+        clean_x = ae_transform(img).unsqueeze(0).to(device)
+        ae_psnr = None
+        if ae_loaded:
+            _use_model("ae")
+            noisy_x = add_noise(clean_x)
+            with torch.no_grad():
+                recon_ae = ae(noisy_x).clamp(-1.0, 1.0)
+                mse_ae = F.mse_loss(recon_ae, clean_x).item()
+                ae_psnr = round(10 * math.log10(4.0 / mse_ae) if mse_ae > 0 else 100.0, 2)
+            x_clean = recon_ae
+        else:
+            x_clean = clean_x
+        cleaned_b64 = tensor_to_b64(x_clean[0])
+
+        # 2. ResNet-18 30-Class AID Classification
+        if not trans_loaded:
+            raise HTTPException(status_code=503, detail="ResNet-18 classifier checkpoint is not loaded.")
+        _use_model("transformer")
+        x_cls = transformer_transform(img).unsqueeze(0).to(device)
+        with torch.no_grad():
+            logits = transformer(x_cls)
+            probs = F.softmax(logits, dim=1)[0]
+            top_p, top_i = probs.topk(3)
+        detected_class = AID_CLASSES[int(top_i[0].item())]
+        confidence_01 = float(top_p[0].item())
+        top_3 = [{"class": AID_CLASSES[int(i.item())], "confidence_pct": round(float(p.item()) * 100, 1)} for p, i in zip(top_p, top_i)]
+
+        profile = _derive_site_profile_from_aid(detected_class)
+        target_class = profile["recommended_target_class"]
+        target_idx = AID_CLASSES.index(target_class) if target_class in AID_CLASSES else 0
+
+        # 3. Spatial beta-VAE Anomaly Gate & Latent Semantic Blueprint
+        if not vae_loaded:
+            raise HTTPException(status_code=503, detail="Spatial beta-VAE checkpoint is not loaded.")
+        _use_model("vae")
+        src_x = vae_transform(img).unsqueeze(0).to(device)
+        delta_z = _get_vae_urban_direction()
+        with torch.no_grad():
+            mu0, logvar0, skips0 = vae.encode_with_skips(src_x)
+            recon_vae = vae.decode(mu0, skips0)
+            vae_mse = F.mse_loss(recon_vae, src_x).item()
+            std0 = torch.exp(0.5 * logvar0).clamp(min=0.02, max=0.25)
+            if delta_z is not None:
+                z_urban = mu0 + (2.0 * alpha) * delta_z + (0.10 * alpha) * std0 * torch.randn_like(mu0)
+                skip_scale = max(0.35, 1.0 - 0.35 * alpha)
+                steered_skips = tuple(s * skip_scale for s in skips0)
+                decoded_vae_urb = vae.decode(z_urban, steered_skips).clamp(-1.0, 1.0)
+            else:
+                decoded_vae_urb = recon_vae.clamp(-1.0, 1.0)
+        anomaly_z, anomaly_level, anomaly_pct, anomaly_reason = score_anomaly(vae_mse)
+        vae_blueprint_b64 = tensor_to_b64(enhance_generated_urban_image(decoded_vae_urb, target=None)[0])
+
+        # 4. Combined DDPM SDEdit Urban Transformation (anchored on DAE clean + VAE latent blueprint)
+        after_class = detected_class
+        after_conf_pct = round(confidence_01 * 100, 1)
+        if refresh_diffusion_checkpoint():
+            _use_model("diffusion")
+            sdedit_anchor = (0.75 * x_clean + 0.25 * decoded_vae_urb).clamp(-1.0, 1.0)
+            sdedit_strength = max(0.52, min(0.82, 0.44 + 0.30 * alpha))
+            sdedit_steps = 32
+            guide_net = transformer if (not LOW_MEMORY_MODE and transformer is not None) else None
+            c_target = torch.tensor([target_idx], device=device, dtype=torch.long)
+            with torch.random.fork_rng(devices=[0] if device.type == "cuda" else []):
+                torch.manual_seed(42 + int(alpha * 100))
+                with torch.amp.autocast(device.type, enabled=False):
+                    sdedit_out = diffusion_model.ddim_sample(
+                        (1, 3, 128, 128),
+                        c_target,
+                        steps=sdedit_steps,
+                        eta=0.0,
+                        classifier=guide_net,
+                        classifier_guidance_scale=0.012 if guide_net is not None else 0.0,
+                        init_image=sdedit_anchor,
+                        strength=sdedit_strength,
+                    ).float()
+            display_urb = enhance_generated_urban_image(sdedit_out, target=None)
+            urbanized_b64 = tensor_to_b64(display_urb[0])
+            masterplan_grid, masterplan_counts = _build_masterplan_grid(
+                sdedit_out, z_urban if delta_z is not None else mu0, profile
+            )
+
+            if LOW_MEMORY_MODE:
+                _use_model("transformer")
+            if transformer is not None:
+                scored_after = score_diffusion_candidate(sdedit_out, target_idx)
+                after_class = scored_after["verified_class_name"]
+                after_conf_pct = round(float(scored_after["verified_class_confidence"]) * 100, 1)
+        else:
+            urbanized_b64 = vae_blueprint_b64
+            masterplan_grid, masterplan_counts = _build_masterplan_grid(
+                decoded_vae_urb, z_urban if delta_z is not None else mu0, profile
+            )
+
+        # 5. Projection cDCGAN Target Sustainable Concept Tile
+        target_concept_b64 = None
+        if gan_loaded:
+            _use_model("gan")
+            z_g = torch.randn(1, GAN_LATENT_DIM, device=device)
+            lbl_g = torch.tensor([target_idx], dtype=torch.long, device=device)
+            gan_generator.eval()
+            with torch.no_grad():
+                g_out = gan_generator(z_g, lbl_g)
+            g_up = F.interpolate(g_out, size=(256, 256), mode="bicubic", align_corners=False)
+            target_concept_b64 = tensor_to_b64(g_up[0])
+
+    return {
+        "orig_b64": orig_b64,
+        "cleaned_b64": cleaned_b64,
+        "vae_blueprint_b64": vae_blueprint_b64,
+        "urbanized_b64": urbanized_b64,
+        "target_concept_b64": target_concept_b64,
+        "ae_psnr": ae_psnr,
+        "detected_class": detected_class,
+        "confidence_01": confidence_01,
+        "top_3": top_3,
+        "after_class": after_class,
+        "after_conf_pct": after_conf_pct,
+        "profile": profile,
+        "masterplan_grid": masterplan_grid,
+        "masterplan_counts": masterplan_counts,
+        "anomaly_z": anomaly_z,
+        "anomaly_level": anomaly_level,
+        "anomaly_reason": anomaly_reason,
+    }
+
+
+@app.post("/urban-studio/analyze", dependencies=GUARDED)
+@limiter.limit(RATE_LIMIT)
+async def urban_studio_analyze(
+    request: Request,
+    file: UploadFile = File(...),
+    alpha: float = Form(0.65),
+    total_area_hectares: float = Form(120.0),
+    population: int = Form(35000),
+):
+    """Unified Multi-Model GenAI Urban Planning Pipeline on any uploaded land tile:
+      1. Denoising AE cleans input tile (PSNR)
+      2. ResNet-18 30-class AID probe classifies current land use
+      3. Spatial beta-VAE audits parcel anomaly (z-score) & generates latent-steered urban future (zero pixel copy)
+      4. Projection cDCGAN synthesizes a target sustainable reference concept tile
+      5. Glass-box sustainability engine computes Oke/TR-55/PVWatts/IPCC outcomes & rationale
+    """
+    if not (1.0 <= float(total_area_hectares) <= 10000.0):
+        raise HTTPException(status_code=422, detail="total_area_hectares must be between 1.0 and 10000.0.")
+    if not (100 <= int(population) <= 2000000):
+        raise HTTPException(status_code=422, detail="population must be between 100 and 2,000,000.")
+
+    img = await read_image_upload(file)
+    alpha = max(0.1, min(float(alpha), 1.4))
+
+    out = await asyncio.to_thread(_run_urban_studio_models, img, alpha)
+    profile = out["profile"]
+    detected_class = out["detected_class"]
+    confidence_01 = out["confidence_01"]
+    anomaly_level = out["anomaly_level"]
+    anomaly_z = out["anomaly_z"]
+    target_class = profile["recommended_target_class"]
+
+    # 5. Deterministic Glass-Box Sustainability Evaluation on this Parcel
+    req_plan = SustainabilityPlanRequest(
+        ward_name=f"Analyzed Parcel ({detected_class})",
+        total_area_hectares=float(total_area_hectares),
+        population=int(population),
+        baseline_green_ratio=profile["green"],
+        baseline_built_roof_ratio=profile["roof"],
+        baseline_paved_ratio=profile["paved"],
+        target_green_expansion_ratio=profile["target_green_exp"],
+        cool_roof_adoption_ratio=profile["cool_roof"],
+        solar_rooftop_adoption_ratio=profile["solar_roof"],
+        permeable_pavement_ratio=profile["permeable_pave"],
+        rainwater_harvesting_ratio=profile["rainwater"],
+        detected_aid_class=detected_class,
+        classifier_confidence=confidence_01,
+        vae_anomaly_level=anomaly_level,
+        vae_z_score=anomaly_z,
+    )
+    report = evaluate_sustainability_plan(req_plan)
+
+    return {
+        "original_image": f"data:image/jpeg;base64,{out['orig_b64']}",
+        "dae_cleaned_image": f"data:image/jpeg;base64,{out['cleaned_b64']}",
+        "vae_blueprint_image": f"data:image/jpeg;base64,{out['vae_blueprint_b64']}",
+        "vae_urbanized_image": f"data:image/jpeg;base64,{out['urbanized_b64']}",
+        "gan_target_image": f"data:image/jpeg;base64,{out['target_concept_b64']}" if out["target_concept_b64"] else None,
+        "recommended_target_class": target_class,
+        "ae_psnr_db": out["ae_psnr"],
+        "detected_class": detected_class,
+        "confidence_pct": round(confidence_01 * 100, 1),
+        "after_class": out["after_class"],
+        "after_conf_pct": out["after_conf_pct"],
+        "masterplan_grid": out["masterplan_grid"],
+        "masterplan_counts": out["masterplan_counts"],
+        "top_3": out["top_3"],
+        "vae_anomaly_level": anomaly_level or "Unavailable",
+        "vae_z_score": round(float(anomaly_z), 2) if anomaly_z is not None else None,
+        "vae_anomaly_reason": out["anomaly_reason"],
+        "alpha": alpha,
+        "strategy_headline": profile["strategy_headline"],
+        "plain_reason": profile["plain_reason"],
+        "inferred_site_profile": {
+            "baseline_green_ratio": profile["green"],
+            "baseline_built_roof_ratio": profile["roof"],
+            "baseline_paved_ratio": profile["paved"],
+            "target_green_expansion_ratio": profile["target_green_exp"],
+            "cool_roof_adoption_ratio": profile["cool_roof"],
+            "solar_rooftop_adoption_ratio": profile["solar_roof"],
+            "permeable_pavement_ratio": profile["permeable_pave"],
+            "rainwater_harvesting_ratio": profile["rainwater"],
+        },
+        "sustainability_report": report.model_dump(),
+    }
+
+
+@app.get("/pune/wards")
+def get_pune_wards_list():
+    """Lists supported Pune OSM localities for live GIS spatial metrics."""
+    return {"status": "success", "wards": list_pune_wards()}
+
+
+@app.get("/pune/ward/{ward_id}/spatial")
+def get_pune_ward_spatial(ward_id: str):
+    """Computes real OSM shapefile metrics (buildings, roads, green, waterways, 15-min POIs)."""
+    try:
+        data = compute_pune_ward_spatial_metrics(ward_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    if data is None:
+        raise HTTPException(status_code=404, detail=f"Unknown Pune ward_id '{ward_id}'.")
+    return data
+
+
+@app.post("/sustainability/report/pdf", dependencies=GUARDED)
+@limiter.limit(RATE_LIMIT)
+def post_sustainability_report_pdf(request: Request, req: SustainabilityPlanRequest):
+    """Generates a formal multi-page archival PDF of the Glass-Box Sustainability Report."""
+    report = evaluate_sustainability_plan(req)
+    pdf_bytes = build_sustainability_pdf_bytes(
+        report=report,
+        total_area_ha=req.total_area_hectares,
+        population=req.population,
+    )
+    safe_name = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in req.ward_name)[:40]
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="UrbanGenAI_Plan_{safe_name}.pdf"'},
+    )
+
+
 @app.get("/sustainability/baselines")
 def get_sustainability_baselines():
     """Returns realistic municipal baselines across Pune urban zones."""
@@ -2122,6 +2602,10 @@ def get_aid_benchmark():
             raise HTTPException(status_code=503, detail=f"Missing verified benchmark file: {fname}")
         with open(p, "r", encoding="utf-8") as f:
             payload[key] = json.load(f)
+    txt_p = resolve_path("outputs/paper_results/results_text_summary.json")
+    if os.path.exists(txt_p):
+        with open(txt_p, "r", encoding="utf-8") as f:
+            payload["minigpt"] = json.load(f).get("minigpt")
     return payload
 
 

@@ -3,7 +3,7 @@ import { Sparkles, Shuffle, Grid3X3, Download, Zap, Info, Eye, X, ArrowLeft, Ref
 import { apiFetch } from '../lib/api';
 import ModelUseCaseCard from '../components/ModelUseCaseCard';
 
-// UCMerced 21 classes with human-readable labels, icons, and broad category groupings
+// AID 30 classes with human-readable labels, icons, and broad category groupings
 interface UrbanClassItem {
   index: number;
   name: string;
@@ -13,27 +13,36 @@ interface UrbanClassItem {
 }
 
 const URBAN_CLASSES: UrbanClassItem[] = [
-  { index: 0,  name: 'agricultural',       emoji: '🌾', group: 'Agri',      description: 'Cultivated farmland & crops' },
-  { index: 1,  name: 'airplane',           emoji: '✈️', group: 'Transport', description: 'Airport tarmac & aircraft' },
-  { index: 2,  name: 'baseballdiamond',    emoji: '⚾', group: 'Nature',    description: 'Baseball diamond fields' },
-  { index: 3,  name: 'beach',             emoji: '🏖️', group: 'Water',     description: 'Coastal shoreline & sand' },
-  { index: 4,  name: 'buildings',         emoji: '🏢', group: 'Built',     description: 'Dense commercial buildings' },
-  { index: 5,  name: 'chaparral',         emoji: '🌿', group: 'Nature',    description: 'Arid scrubland vegetation' },
-  { index: 6,  name: 'denseresidential',  emoji: '🏘️', group: 'Built',     description: 'High-density urban housing' },
-  { index: 7,  name: 'forest',            emoji: '🌲', group: 'Nature',    description: 'Canopied forest cover' },
-  { index: 8,  name: 'freeway',           emoji: '🛣️', group: 'Transport', description: 'Multi-lane highway networks' },
-  { index: 9,  name: 'golfcourse',        emoji: '⛳', group: 'Nature',    description: 'Fairways & putting greens' },
-  { index: 10, name: 'harbor',           emoji: '⚓', group: 'Water',     description: 'Maritime port & boat slips' },
-  { index: 11, name: 'intersection',     emoji: '🚦', group: 'Transport', description: 'Paved street intersections' },
-  { index: 12, name: 'mediumresidential',emoji: '🏠', group: 'Built',     description: 'Suburban residential parcels' },
-  { index: 13, name: 'mobilehomepark',   emoji: '🚐', group: 'Built',     description: 'Organized mobile home lots' },
-  { index: 14, name: 'overpass',         emoji: '🌉', group: 'Transport', description: 'Highway overpass structures' },
-  { index: 15, name: 'parkinglot',       emoji: '🅿️', group: 'Transport', description: 'Asphalt parking lots & stalls' },
-  { index: 16, name: 'river',            emoji: '🏞️', group: 'Water',     description: 'Natural river waterways' },
-  { index: 17, name: 'runway',           emoji: '🛬', group: 'Transport', description: 'Airport runway pavement' },
-  { index: 18, name: 'sparseresidential',emoji: '🏡', group: 'Built',     description: 'Sprawled low-density estates' },
-  { index: 19, name: 'storagetanks',     emoji: '🛢️', group: 'Built',     description: 'Industrial liquid storage silos' },
-  { index: 20, name: 'tenniscourt',      emoji: '🎾', group: 'Nature',    description: 'Regulation tennis courts' },
+  { index: 0,  name: 'Airport',           emoji: '✈️', group: 'Transport', description: 'Airport runways & terminals' },
+  { index: 1,  name: 'BareLand',          emoji: '🏜️', group: 'Nature',    description: 'Exposed soil & barren terrain' },
+  { index: 2,  name: 'BaseballField',     emoji: '⚾', group: 'Nature',    description: 'Baseball diamond fields' },
+  { index: 3,  name: 'Beach',             emoji: '🏖️', group: 'Water',     description: 'Coastal shoreline & sand' },
+  { index: 4,  name: 'Bridge',            emoji: '🌉', group: 'Transport', description: 'River & highway bridge spans' },
+  { index: 5,  name: 'Center',            emoji: '🏛️', group: 'Built',     description: 'Civic & urban center plazas' },
+  { index: 6,  name: 'Church',            emoji: '⛪', group: 'Built',     description: 'Cathedral & church compounds' },
+  { index: 7,  name: 'Commercial',        emoji: '🏢', group: 'Built',     description: 'Dense commercial districts' },
+  { index: 8,  name: 'DenseResidential',  emoji: '🏘️', group: 'Built',     description: 'High-density urban housing' },
+  { index: 9,  name: 'Desert',            emoji: '🌵', group: 'Nature',    description: 'Arid desert dunes & scrub' },
+  { index: 10, name: 'Farmland',          emoji: '🌾', group: 'Agri',      description: 'Cultivated farmland & crops' },
+  { index: 11, name: 'Forest',            emoji: '🌲', group: 'Nature',    description: 'Canopied forest cover' },
+  { index: 12, name: 'Industrial',        emoji: '🏭', group: 'Built',     description: 'Factories & industrial yards' },
+  { index: 13, name: 'Meadow',            emoji: '🌿', group: 'Nature',    description: 'Open grassland & meadows' },
+  { index: 14, name: 'MediumResidential', emoji: '🏠', group: 'Built',     description: 'Suburban residential parcels' },
+  { index: 15, name: 'Mountain',          emoji: '⛰️', group: 'Nature',    description: 'Mountain ridges & slopes' },
+  { index: 16, name: 'Park',              emoji: '🌳', group: 'Nature',    description: 'Urban parks & green spaces' },
+  { index: 17, name: 'Parking',           emoji: '🅿️', group: 'Transport', description: 'Asphalt parking lots & stalls' },
+  { index: 18, name: 'Playground',        emoji: '🏟️', group: 'Nature',    description: 'Athletic tracks & playgrounds' },
+  { index: 19, name: 'Pond',              emoji: '💧', group: 'Water',     description: 'Inland ponds & retention basins' },
+  { index: 20, name: 'Port',              emoji: '⚓', group: 'Water',     description: 'Maritime port & shipping docks' },
+  { index: 21, name: 'RailwayStation',    emoji: '🚉', group: 'Transport', description: 'Rail yards & station tracks' },
+  { index: 22, name: 'Resort',            emoji: '🌴', group: 'Built',     description: 'Coastal & leisure resorts' },
+  { index: 23, name: 'River',             emoji: '🏞️', group: 'Water',     description: 'Natural river waterways' },
+  { index: 24, name: 'School',            emoji: '🏫', group: 'Built',     description: 'Educational campus buildings' },
+  { index: 25, name: 'SparseResidential', emoji: '🏡', group: 'Built',     description: 'Sprawled low-density estates' },
+  { index: 26, name: 'Square',            emoji: '🟦', group: 'Built',     description: 'Open public town squares' },
+  { index: 27, name: 'Stadium',           emoji: '🏟️', group: 'Built',     description: 'Sports stadiums & arenas' },
+  { index: 28, name: 'StorageTanks',      emoji: '🛢️', group: 'Built',     description: 'Industrial liquid storage silos' },
+  { index: 29, name: 'Viaduct',           emoji: '🛣️', group: 'Transport', description: 'Elevated highway viaducts' },
 ];
 
 const FILTER_GROUPS = ['All', 'Built', 'Transport', 'Nature', 'Water', 'Agri'] as const;
@@ -733,7 +742,7 @@ const styles = `
 
 export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
   const [activeMode, setActiveMode] = useState<'single' | 'benchmark'>('single');
-  const [selectedClass, setSelectedClass] = useState<number>(20); // default to Tenniscourt (#20) or Buildings (#4)
+  const [selectedClass, setSelectedClass] = useState<number>(20); // default to Port (#20 in AID)
   const [filterGroup, setFilterGroup] = useState<string>('All');
   const [numImages, setNumImages] = useState<number>(4);
   const [seed, setSeed] = useState<string>('');
@@ -743,7 +752,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
   const [singleViewStyle, setSingleViewStyle] = useState<'cards' | 'grid'>('cards');
   const [zoomedImage, setZoomedImage] = useState<{ b64: string; index: number; className: string } | null>(null);
 
-  // 21-Class Benchmark state
+  // 30-Class Benchmark state
   const [gridImg, setGridImg] = useState<string | null>(null);
   const [gridLoading, setGridLoading] = useState<boolean>(false);
   const [ganTrained, setGanTrained] = useState<boolean>(isGanTrained ?? false);
@@ -808,7 +817,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
     }
   }, [ganTrained]);
 
-  // 21-Class Diversity Benchmark Loader
+  // 30-Class Diversity Benchmark Loader
   const handleLoadBenchmarkGrid = useCallback(async () => {
     setActiveMode('benchmark');
     if (gridImg) return; // already loaded
@@ -826,7 +835,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
         setError(msg || `Benchmark generation failed (${res.status})`);
       }
     } catch (e: any) {
-      setError(e.message || 'Error generating 21-class benchmark sheet');
+      setError(e.message || 'Error generating 30-class benchmark sheet');
     } finally {
       setGridLoading(false);
     }
@@ -859,19 +868,19 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
         <div className="gan-hero">
           <div className="gan-hero-tagline">
             <Sparkles size={13} />
-            IEEE 50e / 32b Verified Protocol · Projection cDCGAN
+            IEEE 100e / 32b Verified Protocol · Projection cDCGAN
           </div>
           <h1 className="gan-title">Conditional DCGAN — Fast Synthetic Aerial Tile Generator</h1>
           <p className="gan-subtitle">
-            Creates brand-new 128×128 aerial photos from scratch for any of the 21 land-use types you pick
-            (such as residential, harbor, or forest) in milliseconds.
+            Creates brand-new 128×128 aerial photos from scratch for any of the 30 AID land-use types you pick
+            (such as DenseResidential, Port, or Forest) in 3.71 ms.
           </p>
         </div>
 
         <ModelUseCaseCard
-          datasetRole="Trained on 21 UCMerced land-use classes by pitting a Generator against a Discriminator until generated tiles match real aerial textures."
+          datasetRole="Trained for 100 epochs on 30 AID land-use classes by pitting a Generator against a Projection Discriminator until generated tiles match real aerial textures."
           inferenceAction="Takes random noise plus your chosen land-use label and generates new synthetic satellite tiles on demand."
-          projectValue="Lets planners quickly create extra training examples for rare land-use types and prototype urban layouts without waiting for new satellite captures."
+          projectValue="Lets planners quickly create extra training examples for rare land-use types and prototype urban layouts without waiting for new satellite captures (FID 222.82 ± 5.61, KID 0.1294 ± 0.0132)."
         />
 
         {/* Not-Trained Warning Banner */}
@@ -891,7 +900,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
                 GAN Generator Checkpoint Not Detected
               </div>
               <div style={{ fontSize: '0.86rem', color: 'var(--muted)', lineHeight: 1.5 }}>
-                Weights file <code>outputs/gan/generator_ema.pth</code> was not found. Train the model via:
+                Weights file <code>outputs/aid_results/gan_best_ema_seed42.pth</code> was not found. Train the model via:
                 <pre style={{
                   background: 'var(--bg)',
                   border: '1px solid var(--border)',
@@ -901,7 +910,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
                   fontFamily: 'var(--font-mono)',
                   fontSize: '0.8rem',
                   color: 'var(--accent)'
-                }}>python train_gan.py --epochs 50 --batch-size 32</pre>
+                }}>python scratch/run_full_aid_benchmark.py</pre>
               </div>
             </div>
           </div>
@@ -921,7 +930,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
             onClick={handleLoadBenchmarkGrid}
           >
             <Grid3X3 size={16} />
-            All 21 Classes Diversity Benchmark
+            All 30 Classes Diversity Benchmark
           </button>
         </div>
 
@@ -970,7 +979,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
                 </div>
               </div>
 
-              {/* 21 Classes Visual Grid */}
+              {/* 30 AID Classes Visual Grid */}
               <div className="class-grid">
                 {displayedClasses.map(cls => {
                   const isSelected = selectedClass === cls.index;
@@ -1087,10 +1096,10 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
                   className="btn-secondary-bench"
                   onClick={handleLoadBenchmarkGrid}
                   disabled={!ganTrained || gridLoading}
-                  title="Generate a 7×3 matrix of all 21 classes simultaneously"
+                  title="Generate a 5×6 matrix of all 30 AID classes simultaneously"
                 >
                   <Grid3X3 size={16} />
-                  <span>Explore All 21 Classes Grid</span>
+                  <span>Explore All 30 Classes Grid</span>
                 </button>
               </div>
             </div>
@@ -1168,7 +1177,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
                 </div>
                 <div className="meta-chip">
                   <span>Weights:</span>
-                  <span className="meta-chip-val">EMA Generator (50 Epochs)</span>
+                  <span className="meta-chip-val">EMA Generator (100 Epochs)</span>
                 </div>
                 <div className="meta-chip">
                   <span>Latent Vector:</span>
@@ -1308,17 +1317,17 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
         )}
 
         {/* =========================================================================
-            MODE 2: 21-CLASS DIVERSITY BENCHMARK
+            MODE 2: 30-CLASS DIVERSITY BENCHMARK
             ========================================================================= */}
         {activeMode === 'benchmark' && (
           <div className="benchmark-container">
             <div className="benchmark-header">
               <div>
                 <h3 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text)', marginBottom: '4px' }}>
-                  All 21-Classes Diversity Benchmark Matrix
+                  All 30-Classes Diversity Benchmark Matrix
                 </h3>
                 <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: 0 }}>
-                  One generated tile for every land-use category in the UCMerced dataset (21 images arranged 7×3). 
+                  One generated tile for every land-use category in the AID dataset (30 images arranged 5×6). 
                   Demonstrates the model's ability to disentangle distinct spatial semantics across all categories.
                 </p>
               </div>
@@ -1336,7 +1345,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
                     onClick={() => {
                       const link = document.createElement('a');
                       link.href = gridImg;
-                      link.download = 'ucmerced_cdcgan_21_classes_benchmark.jpg';
+                      link.download = 'aid_cdcgan_30_classes_benchmark.jpg';
                       link.click();
                     }}
                   >
@@ -1357,7 +1366,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
                 color: 'var(--muted)'
               }}>
                 <RefreshCw size={24} className="spinner-icon" style={{ color: 'var(--accent)' }} />
-                <span>Generating 21 class-conditioned samples from noise (labels 0..20)...</span>
+                <span>Generating 30 class-conditioned samples from noise (labels 0..29)...</span>
               </div>
             )}
 
@@ -1365,7 +1374,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
             {!gridLoading && gridImg && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 <div className="grid-21-preview-wrap">
-                  <img src={gridImg} alt="cDCGAN 21-class benchmark sheet" className="grid-21-img" />
+                  <img src={gridImg} alt="cDCGAN 30-class benchmark sheet" className="grid-21-img" />
                 </div>
 
                 <div style={{ fontSize: '0.8rem', color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1471,17 +1480,17 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
             </div>
             <div>
               <strong style={{ color: 'var(--text)' }}>2. Projection Discriminator</strong><br />
-              Applies Miyato & Koyama projection conditioning ($y^T V \phi(x)$) with spectral normalization across every convolutional layer. 
+              Applies Miyato &amp; Koyama projection conditioning (<em>yᵀVφ(x)</em>) with spectral normalization across every convolutional layer. 
               This enforces a Lipschitz constant of 1, preventing discriminator collapse and ensuring stable adversarial equilibrium.
             </div>
             <div>
               <strong style={{ color: 'var(--text)' }}>3. Single-Class vs. Benchmark Generation</strong><br />
               Single-Class Synthesis samples N distinct random noise vectors (z₁, ..., z_N) conditioned on the same class label y. 
-              The Diversity Benchmark samples y across all 21 classes (0 to 20) to verify class conditioning fidelity across the entire UCMerced dataset.
+              The Diversity Benchmark samples y across all 30 classes (0 to 29) to verify class conditioning fidelity across the entire AID dataset.
             </div>
             <div>
               <strong style={{ color: 'var(--text)' }}>4. Edge Deployment & EMA Weights</strong><br />
-              All inference queries run against the Exponential Moving Average (EMA, decay=0.999) generator weights trained for 50 epochs on an NVIDIA RTX 4050 GPU, yielding artifact-free inference in under 35ms per batch.
+              All inference queries run against the Exponential Moving Average (EMA, decay=0.999) generator weights trained for 100 epochs on an NVIDIA RTX 4050 GPU (3.71 ms/tile median GPU latency).
             </div>
           </div>
         </div>

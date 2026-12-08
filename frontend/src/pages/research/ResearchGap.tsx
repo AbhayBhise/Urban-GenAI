@@ -103,11 +103,11 @@ export default function ResearchGap() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {[
-                { step: '01. Multi-Source Ingestion', desc: 'Spatially aligned City Stack (HLS S30, WorldCover, OSM, DEM, WorldPop) into tensor representations.', color: 'var(--accent)' },
-                { step: '02. Representation Learning (AE)', desc: 'Pretrained ResNet18 encoder compresses high-dimensional tiles into dense 8×8×256 spatial latent codes.', color: 'var(--accent)' },
-                { step: '03. Probabilistic Scenario Exploration (VAE)', desc: 'Spatial latent bottleneck (64×8×8) enables smooth interpolation across alternative urban forms & what-if designs.', color: 'var(--accent2)' },
-                { step: '04. Quantitative Impact & Anomaly Auditing', desc: 'Empirical anomaly scoring against baseline and land-use classification (ResNet18 21 classes) audit zoning compliance.', color: 'var(--success)' },
-                { step: '05. Grounded Advisory Policy Drafting (MiniGPT)', desc: 'Causal Transformer seeded with real Pune ward statistics translates model outputs into structured planner recommendations.', color: 'var(--accent)' },
+                { step: '01. AID + Pune OSM Ingestion', desc: '30-class AID aerial tiles (128×128) paired with Pune PMC OpenStreetMap shapefiles (5-source City Stack is an architectural roadmap).', color: 'var(--accent)' },
+                { step: '02. Representation Learning (U-Net DAE)', desc: 'ResNet18 encoder with U-Net skip connections denoises noisy tiles (30.70 ± 0.06 dB PSNR, SSIM 0.9160 across 3 seeds).', color: 'var(--accent)' },
+                { step: '03. Probabilistic & Generative Synthesis (VAE / GAN / DDPM)', desc: 'Spatial β-VAE (64×8×8), Projection cDCGAN (FID 222.82), and FP32 DDPM/DDIM-50 (FID 163.47) explore latent & class-steered futures.', color: 'var(--accent2)' },
+                { step: '04. Quantitative Impact & Anomaly Auditing', desc: 'Empirical anomaly scoring against held-out baseline (AUROC 0.6340 ± 0.0110), 30-class ResNet-18 probe (96.73% test acc), and physics-backed sustainability metrics.', color: 'var(--success)' },
+                { step: '05. Grounded Advisory Policy Drafting (MiniGPT)', desc: 'Causal Transformer (1,000 steps, 3 seeds, PPL 1.1131) seeded with live Pune ward statistics translates metrics into planner proposals.', color: 'var(--accent)' },
                 { step: '06. Interactive Urban Digital Twin', desc: 'Human-in-the-loop validation cockpit augmenting municipal professionals with responsible governance controls.', color: 'var(--success)' },
               ].map((pipe, i) => (
                 <div
@@ -150,7 +150,7 @@ export default function ResearchGap() {
             },
             {
               title: '2. Staged Generative Pipeline',
-              desc: 'Decouples feature representation learning (Denoising Autoencoder) from probabilistic scenario exploration (Spatial VAE) and high-frequency synthesis (GAN), preventing gradient conflict.',
+              desc: 'Decouples feature representation learning (Denoising Autoencoder) from probabilistic scenario exploration (Spatial VAE), adversarial synthesis (Projection cDCGAN), and iterative diffusion (Conditional DDPM).',
               icon: BrainCircuit,
             },
             {
@@ -165,7 +165,7 @@ export default function ResearchGap() {
             },
             {
               title: '5. Integrated Anomaly & Zoning Auditing',
-              desc: 'Calculates empirical anomaly z-scores against baseline distributions and performs 21-class zoning verification before presenting candidates to the planner; measured values are shown in Evaluation.',
+              desc: 'Calculates empirical anomaly z-scores against held-out baseline distributions and performs 30-class AID zoning verification before presenting candidates to the planner; measured values are shown in Evaluation.',
               icon: ShieldCheck,
             },
             {

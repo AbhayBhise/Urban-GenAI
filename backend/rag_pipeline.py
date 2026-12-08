@@ -112,14 +112,10 @@ load_stats()
 
 def query_rag(query_text: str) -> str:
     """
-    Very basic RAG logic: check if keywords from the knowledge base or stats
-    exist in the query, and return relevant information.
+    Deterministic keyword spatial lookup over loaded Pune OpenStreetMap GIS statistics.
     """
     query_text = query_text.lower()
     responses = []
-    
-    if "population" in query_text or "area" in query_text or "zone" in query_text or "initiative" in query_text or "metro" in query_text:
-        responses.append("Population, administrative-area, zone, and initiative facts are not loaded from the current GIS sources.")
 
     if "building" in query_text:
         if PUNE_STATS["building_count"] > 0:
@@ -147,8 +143,8 @@ def query_rag(query_text: str) -> str:
             responses.append(f"There are {PUNE_STATS['natural_area_count']} natural areas covering {PUNE_STATS['natural_total_area']:,.2f} sq km.")
         else:
             responses.append("Natural-area GIS data is unavailable in the current workspace.")
-        
+
     if not responses:
-        return "I am a simple RAG assistant for Pune. You can ask me about Pune's population, area, zones, initiatives, buildings, roads, landuse, waterways, or natural areas."
-        
+        return "Query Pune OpenStreetMap GIS layers by mentioning: buildings, roads, landuse (residential/commercial), waterways, or natural areas."
+
     return " ".join(responses)

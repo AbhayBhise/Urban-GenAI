@@ -12,10 +12,10 @@ UrbanGenAI connects Earth observation imagery with multi-paradigm generative art
 
 1. **Denoising Autoencoder (AE)**: Unsupervised feature extraction and aerial tile reconstruction with U-Net skip connections.
 2. **Spatial Variational Autoencoder (VAE)**: Probabilistic latent modeling ($8 \times 8 \times 64 = 4{,}096$ spatial dimensions) for structural interpolation and reconstruction-error anomaly localization.
-3. **Land-Use Classifier**: 21-class aerial zoning classification (fine-tuned ResNet18) providing automated parcel audit and class-conditional recognition.
-4. **Conditional DCGAN**: Class-conditional aerial tile synthesis with residual upsampling and projection discriminator with auxiliary classifier guidance.
-5. **Urban Scenario Diffusion (DDPM / DDIM)**: Source-conditioned, class-guided aerial scenario visualization reversing Gaussian noise conditioned on existing parcel morphology.
-6. **MiniGPT Urban Plan Generator**: Character-level decoder-only causal Transformer trained from scratch to synthesize structured planning policies from land-use statistics.
+3. **Land-Use Classifier**: 30-class AID aerial zoning classification probe (fine-tuned ResNet-18, `96.73%` test accuracy) providing automated parcel audit and class-conditional recognition.
+4. **Conditional DCGAN**: Projection class-conditional aerial tile synthesis with spectral normalization, hinge + AC loss, and EMA generator (`15.80M` combined params).
+5. **Urban Scenario Diffusion (DDPM / DDIM-50)**: Pure FP32 class-conditional DDPM (`2.80M` params, `FID 163.47`) paired with ResNet-18 classifier-guided SDEdit in UrbanVisualStudio.
+6. **MiniGPT Urban Plan Generator**: 4-layer character-level causal Transformer trained from scratch (`1,000` steps × 3 seeds) to synthesize structured planning policies alongside deterministic glass-box Pune sustainability metrics.
 
 ---
 
@@ -81,21 +81,24 @@ Urban-GenAI/
 │   │   │   ├── research/               # Gap analysis, literature survey, decision support
 │   │   │   ├── AEArchitecture.tsx      # Interactive Autoencoder diagram
 │   │   │   ├── ClassifierArchitecture.tsx # Interactive Classifier diagram
-│   │   │   ├── Datasets.tsx            # UCMerced dataset visual explorer
-│   │   │   ├── Diffusion.tsx           # Scenario Diffusion interactive generator
+│   │   │   ├── DatasetExplorer.tsx     # AID 30-class dataset visual explorer
+│   │   │   ├── Diffusion.tsx           # Conditional DDPM/DDIM-50 interactive generator
 │   │   │   ├── DiffusionArchitecture.tsx # Interactive Diffusion U-Net diagram
-│   │   │   ├── Evaluation.tsx          # Multi-tab empirical metrics dashboard
+│   │   │   ├── Evaluation.tsx          # Multi-tab empirical 3-seed AID metrics dashboard
 │   │   │   ├── FutureScope.tsx         # Academic & systems roadmap
 │   │   │   ├── GANArchitecture.tsx     # Interactive GAN architecture diagram
 │   │   │   ├── Glossary.tsx            # Comprehensive notation and parameter glossary
 │   │   │   ├── Governance.tsx          # Safety, privacy, and regulatory documentation
 │   │   │   ├── Landing.tsx             # Interactive platform overview and workflow
 │   │   │   ├── ModelComparison.tsx     # Side-by-side trade-off matrix
-│   │   │   ├── ModelExplorer.tsx       # Architecture hub
+│   │   │   ├── ModelExplorer.tsx       # 6-model Architecture & status hub
+│   │   │   ├── PlanGenerator.tsx       # Pune Glass-Box Sustainability + MiniGPT Cockpit
 │   │   │   ├── SystemArchitecture.tsx  # Full end-to-end dataflow diagram
-│   │   │   ├── SystemInfo.tsx          # Server runtime and hardware diagnostics
-│   │   │   ├── Training.tsx            # Real persisted loss curve visualization
+│   │   │   ├── SystemInformation.tsx   # Server runtime and hardware diagnostics
+│   │   │   ├── Training.tsx            # Real persisted AID loss & NVML telemetry charts
 │   │   │   └── VAEArchitecture.tsx     # Interactive Spatial VAE diagram
+│   │   ├── components/
+│   │   │   └── UrbanVisualStudio.tsx   # Live 5-Model chained urban transformation pipeline
 │   │   ├── App.tsx                     # Main layout, router, navigation, and inference UI
 │   │   └── index.css                   # Theme-aware CSS design system
 │   ├── index.html                      # HTML5 root with metadata
@@ -103,23 +106,17 @@ Urban-GenAI/
 │   ├── tsconfig.json                   # TypeScript compiler configuration
 │   └── vite.config.ts                  # Vite bundler configuration
 ├── outputs/
-│   ├── ae/                             # Checkpoints and training history for AE
-│   ├── diffusion_scenario/             # Checkpoints, telemetry, and histories for Diffusion
-│   ├── gan/                            # Checkpoints, samples, and histories for GAN
-│   ├── gpt/                            # Checkpoints and vocab mappings for MiniGPT
-│   ├── splits/                         # Seed 42 stratified split definition
-│   ├── transformer/                    # Checkpoints and history for Land-Use Classifier
-│   ├── vae/                            # Checkpoints and history for Spatial VAE
-│   └── system_validation_report.json   # Machine-readable validation results
-├── scripts/
-│   ├── build_ppt.py                    # Presentation deck generator
-│   └── validate_system.py              # Automated system and model validation protocol
-├── UCMerced_LandUse/
-│   └── UCMerced_LandUse/
-│       └── Images/                     # 21 classes x 100 images = 2,100 TIFF tiles
-├── CONTRIBUTING.md                     # Contribution guidelines and GAN instructions
-├── HOW_TO_RUN.md                       # Quickstart instructions
-├── LICENSE                             # MIT License
+│   ├── aid_results/                    # Verified 3-seed AID checkpoints, JSON summaries & grids
+│   ├── gpt/                            # Trained MiniGPT model.pth, meta.json & history.json
+│   ├── paper_results/                  # 3-seed sequence summary JSON (results_text_summary.json)
+│   └── splits/                         # Deterministic aid_seed42.json split manifest
+├── scratch/                            # Reproducible AID benchmark, latency & E2E proofs
+├── data/
+│   └── AID/                            # 30 classes = 10,000 aerial .jpg tiles
+├── pune_datasets/                      # Pune OpenStreetMap GIS shapefiles (9 wards)
+├── CONTRIBUTING.md                     # Contribution and benchmark setup guide
+├── HOW_TO_RUN.md                       # Local startup instructions
+├── LICENSE                             # Proprietary All Rights Reserved License
 └── README.md                           # Repository README
 ```
 
@@ -138,12 +135,13 @@ Urban-GenAI/
 pip install -r backend/requirements.txt
 ```
 
-### Step 2: Extract & Verify Dataset
-Ensure the UCMerced dataset is at `UCMerced_LandUse/UCMerced_LandUse/Images` (21 subdirectories, each containing 100 `.tif` files, 2,100 total images).
+### Step 2: Verify AID Dataset & Live Inference
+Ensure the 30-class **AID** dataset is extracted under `data/AID/<ClassName>/*.jpg` (`10,000` `.jpg` images across 30 classes). Pune OSM shapefiles live under `pune_datasets/`.
 
 ```powershell
-# Run validation protocol to confirm dataset readability
-python scripts/validate_system.py
+# Confirm all 6 checkpoints load and execute real forward passes
+python scratch/verify_real_inference.py
+python -m unittest tests/test_urbangenai_e2e.py -v
 ```
 
 ### Step 3: Start FastAPI Backend
@@ -173,109 +171,52 @@ npm run build
 
 ### 4.1 Denoising Autoencoder (AE)
 - **File**: `backend/models/autoencoder.py`
-- **Training Script**: `backend/train_ae.py`
-- **Checkpoint**: `outputs/ae/model.pth` ($3{,}869{,}635$ parameters)
-- **Architecture**: Modified ResNet18 encoder with U-Net skip connections to decoder stages.
-  - Encoder Stem: $128 \times 128 \times 3 \to 64 \times 64 \times 64$
-  - Layer 1: $32 \times 32 \times 64$ ($s_1$ skip)
-  - Layer 2: $16 \times 16 \times 128$ ($s_2$ skip)
-  - Layer 3 (Bottleneck): $8 \times 8 \times 256$ ($s_3$)
-  - Decoder 1: $8 \times 8 \times 256 \to 16 \times 16 \times 128$ concatenated with $s_2$ ($16 \times 16 \times 128$)
-  - Decoder 2: $16 \times 16 \times 128 \to 32 \times 32 \times 64$ concatenated with $s_1$ ($32 \times 32 \times 64$)
-  - Decoder 3: $32 \times 32 \times 64 \to 64 \times 64 \times 32$ concatenated with $s_0$ ($64 \times 64 \times 64$)
-  - Output Stage: $64 \times 64 \times 32 \to 128 \times 128 \times 3$ with $\tanh$.
+- **Checkpoint**: `outputs/aid_results/ae_best_seed42.pth` (`3,869,635` parameters)
+- **Architecture**: Modified ResNet-18 encoder with U-Net skip connections (`stem 64×64`, `layer1 32×32`, `layer2 16×16`, `layer3 8×8`) to 4 transposed-conv decoder stages.
 - **Loss Function**:
   $$\mathcal{L}_{\text{AE}} = \frac{1}{HW} \sum_{i,j} \|x_{i,j} - \hat{x}_{i,j}\|^2$$
-- **Empirical Results**:
-  - Test MSE: $0.000898$ ($30.47\text{ dB PSNR}$, $0.8322\text{ SSIM}$).
-  - Convergence: Initial loss $0.1155 \to 0.00585$ across 50 epochs.
+- **Empirical Results (100 epochs × 3 seeds on AID)**:
+  - Test PSNR: `30.70 ± 0.06 dB` (`+8.13 dB` over `22.57 dB` noisy input), SSIM `0.9160 ± 0.0006`, Test MSE `0.000852 ± 0.000011`.
+  - GPU Latency / Energy: `5.93 ms` median · `6.89 ± 0.37 Wh`.
 
 ### 4.2 Spatial Variational Autoencoder (VAE)
 - **File**: `backend/models/vae.py`
-- **Training Script**: `backend/train_vae.py`
-- **Checkpoint**: `outputs/vae/model.pth` ($3{,}844{,}931$ parameters)
-- **Architecture**: Spatial latent mapping preserving $8 \times 8$ parcel arrangement with $64$ latent channels ($4{,}096$ total latent dimensions).
-  - Encoder: ResNet18 backbone through Layer 3.
-  - $\mu$ Head: $1 \times 1$ Conv ($256 \to 64$).
-  - $\log \sigma^2$ Head: $1 \times 1$ Conv ($256 \to 64$, clamped to $[-20, 20]$).
-  - Reparameterization: $z = \mu + \epsilon \odot \exp(0.5 \log \sigma^2)$, $\epsilon \sim \mathcal{N}(0, I)$.
-  - Compact Skips: Narrowed projection channels ($64$ for $s_1, s_2$ and $16$ for $s_0$) to prevent posterior collapse while preserving edge fidelity.
+- **Checkpoint**: `outputs/aid_results/vae_best_seed42.pth` (`3,752,771` parameters)
+- **Architecture**: Spatial latent mapping preserving `64 × 8 × 8` (`4,096` latent dimensions) with compact 16-channel lateral skips (`skip_dropout = 0.2`) bridging the ResNet-18 encoder and transposed-conv decoder.
 - **Loss Function**:
-  $$\mathcal{L}_{\text{VAE}} = \mathcal{L}_{\text{recon}}(x, \hat{x}) + \beta D_{\text{KL}}\left(q(z|x) \parallel \mathcal{N}(0, I)\right)$$
-  $$D_{\text{KL}} = -\frac{1}{2} \sum_{k=1}^K \left(1 + \log \sigma_k^2 - \mu_k^2 - \sigma_k^2\right)$$
-- **Empirical Results**:
-  - Test Reconstruction MSE: $0.000701$ ($31.54\text{ dB PSNR}$).
-  - Active Latent KL Divergence: $11.9\text{ nats}$ ($4{,}096$ active spatial dimensions).
-  - Anomaly Baseline: Calibrated on $294$ in-distribution parcels to compute parcel reconstruction z-scores.
+  $$\mathcal{L}_{\text{VAE}} = (0.7\mathcal{L}_1 + 0.3\mathcal{L}_{\text{MSE}}) + \beta D_{\text{KL}}\left(q(z|x) \parallel \mathcal{N}(0, I)\right), \quad \beta = 10^{-4}$$
+- **Empirical Results (100 epochs × 3 seeds on AID)**:
+  - Test PSNR: `33.29 ± 0.85 dB`, SSIM `0.9724 ± 0.0026`, Test MSE `0.000475 ± 0.000087`, KL `45.44 ± 1.95 nats`.
+  - Anomaly AUROC: `0.6340 ± 0.0110` (calibrated on 300 held-out AID tiles: `mean = 0.00230, std = 0.00153`).
 
-### 4.3 Land-Use Classifier
+### 4.3 Land-Use Classifier Probe
 - **File**: `backend/models/classifier.py`
-- **Training Script**: `backend/train_classifier.py`
-- **Checkpoint**: `outputs/transformer/model.pth` ($11{,}187{,}285$ parameters)
-- **Architecture**: ResNet18 fine-tuned on UCMerced with replacement classification head:
-  - Input: $224 \times 224 \times 3$, normalized using ImageNet statistics.
-  - Backbone: ResNet18 ($512$ feature channels after adaptive pooling).
-  - Fully Connected: $\text{Linear}(512 \to 21)$.
-- **Loss Function**:
-  $$\mathcal{L}_{\text{CE}} = -\sum_{c=1}^{21} y_c \log \left(\frac{\exp(z_c)}{\sum_{j=1}^{21} \exp(z_j)}\right)$$
+- **Checkpoint**: `outputs/aid_results/probe_resnet18.pth` (`11,191,902` parameters)
+- **Architecture**: ResNet-18 fine-tuned on 30-class AID (`224 × 224 × 3`, ImageNet norm, `Linear(512 → 30)`).
+- **Loss Function**: Categorical Cross-Entropy across 30 classes (`50 epochs`).
 - **Empirical Results**:
-  - Held-out Test Split Accuracy: $77.46\%$ on 315 stratified test images ($244/315$ correct).
-  - Validation Accuracy: $98.1\%$ during training checkpoint selection.
+  - Held-out Test Accuracy: `96.73%` (`1,449 / 1,498`), Macro F1 `0.9659`, Best Validation Accuracy `96.14%`.
 
-### 4.4 Conditional DCGAN
+### 4.4 Projection Class-Conditional DCGAN
 - **File**: `backend/models/gan.py`
-- **Training Script**: `backend/train_gan.py`
-- **Checkpoints**: `outputs/gan/generator_ema.pth` ($8{,}821{,}728$ params), `outputs/gan/discriminator.pth` ($6{,}971{,}926$ params).
-- **Architecture**:
-  - Generator: Noise $z \in \mathbb{R}^{128}$ concatenated with class embedding $e(y) \in \mathbb{R}^{64} \to$ projected to $8 \times 8 \times 512$, followed by four residual upsampling blocks ($\text{ResUpBlock}$) with nearest-neighbor interpolation and $3 \times 3$ convolutions with BatchNorm and ReLU.
-  - Discriminator: Input $128 \times 128 \times 3 \to$ 4 downsampling stages with spectral normalization and LeakyReLU ($0.2$) $\to$ Projection conditioning head ($y^T V \phi(x)$) plus auxiliary classification head (AC-GAN).
-- **Loss Function**:
-  $$\mathcal{L}_D = -\mathbb{E}_{(x, y)} [\min(0, -1 + D(x, y))] - \mathbb{E}_{(z, y)} [\min(0, -1 - D(G(z, y), y))] + \lambda_{\text{AC}} \mathcal{L}_{\text{AC}}$$
-  $$\mathcal{L}_G = -\mathbb{E}_{(z, y)} [D(G(z, y), y)] + \lambda_{\text{AC}} \mathcal{L}_{\text{AC}} + \lambda_{\text{feat}} \mathcal{L}_{\text{feat}}$$
-- **Empirical Results**:
-  - 50 training epochs with exponential moving average (EMA) generator weights.
-  - Balanced minimax training loss dynamics ($D_{\text{loss}} = 1.6724$, $G_{\text{loss}} = 1.1890$).
+- **Checkpoint**: `outputs/aid_results/gan_best_ema_seed42.pth` (`15,803,455` combined G+D parameters)
+- **Architecture**: Class-conditional Generator with Self-Attention and EMA (`0.999`) paired with a spectral-normalized Projection Discriminator (`y^T V φ(x)`) + AC-GAN auxiliary head.
+- **Empirical Results (100 epochs × 3 seeds on AID)**:
+  - FID `222.82 ± 5.61`, KID `0.1294 ± 0.0132`, Probe Recognition `15.91 ± 4.35%`, Diversity L2 `12.11`, GPU Latency `3.71 ms`, Energy `62.75 ± 0.06 Wh`.
 
-### 4.5 Urban Scenario Diffusion
+### 4.5 Conditional DDPM (Pure FP32 DDIM-50 + SDEdit)
 - **File**: `backend/models/diffusion.py`
-- **Training Script**: `backend/train_diffusion.py`
-- **Checkpoints**: `outputs/diffusion_scenario/model.pth`, `model_best.pth` ($2{,}798{,}531$ params).
-- **Architecture**:
-  - U-Net with base channel dimension $32$.
-  - Spatial Condition: $3$ channels from source tile concatenated with $3$ noisy image channels ($6$ input channels).
-  - Conditioning: Timestep sinusoidal embedding ($128$ dimensions) + Class embedding ($21$ classes) injected into every residual block.
-  - Downsampling: $128 \to 64 \to 32 \to 16$ with GroupNorm ($8$ groups) and SiLU activations.
-  - Upsampling: $16 \to 32 \to 64 \to 128$ with transposed convolutions and skip concatenations.
-- **Sampling**:
-  - DDIM deterministic/low-variance sampling with variance clamping:
-    $$\sigma_t = \eta \sqrt{\frac{1 - \bar{\alpha}_{t-1}}{1 - \bar{\alpha}_t}} \sqrt{1 - \frac{\bar{\alpha}_t}{\bar{\alpha}_{t-1}}}$$
-    $$\text{direction\_variance} = \max\left(0, 1 - \bar{\alpha}_{t-1} - \eta^2\right)$$
-  - Clamping guarantees no NaN generation for any $\eta \in [0.0, 1.0]$.
-- **Measured Metrics**:
-  - Initial noise-prediction MSE: $0.36231$.
-  - Final noise-prediction MSE: $0.00421$.
-  - Best epoch noise-prediction MSE: $0.00384$.
-  - Training wall time: $16.63\text{ minutes}$ ($50$ epochs).
-  - Hardware Telemetry: Average GPU power $28.51\text{ W}$, peak GPU power $61.37\text{ W}$, estimated GPU-board energy $7.90\text{ Wh}$ ($476$ samples).
+- **Checkpoint**: `outputs/aid_results/ddpm_best_seed42.pth` (`2,804,867` parameters)
+- **Architecture**: Time- and 30-class-conditioned U-Net (`base_ch = 32`, `condition_channels = 0`, EMA `0.999`) with pure FP32 DDIM-50 sampling (`x0` clamped to `[-1, 1]`) and ResNet-18 classifier-guided SDEdit.
+- **Measured Metrics (100 epochs × 3 seeds on AID)**:
+  - FID `163.47 ± 1.09`, KID `0.1002 ± 0.0005`, Probe Recognition `18.60 ± 0.52%`, Diversity L2 `43.14`, GPU Latency `656.24 ms`, Energy `94.71 ± 13.10 Wh`.
 
 ### 4.6 MiniGPT Urban Plan Generator
 - **File**: `backend/models/gpt.py`
-- **Training Script**: `backend/train_gpt.py`
-- **Checkpoint**: `outputs/gpt/model.pth` ($3{,}225{,}088$ params), `outputs/gpt/meta.json`.
-- **Architecture**: Character-level decoder-only causal Transformer.
-  - Vocabulary Size: $64$ tokens.
-  - Context Window: $192$ characters.
-  - Embedding Dimension ($d_{\text{model}}$): $256$.
-  - Attention Heads: $4$ ($64$ dimensions per head).
-  - Layers: $4$ Transformer blocks with pre-layer normalization and causal lower-triangular masking.
-- **Loss Function**:
-  $$\mathcal{L}_{\text{LM}} = -\frac{1}{T} \sum_{t=1}^T \log P(x_t \mid x_{<t})$$
-- **Empirical Results**:
-  - Training Steps: $3{,}000$ steps on urban planning policy corpus.
-  - Initial Loss: $4.238 \to$ Final Training Loss: $0.0870$.
-  - Held-out Validation Loss: $0.0836$.
-  - Held-out Perplexity: $1.087$.
-  - Bits-Per-Character (BPC): $0.1206$.
+- **Checkpoint**: `outputs/gpt/model.pth` (`3,225,088` parameters), `outputs/gpt/meta.json`
+- **Architecture**: Character-level 4-layer, 4-head decoder-only causal Transformer (`vocab_size = 64`, `block_size = 192`, `n_embd = 256`).
+- **Empirical Results (1,000 steps × 3 seeds, `outputs/paper_results/results_text_summary.json`)**:
+  - Val Cross-Entropy `0.1071 ± 0.0011`, Perplexity `1.1131 ± 0.0012`, BPC `0.1546 ± 0.0016`, `format_pass_20 = 19.0 ± 0.82` (`95.0%`), `0.72 ± 0.02 Wh`.
 
 ---
 
@@ -286,7 +227,7 @@ All guarded routes accept the `X-API-Key` header (default key configured in back
 | Route | Method | Purpose | Input / Parameters | Response Contract |
 |---|---|---|---|---|
 | `/status` | `GET` | System checkpoint readiness | None | `{"models": {...}, "overall": str}` |
-| `/history/{model_name}` | `GET` | Persisted training history | `ae`, `vae`, `transformer`, `gan`, `diffusion`, `gpt` | Array of step/epoch metric dicts |
+| `/history/gpt` | `GET` | MiniGPT step history (`gpt`) | `gpt` (or AID endpoints via `/aid/charts/{model_key}`) | Array of step metric dicts |
 | `/evaluate/summary` | `GET` | Aggregated model metrics | None | Keyed summary of all validated metrics |
 | `/evaluate/ae` | `GET` | Autoencoder evaluation metrics | None | `{status, psnr, mse, ssim}` |
 | `/evaluate/vae` | `GET` | VAE evaluation metrics | None | `{status, psnr, mse, ssim, kl}` |
@@ -297,15 +238,22 @@ All guarded routes accept the `X-API-Key` header (default key configured in back
 | `/infer/ae` | `POST` | Denoising AE reconstruction | `file` (UploadFile) | `{"reconstructed": b64, "mse": float, "psnr": float, "ssim": float}` |
 | `/infer/vae` | `POST` | Spatial VAE reconstruction & anomaly score | `file` (UploadFile) | `{"reconstructed": b64, "anomaly_score": float, "z_score": float, "is_anomaly": bool}` |
 | `/infer/vae/interpolate` | `POST` | Latent space interpolation | `file` (UploadFile), `steps` (int) | `{"frames": [b64, ...]}` |
-| `/infer/vae/urbanize` | `POST` | Style-guided urbanization projection | `file` (UploadFile), `intensity` (float) | `{"urbanized": b64}` |
-| `/generate/vae/random` | `POST` | Latent prior random generation | `temperature` (float) | `{"generated": b64}` |
-| `/infer/classifier` | `POST` | Aerial land-use classification | `file` (UploadFile) | `{"predictions": [{"class": str, "confidence": float}, ...]}` |
+| `/infer/vae/urbanize` | `POST` | Latent urbanization morphology shift + classification | `file` (UploadFile), `intensity` (float) | `{"urbanized": b64, "classification": ...}` |
+| `/generate/vae/random` | `POST` | Learned-manifold & diffusion prior sampling | `temperature` (float) | `{"generated": b64}` |
+| `/infer/classifier` | `POST` | 30-class AID aerial land-use classification | `file` (UploadFile) | `{"predictions": [{"class": str, "confidence": float}, ...]}` |
 | `/infer/transformer` | `POST` | Backward-compatible alias for `/infer/classifier` | `file` (UploadFile) | `{"predictions": [...]}` |
-| `/infer/gan` | `POST` | Class-conditional GAN generation | `class_index` (int), `seed` (int) | `{"image": b64, "class": str}` |
-| `/infer/diffusion` | `POST` | Source-conditioned scenario diffusion | `file` (UploadFile), `class_name` (str), `steps` (int), `eta` (float) | `{"image": b64, "class": str, "steps": int, "eta": float}` |
+| `/infer/gan` | `POST` | Class-conditional cDCGAN generation | `class_index` (int), `seed` (int) | `{"image": b64, "class": str}` |
+| `/infer/diffusion` | `POST` | Class-conditional DDPM / DDIM generation (optional source SDEdit) | `file` (optional UploadFile), `class_name` (str), `steps` (int), `eta` (float), `seed` (int) | `{"image": b64, "class": str, "steps": int, "eta": float}` |
 | `/generate/plan` | `POST` | MiniGPT urban policy synthesis | `prompt` (str), `file` (optional text prompt) | `{"recommendation": str, "source": "MiniGPT"}` |
 | `/system` | `GET` | Hardware & memory diagnostics | None | `{os, python, pytorch, cuda, vram}` |
-| `/datasets` | `GET` | Dataset folder audit | None | `{ucmerced: {path, exists, classes, images}}` |
+| `/datasets` | `GET` | Dataset & Pune OSM folder audit | None | `{aid: {...}, pune_osm: {...}}` |
+| `/aid/benchmark` | `GET` | Live 3-seed AID + MiniGPT JSON summaries | None | `{dae, vae, probe, cdcgan, ddpm, minigpt}` |
+| `/aid/charts/{model_key}` | `GET` | Epoch-wise 3-seed / pilot curves | `ae`, `vae`, `gan`, `diffusion`, `gpt` | JSON telemetry array |
+| `/urban-studio/analyze` | `POST` | 5-model chained urban transformation pipeline | `file` (UploadFile), `target_class` (str), `guidance_scale` (float), `ward_id` (str) | Multi-stage images + classifier + Pune sustainability |
+| `/pune/wards` | `GET` | List of 9 analyzed Pune municipal wards | None | Ward list & summary metadata |
+| `/pune/ward/{ward_id}/spatial` | `GET` | Real GeoPandas ward OSM breakdown | `ward_id` | Areas, roads, waterways, green ratios |
+| `/sustainability/evaluate` | `POST` | Deterministic MSI & SDG 11 scoring | Parcel & intervention parameters | MSI score, cooling, runoff, solar, carbon |
+| `/sustainability/report/pdf` | `POST` | Downloadable PDF municipal sustainability brief | Analysis payload | `application/pdf` stream |
 
 ---
 
@@ -318,18 +266,18 @@ The frontend is a theme-aware single-page application with deep-link hash routin
 | Overview | `landing` | `Landing.tsx` | Static overview & workflow animations |
 | Model Explorer | `model-explorer` | `ModelExplorer.tsx` | Links to individual architecture views |
 | Model Comparison | `model-comparison` | `ModelComparison.tsx` | Cross-model trade-off matrix |
-| Autoencoder | `ae` | `App.tsx` + `AEArchitecture.tsx` | `/infer/ae`, `/history/ae` |
-| Spatial VAE | `vae` | `App.tsx` + `VAEArchitecture.tsx` | `/infer/vae`, `/infer/vae/interpolate`, `/generate/vae/random` |
-| Diffusion Generator | `diffusion` | `Diffusion.tsx` + `DiffusionArchitecture.tsx` | `/infer/diffusion`, `/evaluate/diffusion` |
-| Urban Plan Generator | `plan-generator` | `App.tsx` | `/generate/plan`, `/generate/plan/presets` |
-| Land-Use Classifier | `classifier` | `App.tsx` + `ClassifierArchitecture.tsx` | `/infer/classifier`, `/infer/transformer` |
-| GAN Generator | `gan` | `App.tsx` + `GANArchitecture.tsx` | `/infer/gan`, `/infer/gan/classes` |
-| Training | `training` | `Training.tsx` | `/history/{model_name}` |
+| Autoencoder | `ae` | `App.tsx` + `AEArchitecture.tsx` | `/infer/ae`, `/aid/charts/ae` |
+| Spatial VAE | `vae` | `App.tsx` + `VAEArchitecture.tsx` | `/infer/vae`, `/infer/vae/interpolate`, `/generate/vae/random`, `/aid/charts/vae` |
+| Diffusion Generator | `diffusion` | `Diffusion.tsx` + `DiffusionArchitecture.tsx` | `/infer/diffusion`, `/evaluate/diffusion`, `/aid/charts/diffusion` |
+| Urban Plan Generator | `plan-generator` | `PlanGenerator.tsx` + `UrbanVisualStudio.tsx` | `/generate/plan`, `/generate/plan/presets`, `/urban-studio/analyze`, `/pune/*` |
+| Land-Use Classifier | `classifier` | `App.tsx` + `ClassifierArchitecture.tsx` | `/infer/classifier`, `/evaluate/classifier` |
+| GAN Generator | `gan` | `GAN.tsx` + `GANArchitecture.tsx` | `/infer/gan`, `/infer/gan/classes`, `/infer/gan/grid`, `/aid/charts/gan` |
+| Training | `training` | `Training.tsx` | `/aid/charts/{model_key}` |
 | Evaluation | `evaluation` | `Evaluation.tsx` | `/evaluate/summary`, `/evaluate/{model}` |
 | Research & Innovation | `research` | `pages/research/*` | Literature survey & planner decision support |
 | System Architecture | `system-architecture` | `SystemArchitecture.tsx` | Full-pipeline dataflow diagrams |
-| Dataset Explorer | `datasets` | `Datasets.tsx` | `/datasets` |
-| System Info | `system` | `SystemInfo.tsx` | `/system`, `/status` |
+| Dataset Explorer | `dataset-explorer` | `DatasetExplorer.tsx` | `/datasets`, `/sample/aid` |
+| System Hardware | `system-info` | `SystemInformation.tsx` | `/system`, `/status` |
 
 *Note: The unbacked "Prediction Engine" navigation item has been completely removed in accordance with project governance rules.*
 
@@ -337,19 +285,15 @@ The frontend is a theme-aware single-page application with deep-link hash routin
 
 ## 7. Conference Paper Figure Mapping
 
-All nine figures referenced in `docs/IEEE_Conference_Paper.tex` are persisted in `docs/figures/` and verified:
+The current 30-class AID camera-ready IEEE paper (`paper_package/main.tex` and `docs/IEEE_Conference_Paper.tex`) embeds three publication vector PDF figures built from verified `outputs/aid_results/*.json` telemetry by `scratch/build_aid_vector_figs.py`:
 
-| Figure Tag | File Path | Content | Source |
-|---|---|---|---|
-| `fig:ae_convergence` | `docs/figures/fig_ae_convergence.png` | Reconstruction loss curve over 50 epochs | `outputs/ae/history.json` |
-| `fig:psnr_comparison` | `docs/figures/fig_psnr_comparison.png` | PSNR comparison across homogeneous vs complex parcel classes | Controlled UCMerced test split evaluation |
-| `fig:ae_restoration` | `docs/figures/fig_ae_crisp_restoration.png` | Denoised visual reconstruction comparison | Autoencoder test run |
-| `fig:classifier_metrics` | `docs/figures/fig_classifier_metrics.png` | Accuracy and loss curves across fine-tuning epochs | `outputs/transformer/history.json` |
-| `fig:vae_tradeoff` | `docs/figures/fig_vae_tradeoff.png` | $\beta$-VAE trade-off between reconstruction MSE and KL divergence | `outputs/vae/history.json` |
-| `fig:vae_multi_interpolation` | `docs/figures/fig_vae_multi_interpolation.png` | Manifold traversals between pairs of real aerial parcels | `backend/models/vae.py` manifold sampling |
-| `fig:gan_dynamics` | `docs/figures/fig_gan_dynamics.png` | Generator and Discriminator loss dynamics over 50 epochs | `outputs/gan/history.json` |
-| `fig:gan_samples` | `docs/figures/fig_gan_diverse_generation.png` | Class-conditional generated aerial tiles | `outputs/gan/generator_ema.pth` |
-| `fig:diffusion_training` | `docs/figures/fig_diffusion_training.png` | Measured noise-prediction MSE, elapsed wall time, and GPU power | `outputs/diffusion_scenario/telemetry.json` |
+| Figure File | Content | Source |
+|---|---|---|
+| `paper_package/figures/fig_pipeline.pdf` | End-to-end AID 30-class + sequence modeling pipeline diagram | System architecture |
+| `paper_package/figures/fig1_reconstruction_manifold.pdf` | U-Net DAE vs. Spatial $\beta$-VAE reconstruction & skip-dominance manifold comparison | `outputs/aid_results/results_dae_*.json`, `results_vae_*.json` |
+| `paper_package/figures/fig2_generative_comparison.pdf` | Projection cDCGAN vs. Conditional DDPM/DDIM-50 visual & FID/KID/latency trade-off | `outputs/aid_results/results_gan_*.json`, `results_ddpm_*.json` |
+
+*(Archived 50-epoch UCMerced exploratory PNGs remain under `docs/figures/` for historical reference only.)*
 
 ---
 
@@ -368,14 +312,15 @@ All nine figures referenced in `docs/IEEE_Conference_Paper.tex` are persisted in
    - If large model files are cloned without Git LFS, PyTorch will fail with an invalid header error.
    - Solution: Run `git lfs pull` to replace pointer files with binary model weights.
 5. **No Temporal Prediction Claims**:
-   - The system performs single-frame land-use analysis, structural reconstruction, and source-conditioned diffusion simulation. It does not perform future land-use prediction because the UCMerced dataset does not contain paired longitudinal before/after imagery.
+   - The system performs single-frame land-use analysis, structural reconstruction, and class-guided SDEdit/diffusion visualization. It does not perform temporal future land-use forecasting because neither AID nor UCMerced contains paired longitudinal before/after imagery.
 
 ---
 
 ## 9. Verification Protocol Command
 
-To execute the automated end-to-end verification protocol:
+To execute the automated end-to-end verification and test suite:
 ```powershell
-python scripts/validate_system.py
+python scratch/verify_real_inference.py
+python -m unittest tests/test_urbangenai_e2e.py -v
+pytest tests/test_api_endpoints.py -v
 ```
-This produces `outputs/system_validation_report.json` and logs status across all 6 models.

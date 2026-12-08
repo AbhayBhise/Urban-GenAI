@@ -37,8 +37,8 @@
   --badge-purple-border: #D8B4FE;
   
   --text: #0F172A;
-  --text-secondary: #334155;
-  --muted: #64748B;
+  --text-secondary: #1E293B;
+  --muted: #475569;
   
   --success: #047857;
   --text-success: #047857;
@@ -55,9 +55,9 @@
   --card-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
   --glow-accent: 0 0 24px -4px rgba(2, 132, 199, 0.18);
   
-  --font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-display: 'Space Grotesk', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-ui: 'Segoe UI', system-ui, -apple-system, 'Plus Jakarta Sans', sans-serif;
+  --font-display: 'Segoe UI', system-ui, 'Space Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, monospace;
 }
 
 :root[data-theme="dark"] {
@@ -95,8 +95,8 @@
   --badge-purple-border: rgba(139, 92, 246, 0.35);
   
   --text: #F1F5F9;
-  --text-secondary: #94A3B8;
-  --muted: #64748B;
+  --text-secondary: #CBD5E1;
+  --muted: #94A3B8;
   
   --success: #34D399;
   --text-success: #34D399;
@@ -129,8 +129,7 @@ html, body {
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   line-height: 1.5;
   font-size: 15px;
 }
@@ -401,8 +400,7 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background-color: var(--surface-glass);
-  backdrop-filter: blur(14px);
+  background-color: var(--surface);
   position: sticky;
   top: 0;
   z-index: 20;

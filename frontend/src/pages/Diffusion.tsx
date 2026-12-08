@@ -5,10 +5,12 @@ import ModelUseCaseCard from '../components/ModelUseCaseCard';
 import DiffusionArchitecture from './DiffusionArchitecture';
 
 const CLASSES = [
-  'agricultural', 'airplane', 'baseballdiamond', 'beach', 'buildings',
-  'chaparral', 'denseresidential', 'forest', 'freeway', 'golfcourse',
-  'harbor', 'intersection', 'mediumresidential', 'mobilehomepark', 'overpass',
-  'parkinglot', 'river', 'runway', 'sparseresidential', 'storagetanks', 'tenniscourt',
+  'Airport', 'BareLand', 'BaseballField', 'Beach', 'Bridge',
+  'Center', 'Church', 'Commercial', 'DenseResidential', 'Desert',
+  'Farmland', 'Forest', 'Industrial', 'Meadow', 'MediumResidential',
+  'Mountain', 'Park', 'Parking', 'Playground', 'Pond',
+  'Port', 'RailwayStation', 'Resort', 'River', 'School',
+  'SparseResidential', 'Square', 'Stadium', 'StorageTanks', 'Viaduct',
 ];
 
 type DiffusionMetrics = {
@@ -17,8 +19,11 @@ type DiffusionMetrics = {
   dataset: string;
   timesteps: number;
   sampling_steps: number;
-  final_loss: number | null;
-  best_loss: number | null;
+  final_loss?: number | null;
+  best_loss?: number | null;
+  fid?: [number, number];
+  kid?: [number, number];
+  probe_rec_pct?: [number, number];
   epochs: number;
   architecture: string;
   parameters_millions: number;
@@ -46,8 +51,8 @@ export default function Diffusion() {
   const [error, setError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [className, setClassName] = useState('buildings');
-  const [steps, setSteps] = useState(40);
+  const [className, setClassName] = useState('Airport');
+  const [steps, setSteps] = useState(50);
   const [eta, setEta] = useState(0);
   const [result, setResult] = useState<DiffusionResult | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -85,7 +90,7 @@ export default function Diffusion() {
       body.append('class_name', className);
       body.append('steps', String(steps));
       body.append('eta', String(eta));
-      const response = await apiFetch('/infer/diffusion', { method: 'POST', body, timeoutMs: 60000 });
+      const response = await apiFetch('/infer/diffusion', { method: 'POST', body, timeoutMs: 180000 });
       if (!response.ok) throw new Error(await response.text());
       const result = await response.json();
       setResult(result);
@@ -101,24 +106,23 @@ export default function Diffusion() {
       <div className="panel-header">
         <h1 className="panel-title">Diffusion Generator — High-Detail Scenario Tile Creator</h1>
         <div className="panel-desc">
-          Creates a new aerial photo for any land-use type you choose by slowly turning random static
-          into a clear scene over 20–40 steps, then checks the result with the Land-Use Classifier.
-          (Your uploaded file is only used to trigger the request and is not copied into the output.)
+          Creates a new aerial photo for any of the 30 AID land-use classes you choose by denoising Gaussian noise
+          across your selected DDIM steps ({steps} steps, Pure FP32 with x₀ clamping), then verifies the class with the ResNet-18 Land-Use Classifier.
         </div>
       </div>
 
       <ModelUseCaseCard
-        datasetRole="Trained to remove noise step-by-step from UCMerced aerial photos conditioned on 21 land-use labels."
-        inferenceAction="Starts from pure static noise and refines it over your chosen number of steps toward the target class, then checks the result with the Land-Use Classifier."
-        projectValue="Produces realistic synthetic land-use tiles for visualizing city expansion scenarios without copying existing dataset images."
+        datasetRole="Trained for 100 epochs (batch 32) on AID aerial photos conditioned on 30 land-use classes (7,000 train tiles)."
+        inferenceAction="Starts from pure static noise and refines it in pure FP32 over your chosen DDIM steps toward the target class, then verifies with the ResNet-18 Classifier."
+        projectValue="Produces realistic synthetic land-use tiles (FID 163.47 ± 1.09, KID 0.1002 ± 0.0005) for visualizing city expansion scenarios without copying existing dataset images."
       />
 
       {error && <div className="card" style={{ borderColor: 'var(--danger)', color: 'var(--danger)', marginBottom: 20 }}>{error}</div>}
 
       <div className="metrics-strip">
         <div className="metric"><span className="metric-label">Model status</span><span className="metric-value" style={{ color: metrics?.status === 'trained' ? 'var(--success)' : 'var(--warn)' }}>{statusText}</span></div>
-        <div className="metric"><span className="metric-label">Training loss</span><span className="metric-value">{metrics?.final_loss == null ? '—' : metrics.final_loss.toFixed(5)}</span></div>
-        <div className="metric"><span className="metric-label">Sampler</span><span className="metric-value">{metrics ? `${metrics.sampling_steps} DDIM steps` : '—'}</span></div>
+        <div className="metric"><span className="metric-label">{metrics?.fid ? 'FID (3-seed AID)' : 'Training loss'}</span><span className="metric-value">{metrics?.fid ? `${metrics.fid[0].toFixed(2)} ± ${metrics.fid[1].toFixed(2)}` : metrics?.final_loss == null ? '—' : metrics.final_loss.toFixed(5)}</span></div>
+        <div className="metric"><span className="metric-label">Sampler</span><span className="metric-value">{metrics ? `${metrics.sampling_steps} DDIM (FP32)` : '—'}</span></div>
         <div className="metric"><span className="metric-label">Parameters</span><span className="metric-value">{metrics ? `${metrics.parameters_millions}M` : '—'}</span></div>
       </div>
 
@@ -159,7 +163,7 @@ export default function Diffusion() {
               <p style={{ color: 'var(--muted)', lineHeight: 1.55, marginTop: 7 }}>
                 The page is connected to the real inference endpoint, but generation is disabled until the class-conditional diffusion model is trained on the GPU. No placeholder image is shown.
               </p>
-              <code style={{ display: 'block', marginTop: 10, color: 'var(--text)' }}>python backend/train_diffusion.py</code>
+              <code style={{ display: 'block', marginTop: 10, color: 'var(--text)' }}>python scratch/run_full_aid_benchmark.py</code>
               <p style={{ color: 'var(--muted)', fontSize: '0.8rem', marginTop: 6 }}>The training script selects CUDA automatically when it is available.</p>
             </div>
           </div>
@@ -179,8 +183,8 @@ export default function Diffusion() {
               </div>
             </div>
             <div style={{ color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
-              <p><strong style={{ color: 'var(--text)' }}>Requested class:</strong> {className}</p>
-              <p><strong style={{ color: 'var(--text)' }}>Classifier result:</strong> {result.verified_class_name} ({(result.verified_class_confidence * 100).toFixed(1)}%)</p>
+              <p><strong style={{ color: 'var(--text)' }}>Requested conditioning class:</strong> {className}</p>
+              <p><strong style={{ color: 'var(--text)' }}>ResNet-18 Probe Audit (top-1):</strong> {result.verified_class_name} ({(result.verified_class_confidence * 100).toFixed(1)}%)</p>
               {result.target_class_confidence != null && (
                 <p><strong style={{ color: 'var(--text)' }}>Classifier probability for request:</strong> {(result.target_class_confidence * 100).toFixed(1)}%</p>
               )}
@@ -191,7 +195,7 @@ export default function Diffusion() {
               {result.dataset_novelty && (
                 <p>
                   <strong style={{ color: 'var(--text)' }}>Reference-tile distance:</strong>{' '}
-                  nearest of {result.dataset_novelty.reference_count} UCMerced tiles has
+                  nearest of {result.dataset_novelty.reference_count} AID tiles has
                   {' '}{result.dataset_novelty.nearest_tile_mse_32x32.toFixed(4)} MSE
                   {' '}at 32×32 comparison; this is an audit signal, not proof of originality
                 </p>
@@ -208,7 +212,7 @@ export default function Diffusion() {
       <div className="card" style={{ marginTop: 24 }}>
         <div className="card-title"><ImageIcon size={17} /> How this model works</div>
         <p style={{ color: 'var(--muted)', lineHeight: 1.6, fontSize: '0.88rem' }}>
-          The model learns to predict noise added to real UCMerced tiles over a 1,000-step forward diffusion process. At inference, DDIM starts from Gaussian noise and reverses that process in 40 steps using the selected land-use class. A restrained classifier-guidance signal and four seeded candidates help target the requested class without using the uploaded tile. The displayed training loss is the measured noise-prediction MSE from the persisted training history; it is not a visual-quality score.
+          The model learns to predict noise added to real 128×128 AID tiles over a 1,000-step forward diffusion process (100 epochs, EMA decay 0.999). At inference, DDIM runs in pure FP32 with x₀ prediction clamping ([-1, 1]) over 50 steps using the selected land-use class. A restrained classifier-guidance signal and seeded candidates help target the requested class without using the uploaded tile.
         </p>
       </div>
 

@@ -78,7 +78,7 @@ export default function DatasetExplorer() {
           </div>
           <div style={{ margin: '15px 0' }}>
             <div style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: '10px' }}>
-              Multi-source aerial RGB scene dataset (600&times;600 native resized to 128&times;128) across 30 classes.
+              Multi-source aerial RGB scene dataset (600&times;600 native resized to 128&times;128 for generative models; 224&times;224 for ResNet-18) across 30 classes.
             </div>
             <div className="metric" style={{ marginBottom: '10px' }}>
               <span className="metric-label">Location</span>
@@ -113,7 +113,7 @@ export default function DatasetExplorer() {
           </div>
           <div style={{ margin: '15px 0' }}>
             <div style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: '10px' }}>
-              Curated Sentinel-2, WorldCover, and OpenStreetMap GIS boundary layers for Pune Municipal Corporation (PMC).
+              OpenStreetMap GIS boundary shapefiles and cached spatial catchment statistics for Pune Municipal Corporation (PMC) wards.
             </div>
             <div className="metric" style={{ marginBottom: '10px' }}>
               <span className="metric-label">Location</span>

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import {
   Upload,
   CheckCircle2,
@@ -27,6 +26,12 @@ import ModelUseCaseCard from './components/ModelUseCaseCard';
 import { useAppStore, ViewType } from './store';
 import { PageSkeleton, ShimmerBox } from './components/Skeleton';
 import { LazyErrorBoundary } from './components/LazyErrorBoundary';
+import {
+  MasterplanCell,
+  MasterplanOverlaySvg,
+  MasterplanLegend,
+  MasterplanParcelInspector,
+} from './components/MasterplanOverlaySvg';
 
 // -----------------------------------------------------------------------------
 // Industry-Grade Code Splitting: Lazy-Loaded Page Components
@@ -74,16 +79,13 @@ const PRELOAD_MAP: Partial<Record<ViewType, () => Promise<any>>> = {
 const preloadView = (view: ViewType) => {
   const loader = PRELOAD_MAP[view];
   if (loader) {
-    loader().catch(() => {});
+    loader().catch(() => { });
   }
 };
 
 // Image-inference views that share the interactive parcel inspection workflow
 const IMAGE_VIEWS = ['ae', 'vae', 'classifier'] as const;
 const isImageView = (v: ViewType) => (IMAGE_VIEWS as readonly string[]).includes(v);
-
-// Classifier training history is stored under outputs/transformer/
-const HISTORY_KEY: Record<string, string> = { ae: 'ae', vae: 'vae', classifier: 'transformer' };
 
 const MODEL_META: Record<
   string,
@@ -122,7 +124,7 @@ const MODEL_META: Record<
     description:
       'Evaluates latent reconstruction consistency and structural anomalies against held-out AID aerial tiles, and supports spatial interpolation.',
     resultTitle: 'VAE Reconstruction & Anomaly Check',
-    panelLabels: ['Original Input', 'Blended Variation', 'VAE Reconstruction'],
+    panelLabels: ['Original Input', 'VAE Reconstruction', 'Spatial Error Map (|x − x̂|)'],
     sampleEndpoint: '/sample/aid/undeveloped',
     sampleHint:
       'Trained on AID aerial tiles — upload an image or load a real held-out AID tile below.',
@@ -130,7 +132,7 @@ const MODEL_META: Record<
     datasetRole:
       'Trained across all 30 AID scene categories (33.29 dB clean PSNR, 0.9724 SSIM) with a live AID reconstruction error baseline.',
     inferenceAction:
-      'Reconstructs your uploaded tile via the 64×8×8 latent manifold and lateral skips, computing live MSE and KL divergence.',
+      'Reconstructs your uploaded tile via the 64×8×8 latent manifold, plots the pixel-wise anomaly error map |x − x̂|, and computes live MSE, KL divergence, and baseline z-score.',
     projectValue:
       'Supports automated quality auditing and latent traversal experiments across urban and natural scenes.',
   },
@@ -204,12 +206,29 @@ export default function App() {
   const setUrbanizeIntensity = useAppStore((state) => state.setUrbanizeIntensity);
 
   // Local component states
-  const [history, setHistory] = useState<any[]>([]);
   const [apiKeyInput, setApiKeyInput] = useState(useAppStore.getState().apiKey);
   const [ragLoading, setRagLoading] = useState(false);
   const [ragResponse, setRagResponse] = useState<string | null>(null);
   const [puneStats, setPuneStats] = useState<any | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [randomGenMeta, setRandomGenMeta] = useState<{
+    vae_macro?: string;
+    target_class?: string;
+    predicted_class?: string;
+    predicted_confidence?: number | null;
+    z_mean?: number;
+    z_std?: number;
+    note?: string;
+  } | null>(null);
+  const [urbanizeMeta, setUrbanizeMeta] = useState<{
+    vae_blueprint?: string;
+    predicted_class?: string;
+    predicted_confidence?: number | null;
+    masterplan_grid?: MasterplanCell[];
+    masterplan_counts?: Record<string, number>;
+  } | null>(null);
+  const [urbanizeViewMode, setUrbanizeViewMode] = useState<'masterplan' | 'terrain' | 'vae'>('masterplan');
+  const [selectedUrbanCell, setSelectedUrbanCell] = useState<MasterplanCell | null>(null);
   const [inferenceStep, setInferenceStep] = useState(0);
   const [inferenceExecutionInfo, setInferenceExecutionInfo] = useState<{
     status: 'success' | 'error';
@@ -250,17 +269,6 @@ export default function App() {
     const timer = window.setInterval(fetchStatus, 8000);
     return () => window.clearInterval(timer);
   }, [fetchStatus]);
-
-  // Load model training curves when active image view changes (live backend only)
-  useEffect(() => {
-    const key = HISTORY_KEY[activeView];
-    if (key) {
-      apiFetch(`/history/${key}`)
-        .then((res) => (res.ok ? res.json() : []))
-        .then((data) => setHistory(Array.isArray(data) ? data : []))
-        .catch(() => setHistory([]));
-    }
-  }, [activeView]);
 
   // Handle local file selection
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -350,7 +358,7 @@ export default function App() {
         setInferenceExecutionInfo({
           status: 'success',
           latencyMs: elapsedMs,
-          method: 'ResNet-18 (outputs/transformer/model.pth) → 224×224 RGB → Softmax 21-class probabilities',
+          method: 'ResNet-18 (outputs/aid_results/probe_resnet18.pth) → 224×224 RGB → Softmax 30-class probabilities',
         });
         addToast({ type: 'success', message: 'Territorial classification complete.' });
       } else {
@@ -364,8 +372,6 @@ export default function App() {
             kl: data.kl,
             klPerDim: data.kl_per_dim,
             mse: data.mse,
-            generatedMse: data.generated_mse_vs_input,
-            generationAlpha: data.generation_alpha,
             anomalyScore: data.anomaly_score,
             anomalyLevel: data.anomaly_level,
             anomalyPercentDiff: data.anomaly_percent_diff,
@@ -377,8 +383,8 @@ export default function App() {
           status: 'success',
           latencyMs: elapsedMs,
           method: activeView === 'ae'
-            ? 'DenoisingAE U-Net (outputs/ae/model.pth) → σ=0.15 noise → 128×128 reconstruction'
-            : (data.generation_method || 'Spatial Beta-VAE (outputs/vae/model.pth) → μ/logvar latent manifold + z-score anomaly check'),
+            ? 'DenoisingAE U-Net (outputs/aid_results/ae_best_seed42.pth) → σ=0.15 noise → 128×128 restoration'
+            : (data.generation_method || 'Spatial Beta-VAE (outputs/aid_results/vae_best_seed42.pth) → 64×8×8 latent manifold + z-score anomaly check'),
         });
         addToast({ type: 'success', message: 'Reconstruction inference complete.' });
       }
@@ -429,11 +435,13 @@ export default function App() {
       return;
     }
     setUrbanizeResult(null, true, null);
+    setUrbanizeMeta(null);
+    setSelectedUrbanCell(null);
     const formData = new FormData();
     formData.append('file', file);
     formData.append('alpha', String(urbanizeIntensity));
     try {
-      const res = await apiFetch('/infer/vae/urbanize', { method: 'POST', body: formData, timeoutMs: 60000 });
+      const res = await apiFetch('/infer/vae/urbanize', { method: 'POST', body: formData, timeoutMs: 90000 });
       if (!res.ok) {
         const err = res.status === 401 ? 'API key required — configure in sidebar.' : await res.text();
         setUrbanizeResult(null, false, err);
@@ -442,17 +450,30 @@ export default function App() {
       }
       const data = await res.json();
       setUrbanizeResult(toImageSrc(data.urbanized || data.image), false, null);
-      addToast({ type: 'success', message: 'Urbanization projection generated.' });
+      setUrbanizeMeta({
+        vae_blueprint: data.vae_blueprint ? toImageSrc(data.vae_blueprint) : undefined,
+        predicted_class: data.predicted_class,
+        predicted_confidence: data.predicted_confidence,
+        masterplan_grid: data.masterplan_grid,
+        masterplan_counts: data.masterplan_counts,
+      });
+      setSelectedUrbanCell(
+        data.masterplan_grid?.find((c: MasterplanCell) => c.role === 'solar_building') ??
+          data.masterplan_grid?.[0] ??
+          null
+      );
+      addToast({ type: 'success', message: 'Sustainable urbanization scenario synthesized.' });
     } catch (err: any) {
       setUrbanizeResult(null, false, String(err));
     }
   };
 
-  // VAE Random Learned-Manifold Sample Generation
+  // Zero-dataset Gaussian Prior VAE -> DDPM -> DAE Synthesized Tile
   const handleGenerateRandom = async () => {
     setRandomGenResult(null, true, null);
+    setRandomGenMeta(null);
     try {
-      const res = await apiFetch('/generate/vae/random', { method: 'POST' });
+      const res = await apiFetch('/generate/vae/random', { method: 'POST', timeoutMs: 90000 });
       if (!res.ok) {
         const err = res.status === 401 ? 'API key required — configure in sidebar.' : await res.text();
         setRandomGenResult(null, false, err);
@@ -461,7 +482,16 @@ export default function App() {
       }
       const data = await res.json();
       setRandomGenResult(toImageSrc(data.generated || data.image), false, null);
-      addToast({ type: 'success', message: 'Learned-manifold sample generated.' });
+      setRandomGenMeta({
+        vae_macro: data.vae_macro ? toImageSrc(data.vae_macro) : undefined,
+        target_class: data.target_class,
+        predicted_class: data.predicted_class,
+        predicted_confidence: data.predicted_confidence,
+        z_mean: data.z_mean,
+        z_std: data.z_std,
+        note: data.note,
+      });
+      addToast({ type: 'success', message: 'Novel zero-dataset tile synthesized (VAE + DDPM + DAE).' });
     } catch (err: any) {
       setRandomGenResult(null, false, String(err));
     }
@@ -480,9 +510,9 @@ export default function App() {
     {
       title: 'NEURAL GENERATIVE MODELS',
       items: [
-        { id: 'ae' as ViewType, label: 'Denoising Autoencoder', icon: Layers, badge: '29.6 dB' },
+        { id: 'ae' as ViewType, label: 'Denoising Autoencoder', icon: Layers, badge: '30.7 dB' },
         { id: 'vae' as ViewType, label: 'Spatial β-VAE', icon: Layers, badge: 'Anomaly' },
-        { id: 'classifier' as ViewType, label: 'Land-Use Classifier', icon: Cpu, badge: '98.1%' },
+        { id: 'classifier' as ViewType, label: 'Land-Use Classifier', icon: Cpu, badge: '96.7%' },
         { id: 'gan' as ViewType, label: 'Conditional DCGAN', icon: ImageIcon, badge: 'cDCGAN' },
         { id: 'diffusion' as ViewType, label: 'Diffusion Generator', icon: Sparkles, badge: 'DDPM' },
         { id: 'plan-generator' as ViewType, label: 'Urban Plan Generator', icon: FileText, badge: 'MiniGPT' },
@@ -493,7 +523,7 @@ export default function App() {
       items: [
         { id: 'model-comparison' as ViewType, label: 'Model Comparison', icon: FileText },
         { id: 'model-explorer' as ViewType, label: 'Model Explorer', icon: Layers },
-        { id: 'training' as ViewType, label: 'Training Curves (50e)', icon: Cpu },
+        { id: 'training' as ViewType, label: 'Training & AID (100e)', icon: Cpu },
         { id: 'evaluation' as ViewType, label: 'Quantitative Evaluation', icon: FileText },
       ],
     },
@@ -596,8 +626,8 @@ export default function App() {
           {resultData || predictions
             ? MODEL_META[activeView].resultTitle
             : activeView === 'classifier'
-            ? 'Classify Land-Use'
-            : 'Upload Image'}
+              ? 'Classify Land-Use'
+              : 'Upload Image'}
         </div>
         {!file ? (
           <div>
@@ -621,7 +651,7 @@ export default function App() {
               ) : activeView === 'vae' ? (
                 'Load Real Sample (Undeveloped)'
               ) : (
-                'Load Real Sample (UCMerced)'
+                'Load Real Sample (AID)'
               )}
             </button>
           </div>
@@ -782,21 +812,6 @@ export default function App() {
                       alt="Corrupted Input"
                     />
                   )}
-                  {activeView === 'vae' && resultData?.generated && (
-                    <img
-                      src={toImageSrc(resultData.generated)}
-                      style={{
-                        flex: 1,
-                        width: 0,
-                        minWidth: 0,
-                        height: 'auto',
-                        borderRadius: '4px',
-                        border: '1px solid var(--border)',
-                        objectFit: 'cover',
-                      }}
-                      alt="Generated VAE variation"
-                    />
-                  )}
                   {(resultData?.reconstructed || (activeView === 'ae' && resultData?.image)) && (
                     <img
                       src={toImageSrc(resultData.reconstructed || resultData.image)}
@@ -812,6 +827,21 @@ export default function App() {
                       alt="Reconstructed Output"
                     />
                   )}
+                  {activeView === 'vae' && resultData?.anomaly_map && (
+                    <img
+                      src={toImageSrc(resultData.anomaly_map)}
+                      style={{
+                        flex: 1,
+                        width: 0,
+                        minWidth: 0,
+                        height: 'auto',
+                        borderRadius: '4px',
+                        border: '1px solid var(--border)',
+                        objectFit: 'cover',
+                      }}
+                      alt="Spatial Reconstruction Anomaly Error Map"
+                    />
+                  )}
                 </div>
 
                 {/* VAE Anomaly Detection Callout */}
@@ -824,19 +854,18 @@ export default function App() {
                         metrics.anomalyLevel === 'Typical'
                           ? 'var(--success-wash)'
                           : metrics.anomalyLevel === 'Unusual'
-                          ? 'var(--warn-wash)'
-                          : 'var(--danger-wash)',
-                      border: `1px solid ${
-                        metrics.anomalyLevel === 'Typical'
-                          ? 'var(--success)'
-                          : metrics.anomalyLevel === 'Unusual'
+                            ? 'var(--warn-wash)'
+                            : 'var(--danger-wash)',
+                      border: `1px solid ${metrics.anomalyLevel === 'Typical'
+                        ? 'var(--success)'
+                        : metrics.anomalyLevel === 'Unusual'
                           ? 'var(--warn)'
                           : 'var(--danger)'
-                      }`,
+                        }`,
                     }}
                   >
                     <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 6 }}>
-                      VAE Anomaly Detection Verdict (vs. 294-Tile UCMerced Baseline)
+                      VAE Anomaly Detection Verdict (vs. AID Held-Out Baseline)
                     </div>
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap', marginBottom: 8 }}>
                       <span
@@ -848,8 +877,8 @@ export default function App() {
                             metrics.anomalyLevel === 'Typical'
                               ? 'var(--success)'
                               : metrics.anomalyLevel === 'Unusual'
-                              ? 'var(--warn)'
-                              : 'var(--danger)',
+                                ? 'var(--warn)'
+                                : 'var(--danger)',
                         }}
                       >
                         {metrics.anomalyLevel === 'Typical' ? '✓' : '⚠'} {metrics.anomalyLevel.toUpperCase()}
@@ -929,23 +958,23 @@ export default function App() {
               pipelineSteps={
                 activeView === 'ae'
                   ? [
-                      'Uploading aerial parcel to PyTorch FastAPI backend',
-                      'Resizing to 128×128 RGB & injecting Gaussian sensor noise (σ=0.15)',
-                      'Running DenoisingAE skip-UNet forward pass (outputs/ae/model.pth)',
-                      'Computing empirical MSE/PSNR & decoding reconstructed tile',
-                    ]
+                    'Uploading aerial parcel to PyTorch FastAPI backend',
+                    'Resizing to 128×128 RGB & injecting Gaussian sensor noise (σ=0.15)',
+                    'Running DenoisingAE skip-UNet forward pass (outputs/aid_results/ae_best_seed42.pth)',
+                    'Computing empirical MSE/PSNR & decoding reconstructed tile',
+                  ]
                   : activeView === 'vae'
-                  ? [
+                    ? [
                       'Uploading aerial parcel to PyTorch FastAPI backend',
                       'Encoding 128×128 RGB tensor into 64×8×8 latent posterior (μ, log σ²)',
-                      'Reparameterizing latent sample & decoding reconstruction (outputs/vae/model.pth)',
-                      'Computing KL divergence, MSE & z-score anomaly against baseline',
+                      'Decoding reconstruction & spatial error map |x − x̂| (outputs/aid_results/vae_best_seed42.pth)',
+                      'Computing KL divergence, MSE & z-score anomaly against AID baseline',
                     ]
-                  : [
+                    : [
                       'Uploading aerial parcel to PyTorch FastAPI backend',
                       'Resizing & normalizing image to 224×224 RGB tensor',
-                      'Running ResNet-18 classifier forward pass (outputs/transformer/model.pth)',
-                      'Computing 21-class Softmax probabilities & top-5 predictions',
+                      'Running ResNet-18 classifier forward pass (outputs/aid_results/probe_resnet18.pth)',
+                      'Computing 30-class Softmax probabilities & top-5 predictions',
                     ]
               }
             />
@@ -959,8 +988,8 @@ export default function App() {
           <div className="card">
             <div className="card-title">Latent Space Interpolation</div>
             <p style={{ color: 'var(--muted)', fontSize: '0.85rem', lineHeight: 1.5, marginBottom: '15px' }}>
-              Samples an alternate parcel from the dataset, encodes both into the 64×8×8 spatial latent space,
-              and renders a continuous 7-frame transition along the learned manifold.
+              Samples an alternate parcel from the AID dataset, encodes both into the 64×8×8 spatial latent space,
+              and renders a continuous 8-frame transition along the learned manifold.
             </p>
             <button
               className="btn"
@@ -990,7 +1019,7 @@ export default function App() {
           <div className="card">
             <div className="card-title">Scenario Urbanization Projection</div>
             <p style={{ color: 'var(--muted)', fontSize: '0.85rem', lineHeight: 1.5, marginBottom: '15px' }}>
-              Blends the uploaded tile’s latent code with an empirical developed-urban direction vector.
+              Steers the parcel’s <code>64×8×8</code> Spatial β-VAE latent code toward urban land use, refines crisp geometry via DDPM SDEdit + U-Net DAE, and maps Solar PV houses, Cool-Roof blocks, Tree Canopies, and Permeable Streets.
             </p>
             <div style={{ marginBottom: '15px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '0.85rem' }}>
@@ -1038,41 +1067,88 @@ export default function App() {
               </div>
             )}
             {urbanizeImg && (
-              <div style={{ marginTop: '15px' }}>
-                <img
-                  src={urbanizeImg}
-                  style={{ width: '100%', height: 'auto', borderRadius: '4px', border: '1px solid var(--border)' }}
-                  alt="Urbanized Projection"
-                />
+              <div style={{ marginTop: '15px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'masterplan' as const, label: 'Buildings & Trees Overlay' },
+                    { id: 'terrain' as const, label: 'DDPM + DAE Terrain' },
+                    ...(urbanizeMeta?.vae_blueprint ? [{ id: 'vae' as const, label: 'Raw VAE Blueprint' }] : []),
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setUrbanizeViewMode(tab.id)}
+                      style={{
+                        padding: '4px 10px',
+                        fontSize: '0.73rem',
+                        fontWeight: 600,
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                        border: '1px solid var(--border)',
+                        background: urbanizeViewMode === tab.id ? 'var(--accent)' : 'var(--bg)',
+                        color: urbanizeViewMode === tab.id ? '#ffffff' : 'var(--text)',
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div style={{ position: 'relative', width: '100%', aspectRatio: '1 / 1', borderRadius: '6px', overflow: 'hidden', border: '1px solid var(--border)' }}>
+                  <img
+                    src={urbanizeViewMode === 'vae' && urbanizeMeta?.vae_blueprint ? urbanizeMeta.vae_blueprint : urbanizeImg}
+                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                    alt="Urbanized Projection"
+                  />
+                  {urbanizeViewMode === 'masterplan' && urbanizeMeta?.masterplan_grid && urbanizeMeta.masterplan_grid.length > 0 && (
+                    <MasterplanOverlaySvg
+                      grid={urbanizeMeta.masterplan_grid}
+                      selectedCell={selectedUrbanCell}
+                      onSelectCell={setSelectedUrbanCell}
+                    />
+                  )}
+                </div>
+
+                {urbanizeMeta?.masterplan_counts && <MasterplanLegend counts={urbanizeMeta.masterplan_counts} />}
+
+                {urbanizeMeta?.predicted_class && (
+                  <div style={{ fontSize: '0.78rem', color: 'var(--muted)', textAlign: 'center' }}>
+                    ResNet-18 Verified Outcome: <strong style={{ color: 'var(--success)' }}>{urbanizeMeta.predicted_class}</strong>
+                    {typeof urbanizeMeta.predicted_confidence === 'number' ? ` (${urbanizeMeta.predicted_confidence}%)` : ''}
+                  </div>
+                )}
+
+                {urbanizeViewMode === 'masterplan' && selectedUrbanCell && (
+                  <MasterplanParcelInspector cell={selectedUrbanCell} />
+                )}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* VAE Random Manifold Sampler */}
+      {/* Zero-Dataset Generative VAE + DDPM + DAE Sampler */}
       {activeView === 'vae' && (
         <div className="card" style={{ marginBottom: '30px' }}>
-          <div className="card-title">Generate Random Learned-Manifold Sample</div>
+          <div className="card-title">Synthesize Novel Tile from VAE Prior (Zero Dataset Images)</div>
           <p style={{ color: 'var(--muted)', fontSize: '0.85rem', lineHeight: 1.5, marginBottom: '15px' }}>
-            Samples a novel aerial variation from the learned spatial latent manifold using stochastic latent perturbation
-            on an empirical parcel anchor, synthesizing a coherent unseen land-use sample without crossfade or double-exposure artifacts.
+            Samples Gaussian noise <code>z ~ N(0, I)</code> inside the Spatial β-VAE (<code>skips=None</code>, zero dataset pixels) to generate an unseen macro land-cover layout, refines streets, roofs, and canopy via 24-step deterministic DDIM SDEdit + ResNet-18 guidance, and removes residual grain with the U-Net Denoising Autoencoder.
           </p>
           <button
             className="btn"
-            style={{ maxWidth: '320px' }}
+            style={{ maxWidth: '340px' }}
             onClick={handleGenerateRandom}
             disabled={randomGenLoading || status[statusKey] === 'Not trained'}
           >
             {randomGenLoading ? (
               <span style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
-                <Loader2 size={16} className="animate-spin" /> Sampling Manifold...
+                <Loader2 size={16} className="animate-spin" /> Synthesizing VAE + DDPM + DAE...
               </span>
             ) : (
-              'Generate Random Sample'
+              'Synthesize Crisp Novel Tile'
             )}
           </button>
-          {randomGenLoading && <ShimmerBox height={180} style={{ marginTop: 15, maxWidth: 320 }} />}
+          {randomGenLoading && <ShimmerBox height={180} style={{ marginTop: 15, maxWidth: 520 }} />}
           {randomGenError && (
             <div
               style={{
@@ -1088,12 +1164,47 @@ export default function App() {
             </div>
           )}
           {randomGenImg && (
-            <div style={{ marginTop: '15px', maxWidth: '320px' }}>
-              <img
-                src={randomGenImg}
-                style={{ width: '100%', height: 'auto', borderRadius: '4px', border: '1px solid var(--border)' }}
-                alt="Random learned-manifold sample"
-              />
+            <div style={{ marginTop: '15px', display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+              {randomGenMeta?.vae_macro && (
+                <div style={{ flex: '0 0 220px' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>
+                    1. Spatial VAE Prior (z ~ N(0, I))
+                  </div>
+                  <img
+                    src={randomGenMeta.vae_macro}
+                    style={{ width: '100%', height: 'auto', borderRadius: '4px', border: '1px solid var(--border)' }}
+                    alt="Stage 1 VAE Macro Prior"
+                  />
+                </div>
+              )}
+              <div style={{ flex: '0 0 260px' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--success)', textTransform: 'uppercase', marginBottom: 6 }}>
+                  2. Crisp DDPM + DAE Refined Tile
+                </div>
+                <img
+                  src={randomGenImg}
+                  style={{ width: '100%', height: 'auto', borderRadius: '4px', border: '1px solid var(--border)' }}
+                  alt="Crisp Synthesized Urban Tile"
+                />
+              </div>
+              {randomGenMeta && (
+                <div style={{ flex: '1 1 240px', fontSize: '0.82rem', color: 'var(--muted)', lineHeight: 1.55 }}>
+                  <div style={{ color: 'var(--text)', fontWeight: 600, marginBottom: 6 }}>
+                    Multi-Model Synthesis Telemetry (0 Dataset Pixels)
+                  </div>
+                  <div>Prior tensor: <code>z ∈ ℝ^(64×8×8) ~ N(0, I)</code> ({randomGenMeta.z_mean} / {randomGenMeta.z_std})</div>
+                  {randomGenMeta.target_class && (
+                    <div>DDPM Condition: <code>{randomGenMeta.target_class}</code></div>
+                  )}
+                  {randomGenMeta.predicted_class && (
+                    <div>
+                      ResNet-18 Verification: <strong style={{ color: 'var(--success)' }}>{randomGenMeta.predicted_class}</strong>
+                      {typeof randomGenMeta.predicted_confidence === 'number' ? ` (${randomGenMeta.predicted_confidence}%)` : ''}
+                    </div>
+                  )}
+                  {randomGenMeta.note && <div style={{ marginTop: 8 }}>{randomGenMeta.note}</div>}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1205,81 +1316,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Model Training Curve Display */}
-      {history.length > 0 && (
-        <div className="card">
-          <div className="card-title">Training {activeView === 'classifier' ? 'Metrics' : 'Loss'} Curve (50 Epochs)</div>
-          <div className="chart-container">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={history}>
-                <XAxis dataKey="epoch" stroke="var(--muted)" fontSize={12} />
-                <YAxis yAxisId="left" stroke="var(--muted)" fontSize={12} domain={['auto', 'auto']} />
-                {activeView === 'vae' && (
-                  <YAxis
-                    yAxisId="right"
-                    orientation="right"
-                    stroke="var(--accent2)"
-                    fontSize={12}
-                    domain={['auto', 'auto']}
-                  />
-                )}
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: 'var(--surface)',
-                    border: '1px solid var(--border)',
-                    borderRadius: '6px',
-                  }}
-                  itemStyle={{ fontFamily: 'var(--font-mono)' }}
-                />
-                <Legend />
-                <Line
-                  yAxisId="left"
-                  type="monotone"
-                  dataKey={activeView === 'vae' ? 'recon' : 'loss'}
-                  name={activeView === 'vae' ? 'reconstruction (left)' : 'loss'}
-                  stroke="var(--accent)"
-                  strokeWidth={2}
-                  dot={false}
-                  activeDot={{ r: 6 }}
-                />
-                {activeView === 'vae' && (
-                  <Line
-                    yAxisId="right"
-                    type="monotone"
-                    dataKey="kl"
-                    name="KL divergence (right)"
-                    stroke="var(--accent2)"
-                    strokeWidth={2}
-                    dot={false}
-                  />
-                )}
-                {activeView === 'classifier' && (
-                  <Line
-                    yAxisId="left"
-                    type="monotone"
-                    dataKey="val_loss"
-                    name="val loss"
-                    stroke="var(--accent2)"
-                    strokeWidth={2}
-                    dot={false}
-                  />
-                )}
-                {activeView === 'classifier' && (
-                  <Line
-                    yAxisId="left"
-                    type="monotone"
-                    dataKey="val_accuracy"
-                    name="val accuracy"
-                    stroke="var(--success)"
-                    strokeWidth={2}
-                    dot={false}
-                  />
-                )}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      )}
+      {/* Verified 30-class AID graphs are already embedded by each model Architecture component above */}
     </>
   );
 
@@ -1346,9 +1383,9 @@ export default function App() {
 
           {/* Sidebar Footer: Hardware & API Gateway Key */}
           <div className="sidebar-footer">
-            <div className="hardware-pill">
-              <span>⚡ RTX 4050 6GB</span>
-              <span style={{ color: 'var(--success)', fontWeight: 600 }}>0.133 kWh</span>
+            <div className="hardware-pill" title="Verified 1-seed NVML training energy summed across all 6 AID + Pune models on RTX 4050">
+              <span>⚡ RTX 4050 Ref</span>
+              <span style={{ color: 'var(--success)', fontWeight: 600 }}>0.183 kWh suite</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--muted)' }}>
@@ -1436,14 +1473,25 @@ export default function App() {
                     className={`status-dot ${status[statusKey] === 'Trained' ? 'status-badge-active' : ''}`}
                   />
                   <span>
-                    {status[statusKey] === 'Trained' ? '50e Checkpoint Active' : 'Model Not Trained'}
+                    {status[statusKey] === 'Trained'
+                      ? activeView === 'classifier'
+                        ? '50e AID Probe Active'
+                        : activeView === 'plan-generator'
+                          ? '1k-Step MiniGPT Active'
+                          : '100e AID Active'
+                      : 'Model Not Trained'}
                   </span>
                 </div>
               ) : isStatusLoading ? (
                 <div style={{ fontSize: '0.78rem', color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>
                   Probing weights...
                 </div>
-              ) : null}
+              ) : (
+                <div className="status-badge nottrained">
+                  <span className="status-dot" />
+                  <span>Backend Offline</span>
+                </div>
+              )}
 
               <button
                 className="theme-toggle"
@@ -1534,15 +1582,14 @@ export default function App() {
                 borderRadius: 6,
                 background: 'var(--surface)',
                 color: 'var(--text)',
-                border: `1px solid ${
-                  t.type === 'success'
-                    ? 'var(--success)'
-                    : t.type === 'error'
+                border: `1px solid ${t.type === 'success'
+                  ? 'var(--success)'
+                  : t.type === 'error'
                     ? 'var(--danger)'
                     : t.type === 'warn'
-                    ? 'var(--warn)'
-                    : 'var(--accent)'
-                }`,
+                      ? 'var(--warn)'
+                      : 'var(--accent)'
+                  }`,
                 boxShadow: '0 8px 24px rgba(0,0,0,0.2)',
                 fontSize: '0.85rem',
                 cursor: 'pointer',

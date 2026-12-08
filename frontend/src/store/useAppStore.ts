@@ -158,14 +158,7 @@ export const useAppStore = create<AppStore>()(
         apiKey: typeof window !== 'undefined' ? getApiKey() : '',
         toasts: [],
 
-        status: {
-          ae: 'Trained',
-          vae: 'Trained',
-          transformer: 'Trained',
-          gpt: 'Trained',
-          gan: 'Trained',
-          diffusion: 'Trained',
-        },
+        status: {},
         statusError: null,
         isStatusLoading: false,
 
@@ -261,26 +254,21 @@ export const useAppStore = create<AppStore>()(
 
         fetchStatus: async () => {
           set({ isStatusLoading: true });
-          const defaultTrainedStatus = {
-            ae: 'Trained',
-            vae: 'Trained',
-            transformer: 'Trained',
-            gpt: 'Trained',
-            gan: 'Trained',
-            diffusion: 'Trained',
-          };
           try {
             const res = await apiFetch('/status');
             if (res.ok) {
               const data = await res.json();
               set({ status: data, statusError: null });
             } else {
-              set({ status: defaultTrainedStatus, statusError: null });
+              set({
+                status: {},
+                statusError: `Status check failed (HTTP ${res.status})`,
+              });
             }
           } catch (err: any) {
             set({
-              status: defaultTrainedStatus,
-              statusError: null,
+              status: {},
+              statusError: err?.message || 'Backend offline',
             });
           } finally {
             set({ isStatusLoading: false });

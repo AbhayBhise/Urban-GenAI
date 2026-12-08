@@ -116,7 +116,7 @@ class TestSystemAndMetadataEndpoints:
         response = client.get("/datasets")
         assert response.status_code == 200
         data = response.json()
-        assert "ucmerced" in data or "pune_datasets" in data
+        assert "aid" in data or "pune_datasets" in data
 
     def test_system_endpoint(self, client):
         response = client.get("/system")
@@ -135,8 +135,8 @@ class TestModelEvaluationContracts:
         response = client.get("/evaluate/summary")
         assert response.status_code == 200
         data = response.json()
-        assert data["schema_version"] == "1.0"
-        assert data["dataset"]["classes"] == 21
+        assert data["schema_version"] == "2.0-aid"
+        assert data["dataset"]["classes"] == 30
         assert "models" in data
         models = data["models"]
         assert "ae" in models
@@ -150,7 +150,7 @@ class TestModelEvaluationContracts:
         response = client.get("/evaluate/diffusion")
         assert response.status_code == 200
         data = response.json()
-        assert data["model"] == "Class-Conditional DDPM (DDIM 40-step Sampler)"
+        assert data["model"] == "Conditional DDPM (Pure FP32 DDIM-50 Sampler)"
         assert data["timesteps"] == 1000
 
     def test_evaluate_gpt(self, client):

@@ -816,7 +816,7 @@
   <div class="screen-toolbar">
     <div class="toolbar-left">
       <span>MIT Academy of Engineering · Department of Computer Engineering</span>
-      <span class="toolbar-pill">PlantUML 300 DPI Vector Flow · Uniform 50-Epoch Protocol</span>
+      <span class="toolbar-pill">PlantUML Architecture · AID 30-Class 100e × 3-Seed Protocol</span>
     </div>
     <div class="toolbar-right">
       <a class="btn-green" href="UrbanGen_AI_Poster_AuthentiMark.pptx" download="UrbanGen_AI_Poster_AuthentiMark.pptx">
@@ -883,8 +883,8 @@
         <div class="section-title"><span class="title-bar"></span>Objectives</div>
         <ul class="content-bullets">
           <li><strong>Modular Multi-Model Pipeline:</strong> Deploy 6 specialized deep neural networks (DAE, $\beta$-VAE, Classifier, cDCGAN, DDPM, MiniGPT).</li>
-          <li><strong>Guaranteed 50-Epoch Benchmark:</strong> Benchmark all models under uniform batch size 32, eliminating batch-dependent gradient bias.</li>
-          <li><strong>Air-Gapped Edge Sovereignty:</strong> Execute 100% on-premises on consumer hardware (NVIDIA RTX 4050, 0.133 kWh), eliminating GIS data leaks.</li>
+          <li><strong>Standardized 3-Seed AID Benchmark:</strong> Evaluated across 10,000 aerial tiles (30 classes, 128×128) with NVML energy telemetry.</li>
+          <li><strong>Air-Gapped Edge Sovereignty:</strong> Execute 100% on-premises on consumer hardware (NVIDIA RTX 4050, 0.183 kWh single-seed suite), eliminating GIS data leaks.</li>
           <li><strong>Grounded Policy Formulation:</strong> Translate spatial analytics into actionable municipal bylaws (FSI, TOD, and green buffers).</li>
         </ul>
       </div>
@@ -893,20 +893,20 @@
     <!-- 3. ROW 2: FOUR HIGH-IMPACT METRIC KPI BLOCKS -->
     <div class="metrics-strip">
       <div class="metric-block">
-        <div class="metric-val">2,100</div>
-        <div class="metric-sub">UCMerced Aerial Imagery Tiles</div>
+        <div class="metric-val">10,000</div>
+        <div class="metric-sub">AID Aerial Imagery Tiles</div>
       </div>
       <div class="metric-block">
-        <div class="metric-val">256 &times; 256</div>
-        <div class="metric-sub">0.3m GSD, 21 Zoning Classes</div>
+        <div class="metric-val">128 &times; 128</div>
+        <div class="metric-sub">30 Land-Use Zoning Classes</div>
       </div>
       <div class="metric-block">
-        <div class="metric-val">1,890 / 210</div>
-        <div class="metric-sub">Stratified Train / Val Split (50 Epochs)</div>
+        <div class="metric-val">7,000 / 1,502 / 1,498</div>
+        <div class="metric-sub">Train / Val / Test Split (100e × 3 Seeds)</div>
       </div>
       <div class="metric-block">
         <div class="metric-val">6 Models</div>
-        <div class="metric-sub">RTX 4050 6GB · 0.133 kWh Green AI</div>
+        <div class="metric-sub">RTX 4050 6GB · 0.183 kWh Suite</div>
       </div>
     </div>
 
@@ -939,12 +939,12 @@
             $\mathcal{L}_{\text{AE}} = \frac{1}{N}\sum \|x - \hat{x}\|_2^2$
           </div>
           <div class="loss-callout">
-            <span>Final Conv Loss:</span>
-            <span class="val">0.00449 MSE (0.00617 total)</span>
+            <span>Test MSE (100e × 3 Seeds):</span>
+            <span class="val">0.000852 &plusmn; 0.000011</span>
           </div>
           <div class="model-stat-row">
-            <span>PSNR: 29.65 dB (+7.0 dB Gain)</span>
-            <span>SSIM: 0.8649</span>
+            <span>PSNR: 30.70 &plusmn; 0.06 dB (+8.13 dB)</span>
+            <span>SSIM: 0.9160</span>
           </div>
         </div>
 
@@ -964,12 +964,12 @@
             $\mathcal{L}_{\text{VAE}} = (0.7\mathcal{L}_1 + 0.3\mathcal{L}_{\text{MSE}}) + 10^{-4} D_{\text{KL}}$
           </div>
           <div class="loss-callout">
-            <span>Final Conv Loss:</span>
-            <span class="val">0.04830 (KL: 60.72 nats)</span>
+            <span>KL Divergence (100e × 3 Seeds):</span>
+            <span class="val">45.44 &plusmn; 1.95 nats</span>
           </div>
           <div class="model-stat-row">
-            <span>PSNR: 27.49 dB</span>
-            <span>Anomaly Disparity: &gt;3&sigma;</span>
+            <span>PSNR: 33.29 &plusmn; 0.85 dB (SSIM 0.9724)</span>
+            <span>AUROC: 0.6340 &plusmn; 0.0110</span>
           </div>
         </div>
 
@@ -980,21 +980,21 @@
             <span class="pill pill-blue">Zoning Audit</span>
           </div>
           <div class="model-desc">
-            <strong>Architecture:</strong> ResNet-18 Transfer Backbone + Adaptive AvgPool + 21-Class Territorial Validation Head.
+            <strong>Architecture:</strong> ResNet-18 Transfer Backbone + Adaptive AvgPool + 30-Class AID Territorial Validation Head.
           </div>
           <div class="model-img-frame">
             <img src="figures/fig_classifier_metrics.png" alt="Classifier Metrics" />
           </div>
           <div class="model-formula-box">
-            $\mathcal{L}_{\text{CE}} = -\sum_{i=1}^{21} y_i \log \hat{y}_i$
+            $\mathcal{L}_{\text{CE}} = -\sum_{i=1}^{30} y_i \log \hat{y}_i$
           </div>
           <div class="loss-callout">
-            <span>Final Cross-Entropy:</span>
-            <span class="val">0.06150 (Epoch 50)</span>
+            <span>Best Val / Test Eval (50e):</span>
+            <span class="val">96.14% Val / 96.73% Test</span>
           </div>
           <div class="model-stat-row">
-            <span>Val Accuracy: 98.10%</span>
-            <span>Macro F1: 0.9784</span>
+            <span>Held-out Acc: 96.73% (1,449/1,498)</span>
+            <span>Macro F1: 0.9659</span>
           </div>
         </div>
 
@@ -1005,46 +1005,46 @@
             <span class="pill pill-amber">Fast Synthesis</span>
           </div>
           <div class="model-desc">
-            <strong>Architecture:</strong> 4x ResUpBlock Generator + Projection Discriminator with Spectral Normalization + AC-GAN Head.
+            <strong>Architecture:</strong> Self-Attention + Projection Discriminator with Spectral Norm, Hinge Loss, AC-GAN Head &amp; EMA.
           </div>
           <div class="model-img-frame">
-            <img src="figures/fig_gan_diverse_generation.png" alt="cDCGAN 21-Class Synthesis Grid" />
+            <img src="figures/fig_gan_diverse_generation.png" alt="cDCGAN 30-Class Synthesis Grid" />
           </div>
           <div class="model-formula-box">
-            $D(x, y) = \psi(\phi(x)) + y^T V \phi(x), \quad \mathcal{L}_G = \mathcal{L}_{\text{adv}} + 0.8\mathcal{L}_{\text{AC}}$
+            $D(x, y) = \psi(\phi(x)) + y^T V \phi(x), \quad \mathcal{L}_G = \mathcal{L}_{\text{hinge}} + \lambda_{\text{AC}}\mathcal{L}_{\text{AC}}$
           </div>
           <div class="loss-callout">
-            <span>Equilibrium Loss:</span>
-            <span class="val">D=1.67, G=1.19</span>
+            <span>FID / KID (100e × 3 Seeds):</span>
+            <span class="val">FID 222.82 &plusmn; 5.61 · KID 0.1294</span>
           </div>
           <div class="model-stat-row">
-            <span>Semantic Proxy: 99.40%</span>
-            <span>Latency: &lt;35 ms</span>
+            <span>Probe Rec: 15.91%</span>
+            <span>Latency: 3.71 ms</span>
           </div>
         </div>
 
-        <!-- Model 5: Conditional DDPM (5 Losses) -->
+        <!-- Model 5: Conditional DDPM -->
         <div class="model-box" style="border-color: var(--rose-600);">
           <div class="model-box-hdr">
-            <span class="model-box-name" style="color: var(--rose-600);">Model 5: Conditional DDPM (5 Losses)</span>
+            <span class="model-box-name" style="color: var(--rose-600);">Model 5: Conditional DDPM (FP32)</span>
             <span class="pill pill-red">Diffusion</span>
           </div>
           <div class="model-desc">
-            <strong>Architecture:</strong> Timestep &amp; Class-Conditioned U-Net ($T=1000$ schedule) with 20-step deterministic DDIM sampler.
+            <strong>Architecture:</strong> Timestep &amp; Class-Conditioned U-Net (2.80M params, $T=1000$ schedule) with pure FP32 DDIM-50 sampler.
           </div>
           <div class="model-img-frame">
             <img src="figures/fig_diffusion_metrics.png" alt="Diffusion Noise MSE Convergence" />
           </div>
           <div class="model-formula-box" style="border-left-color: var(--rose-600); font-size: 0.78rem;">
-            $\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{simple}} + \mathcal{L}_{\text{vlb}} + \mathcal{L}_{\text{guide}} + \mathcal{L}_{\text{spatial}} + \mathcal{L}_{\text{reg}}$
+            $\mathcal{L}_{\text{simple}} = \mathbb{E}_{t, \mathbf{x}_0, \boldsymbol{\epsilon}, c}\big[\|\boldsymbol{\epsilon} - \boldsymbol{\epsilon}_{\boldsymbol{\theta}}(\mathbf{x}_t, t, c)\|_2^2\big]$
           </div>
           <div class="loss-callout">
-            <span>Noise MSE / VLB Loss:</span>
-            <span class="val">0.0304 / 0.02916</span>
+            <span>FID / KID (100e × 3 Seeds):</span>
+            <span class="val">FID 163.47 &plusmn; 1.09 · KID 0.1002</span>
           </div>
           <div class="model-stat-row" style="background: var(--rose-50); color: var(--rose-600); border-color: #FECDD3;">
-            <span>20-Step DDIM: 1.82s (15.6&times; faster)</span>
-            <span>Crisp Boundaries</span>
+            <span>DDIM-50 GPU: 656.24 ms</span>
+            <span>Diversity L2: 43.14</span>
           </div>
         </div>
 
@@ -1069,12 +1069,12 @@
             $\mathcal{L}_{\text{causal}} = -\sum_{t=1}^T \log P(w_t \mid w_{&lt;t})$
           </div>
           <div class="loss-callout">
-            <span>Final Causal Loss:</span>
-            <span class="val">0.10430 (PPL: 1.110)</span>
+            <span>Val Cross-Entropy (1,000 Steps × 3 Seeds):</span>
+            <span class="val">0.1071 &plusmn; 0.0011 (PPL: 1.1131)</span>
           </div>
           <div class="model-stat-row">
-            <span>Perplexity: 1.110</span>
-            <span>0.1505 Bits/Char (BPC)</span>
+            <span>Perplexity: 1.1131 &plusmn; 0.0012</span>
+            <span>0.1546 BPC · 19.0/20 Pass</span>
           </div>
         </div>
       </div>
@@ -1082,58 +1082,58 @@
 
     <!-- 6. ROW 5: PERFORMANCE METRICS & HEROIC LARGE RESEARCH GRAPHS -->
     <div class="eval-section">
-      <div class="section-title"><span class="title-bar"></span>Performance Metrics &amp; Comparative Analysis (Uniform 50-Epoch Protocol)</div>
+      <div class="section-title"><span class="title-bar"></span>Performance Metrics &amp; Comparative Analysis (AID 30-Class 3-Seed Protocol)</div>
       
       <div class="eval-large-grid">
         <!-- Left Sub-Col: Tables -->
         <div class="tables-subcol">
           <div>
-            <div class="table-title">TABLE I: Multi-Model Performance Verification (50 Epochs / 32 Batch)</div>
+            <div class="table-title">TABLE I: Multi-Model Performance Verification (AID 30-Class × 3 Seeds)</div>
             <table class="academic-table">
               <thead>
                 <tr>
                   <th>Model Pipeline</th>
                   <th>Primary Metric</th>
                   <th>Secondary Metric</th>
-                  <th>Final Loss</th>
+                  <th>NVML / Loss</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td class="bold">Denoising U-Net AE</td>
-                  <td class="champ">29.65 dB PSNR</td>
-                  <td>SSIM: 0.8649</td>
-                  <td class="loss">0.00617</td>
+                  <td class="bold">Denoising U-Net AE (100e)</td>
+                  <td class="champ">30.70 dB PSNR</td>
+                  <td>SSIM: 0.9160</td>
+                  <td class="loss">MSE 0.00085</td>
                 </tr>
                 <tr>
-                  <td class="bold">Spatial β-VAE</td>
-                  <td>27.49 dB PSNR</td>
-                  <td>KL: 60.72 nats</td>
-                  <td class="loss">0.04830</td>
+                  <td class="bold">Spatial β-VAE (100e)</td>
+                  <td class="champ">33.29 dB PSNR</td>
+                  <td>SSIM: 0.9724 · KL 45.44</td>
+                  <td class="loss">AUROC 0.6340</td>
                 </tr>
                 <tr>
-                  <td class="bold">ResNet-18 Classifier</td>
-                  <td class="champ">98.10% Val Acc</td>
-                  <td>Macro F1: 0.9784</td>
-                  <td class="loss">0.06150</td>
+                  <td class="bold">ResNet-18 Classifier (50e)</td>
+                  <td class="champ">96.73% Test Acc</td>
+                  <td>Macro F1: 0.9659</td>
+                  <td class="loss">9.90 Wh</td>
                 </tr>
                 <tr>
-                  <td class="bold">Residual cDCGAN</td>
-                  <td class="champ">99.40% Proxy Rec</td>
-                  <td>D=1.67, G=1.19</td>
-                  <td class="loss">Minimax Eq</td>
+                  <td class="bold">Projection cDCGAN (100e)</td>
+                  <td>FID: 222.82 &plusmn; 5.61</td>
+                  <td>KID: 0.1294 · Rec 15.91%</td>
+                  <td class="loss">3.71 ms GPU</td>
                 </tr>
                 <tr>
-                  <td class="bold">Conditional DDPM</td>
-                  <td class="champ">0.0304 Noise MSE</td>
-                  <td>DDIM: 20 Steps</td>
-                  <td class="loss">0.02916</td>
+                  <td class="bold">Conditional DDPM (100e)</td>
+                  <td class="champ">FID: 163.47 &plusmn; 1.09</td>
+                  <td>KID: 0.1002 · Div L2 43.14</td>
+                  <td class="loss">DDIM-50 656 ms</td>
                 </tr>
                 <tr>
-                  <td class="bold">MiniGPT Transformer</td>
-                  <td class="champ">1.110 Perplexity</td>
-                  <td>0.1505 Bits/Char</td>
-                  <td class="loss">0.10430</td>
+                  <td class="bold">MiniGPT Transformer (1k steps)</td>
+                  <td class="champ">1.1131 Perplexity</td>
+                  <td>0.1546 BPC · 19/20 Pass</td>
+                  <td class="loss">CE 0.1071</td>
                 </tr>
               </tbody>
             </table>
@@ -1145,67 +1145,61 @@
               <thead>
                 <tr>
                   <th>Generative Model</th>
-                  <th>Visual Quality</th>
-                  <th>Inference</th>
+                  <th>FID / Fidelity</th>
+                  <th>GPU Latency</th>
                   <th>Advantage / Trade-off</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td class="bold">Spatial β-VAE</td>
-                  <td>Smooth Structural</td>
-                  <td>12 ms</td>
-                  <td>Fast Latent Navigation</td>
+                  <td>33.29 dB PSNR</td>
+                  <td class="champ">7.01 ms</td>
+                  <td>Continuous Latent Navigation</td>
                 </tr>
                 <tr>
-                  <td class="bold">Residual cDCGAN</td>
-                  <td>High Realism</td>
-                  <td class="champ">32 ms</td>
-                  <td>Sub-35ms Augmentation</td>
+                  <td class="bold">Projection cDCGAN</td>
+                  <td>FID 222.82 (KID 0.1294)</td>
+                  <td class="champ">3.71 ms</td>
+                  <td>Single-Pass 3.7 ms Synthesis</td>
                 </tr>
                 <tr>
-                  <td class="bold">DDPM (1000 Steps)</td>
-                  <td>Pristine Crispness</td>
-                  <td>28.4 s</td>
-                  <td>Baseline Diffusion (Slow)</td>
+                  <td class="bold">Conditional DDPM (DDIM-50)</td>
+                  <td class="champ">FID 163.47 (KID 0.1002)</td>
+                  <td>656.24 ms</td>
+                  <td>Best AID FID &amp; Diversity L2 (43.14)</td>
                 </tr>
                 <tr>
-                  <td class="bold">DDPM (20-Step DDIM)</td>
-                  <td>Photorealistic</td>
-                  <td class="champ">1.82 s</td>
-                  <td>15.6&times; Accelerated Sampler</td>
-                </tr>
-                <tr>
-                  <td class="bold">MiniGPT Policy</td>
-                  <td>Grounded Text</td>
-                  <td class="champ">45 ms</td>
-                  <td>PMC Municipal Bylaws</td>
+                  <td class="bold">MiniGPT Policy Engine</td>
+                  <td>19.0/20 Schema Pass</td>
+                  <td>CPU/GPU</td>
+                  <td>Pune Ward-Grounded Drafting</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
 
-        <!-- Right Sub-Col: 4 Large Heroic Research Graphs (2x2 Grid) -->
+        <!-- Right Sub-Col: 4 Historical Pilot Figures (Archived 50e UCMerced Plates for Visual Reference) -->
         <div class="heroic-graphs-grid">
           <!-- Graph 1 -->
           <div class="hero-graph-card">
-            <div class="hero-graph-hdr">Figure 2: Class-Wise PSNR Comparison (+7.0 dB Gain)</div>
+            <div class="hero-graph-hdr">Archive Plate A: Earlier 50e DAE Class PSNR (Superseded by 100e AID)</div>
             <img src="figures/fig_psnr_comparison.png" class="hero-graph-img" alt="Class-wise PSNR Comparison" />
           </div>
           <!-- Graph 2 -->
           <div class="hero-graph-card">
-            <div class="hero-graph-hdr">Figure 9: Initial vs Final 50-Epoch Multi-Model Loss Bars</div>
+            <div class="hero-graph-hdr">Archive Plate B: Earlier 50e Loss Comparison (Superseded by 100e AID)</div>
             <img src="figures/fig_multimodel_loss_bars.png" class="hero-graph-img" alt="Multi-Model Loss Comparison" />
           </div>
           <!-- Graph 3 -->
           <div class="hero-graph-card">
-            <div class="hero-graph-hdr">Figure 7: cDCGAN Minimax Equilibrium Dynamics</div>
+            <div class="hero-graph-hdr">Archive Plate C: Earlier cDCGAN Minimax Equilibrium Dynamics</div>
             <img src="figures/fig_gan_dynamics.png" class="hero-graph-img" alt="GAN Training Dynamics" />
           </div>
           <!-- Graph 4 -->
           <div class="hero-graph-card">
-            <div class="hero-graph-hdr">Figure 10: Energy Consumption (kWh) &amp; Carbon Footprint</div>
+            <div class="hero-graph-hdr">Archive Plate D: Earlier Energy Breakdown (100e AID Suite = 0.183 kWh)</div>
             <img src="figures/fig_energy_carbon_breakdown.png" class="hero-graph-img" alt="Energy and Carbon Footprint" />
           </div>
         </div>
@@ -1226,30 +1220,30 @@
 
       <!-- Ranking Card -->
       <div class="content-card rank-card">
-        <div class="section-title"><span class="title-bar" style="background: var(--emerald-600);"></span>Overall Ranking: Champion Models per Task</div>
+        <div class="section-title"><span class="title-bar" style="background: var(--emerald-600);"></span>Overall Benchmark Summary (30-Class AID · 3 Seeds)</div>
         <div class="rank-item">
-          <span class="rank-name">1. Best Restorer: U-Net Skip DAE</span>
-          <span class="rank-val">29.65 dB PSNR (+7.0 dB Gain)</span>
+          <span class="rank-name">1. Best Restorer: U-Net Skip DAE (100e)</span>
+          <span class="rank-val">30.70 dB PSNR (+8.13 dB Gain)</span>
         </div>
         <div class="rank-item">
-          <span class="rank-name">2. Best Territorial Auditor: ResNet-18 Classifier</span>
-          <span class="rank-val">98.10% Val Acc (F1: 0.9784)</span>
+          <span class="rank-name">2. Best Territorial Auditor: ResNet-18 Probe (50e)</span>
+          <span class="rank-val">96.73% Test Acc (F1: 0.9659)</span>
         </div>
         <div class="rank-item">
-          <span class="rank-name">3. Best Fast Generator: Residual cDCGAN</span>
-          <span class="rank-val">99.40% Proxy Rec (&lt;35ms)</span>
+          <span class="rank-name">3. Fastest Generator: Projection cDCGAN (100e)</span>
+          <span class="rank-val">FID 222.82 · 3.71 ms GPU</span>
         </div>
         <div class="rank-item">
-          <span class="rank-name">4. Best Latent Manifold: Spatial β-VAE</span>
-          <span class="rank-val">27.49 dB PSNR / 60.72 nats KL</span>
+          <span class="rank-name">4. Best Latent Manifold: Spatial β-VAE (100e)</span>
+          <span class="rank-val">33.29 dB PSNR / AUROC 0.6340</span>
         </div>
         <div class="rank-item">
-          <span class="rank-name">5. Best Photorealism: DDPM (20-Step DDIM)</span>
-          <span class="rank-val">0.0304 Noise MSE (1.82s)</span>
+          <span class="rank-name">5. Best Unconditional Diffusion Quality: DDPM (DDIM-50)</span>
+          <span class="rank-val">FID 163.47 · KID 0.1002 (656 ms)</span>
         </div>
         <div class="rank-item">
-          <span class="rank-name">6. Best Policy Engine: MiniGPT Causal Transformer</span>
-          <span class="rank-val">1.110 PPL (0.1505 BPC)</span>
+          <span class="rank-name">6. Policy Engine: MiniGPT Causal Transformer (1k steps)</span>
+          <span class="rank-val">1.1131 PPL (0.1546 BPC)</span>
         </div>
       </div>
     </div>

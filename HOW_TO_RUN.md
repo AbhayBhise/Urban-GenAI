@@ -72,25 +72,23 @@ VITE_API_URL=http://<your-host-ip>:8000
 
 ## 5. Optional: Dataset Setup & Training
 
-The UCMerced LandUse dataset (21 classes $\times$ 100 images) is not committed to GitHub. To run dataset-dependent explorer pages or re-train models from scratch:
+The **30-class Aerial Image Dataset (AID)** (10,000 aerial tiles, resized to $128 \times 128$ RGB) and **Pune OSM GIS shapefiles** (`pune_datasets/`) power the live application and benchmark scripts:
 
-1. Download `UCMerced_LandUse.zip` and extract to:
-   ```text
-   UCMerced_LandUse/UCMerced_LandUse/Images/<class>/*.tif
+1. Extract AID under `data/AID/<ClassName>/*.jpg` (`7,000 train / 1,502 val / 1,498 test` via `outputs/splits/aid_seed42.json`).
+2. Run the reproducible 3-seed AID vision benchmark (`outputs/aid_results/*.json`):
+   ```bash
+   python scratch/run_full_aid_benchmark.py --model all
+   python scratch/bench_latency_aid.py
    ```
-2. Run any model training script:
+3. Train or inspect MiniGPT policy sequence modeling (`outputs/gpt/model.pth`):
    ```bash
    cd backend
-   python train_ae.py          # U-Net Denoising Autoencoder
-   python train_vae.py         # Spatial Beta-VAE
-   python train_transformer.py # ResNet-18 Land-Use Classifier
-   python train_gan.py         # Residual Class-Conditional DCGAN
-   python train_diffusion.py   # Conditional DDPM (DDIM sampler)
-   python train_gpt.py         # MiniGPT Planning Transformer
+   python train_gpt.py
    ```
-3. Evaluate model checkpoints:
+4. Verify live checkpoints and FastAPI E2E routes with zero mocks:
    ```bash
-   python evaluate.py
+   python scratch/verify_real_inference.py
+   python -m unittest tests/test_urbangenai_e2e.py -v
    ```
 
 ---

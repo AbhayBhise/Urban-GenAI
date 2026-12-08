@@ -32,12 +32,15 @@ type DiffusionEvalMetrics = {
   model: string;
   timesteps: number;
   sampling_steps: number;
-  final_loss: number | null;
+  final_loss?: number | null;
+  fid?: [number, number];
+  kid?: [number, number];
+  probe_rec_pct?: [number, number];
   architecture: string;
   parameters_millions: number;
   status: string;
   epochs: number;
-  best_loss: number | null;
+  best_loss?: number | null;
 };
 type GptEvalMetrics = {
   held_out_chars: number;
@@ -209,36 +212,27 @@ function VAEPanel() {
         <div style={{ color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
           <p style={{ margin: '0 0 10px' }}>
             <strong style={{ color: 'var(--text)' }}>SSIM</strong> (structural similarity, 0–1) and{' '}
-            <strong style={{ color: 'var(--text)' }}>PSNR</strong> (dB, higher is better) both measure how close
-            the reconstruction is to the original pixel-for-pixel. An SSIM around{' '}
-            {metrics.ssim.mean.toFixed(2)} and PSNR around {metrics.psnr.mean.toFixed(0)} dB confirm what the
-            reconstructions visibly show: this checkpoint is genuinely soft, not just apparently so. That's a
-            direct consequence of the 8×8 spatial bottleneck (4096 total latent dims compressing a 128×128
-            image) — see the architecture note in <code>models/vae.py</code> — not a display bug.
+            <strong style={{ color: 'var(--text)' }}>PSNR</strong> (dB, higher is better) measure clean-input
+            reconstruction fidelity on AID tiles. Because the active Spatial β-VAE pairs its 64×8×8 bottleneck with
+            compact 16-channel skip connections (β = 1e-4, 20% skip dropout), it reaches high clean reconstruction
+            ({metrics.psnr.mean.toFixed(2)} dB PSNR / {metrics.ssim.mean.toFixed(3)} SSIM) while still keeping the latent informative.
           </p>
           {metrics.latent && (
             <p style={{ margin: '0 0 10px' }}>
-              <strong style={{ color: 'var(--text)' }}>Active latent dims</strong> ({metrics.latent.active_dims} of{' '}
-              {metrics.latent.total_dims}) counts how many latent channels carry a meaningful KL divergence from
-              the prior. Most of the latent is active here — the softness is a capacity/resolution limit of the
-              bottleneck, not a wasted or collapsed latent space.
+              <strong style={{ color: 'var(--text)' }}>Active latent channels</strong> ({metrics.latent.active_dims} of{' '}
+              {metrics.latent.total_dims}) counts how many of the 64 spatial channels carry meaningful KL divergence (&gt;0.01 nats/dim) from N(0, I).
             </p>
           )}
           <p style={{ margin: 0 }}>
-            The chart below breaks SSIM/PSNR/MSE down by land-use class — classes with fine repeated structure
-            (buildings, parking lots) typically score lower than classes with broad, low-frequency texture
-            (agricultural, beach).
+            The chart below breaks SSIM/PSNR/MSE down across all 30 AID classes — dense structural classes
+            (<code>DenseResidential</code>, <code>Parking</code>) vs. smoother natural textures (<code>Farmland</code>, <code>Desert</code>).
           </p>
         </div>
       </div>
 
       <TrainingCurveCard
         modelKey="vae"
-        title="VAE Empirical Training Dynamics"
-        curves={[
-          { key: 'recon', label: 'Reconstruction Loss', color: 'var(--accent)', yAxisId: 'l' },
-          { key: 'kl', label: 'KL Divergence (nats)', color: 'var(--accent2)', yAxisId: 'r' },
-        ]}
+        title="Spatial β-VAE — 3-Seed AID Results & Anomaly AUROC"
       />
 
       <PerClassBarChart metrics={metrics} />
@@ -263,22 +257,16 @@ function AEPanel() {
         <div className="card-title">What these numbers mean</div>
         <div style={{ color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
           <p style={{ margin: 0 }}>
-            This is the same SSIM/PSNR methodology as the VAE evaluation, applied to the U-Net skip-connected
-            Autoencoder — the AE's decoder has a second, unbottlenecked path back to fine detail via the skip
-            connections, which is why its scores (PSNR ≈{metrics.psnr.mean.toFixed(1)} dB, SSIM ≈{' '}
-            {metrics.ssim.mean.toFixed(2)}) run noticeably higher than the VAE's, which decodes purely from its
-            8×8 bottleneck. The chart below shows this held even for the classes that were hardest before the
-            skip-connection fix.
+            This measures denoising performance under σ=0.15 Gaussian sensor corruption (PSNR ≈{metrics.psnr.mean.toFixed(1)} dB, SSIM ≈{' '}
+            {metrics.ssim.mean.toFixed(3)}) compared against the clean baseline target. Unlike the VAE (which reconstructs uncorrupted tiles),
+            the U-Net DAE is explicitly trained on noisy→clean restoration via full-resolution skip connections (s0, s1, s2).
           </p>
         </div>
       </div>
 
       <TrainingCurveCard
         modelKey="ae"
-        title="Denoising Autoencoder Empirical Training Dynamics"
-        curves={[
-          { key: 'loss', label: 'MSE Loss', color: 'var(--accent)' },
-        ]}
+        title="Denoising Autoencoder — 3-Seed AID Restoration Results"
       />
 
       <PerClassBarChart metrics={metrics} />
@@ -347,29 +335,20 @@ function ClassifierPanel() {
         <div className="card-title">What this is — and isn't</div>
         <div style={{ color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
           <p style={{ margin: '0 0 10px' }}>
-            This is a confusion matrix built by re-running the live classifier on a random sample right now —
-            useful for seeing <em>which specific classes get confused for which others</em>, not just an overall
-            number. It is <strong style={{ color: 'var(--text)' }}>not</strong> the original train/validation
-            split from training (that split isn't persisted in the older checkpoint), so this number is not a
-            generalization estimate and may include images the model saw
-            during training. Treat this as a diagnostic tool, not a generalization estimate or headline accuracy.
+            This is a diagnostic confusion matrix built by re-running the ResNet-18 AID probe on 150 random tiles (5 per class across 30 AID categories).
+            It is separate from the persisted 70/15/15 test split benchmark in <code>outputs/aid_results/results_probe.json</code> (which recorded 96.73% accuracy across 1,498 held-out test tiles); because this live sample draws randomly across folders, it serves as a per-class diagnostic rather than the held-out headline score.
           </p>
           <p style={{ margin: 0 }}>
             {worst.length > 0
-              ? `Classes the model missed on in this sample: ${worst.map(([c, a]) => `${c} (${(a * 100).toFixed(0)}%)`).join(', ')}.`
-              : 'Every class scored 100% on this sample — consistent with the note above that the sample overlaps the training data.'}
+              ? `Classes with errors in this live sample: ${worst.map(([c, a]) => `${c} (${(a * 100).toFixed(0)}%)`).join(', ')}.`
+              : 'All 30 sampled classes scored 100% on this diagnostic draw (check the persisted 1,498-tile test probe for held-out accuracy: 96.73%).'}
           </p>
         </div>
       </div>
 
       <TrainingCurveCard
         modelKey="transformer"
-        title="Land-Use Classifier Empirical Training Dynamics"
-        curves={[
-          { key: 'loss', label: 'Train Loss', color: 'var(--accent)' },
-          { key: 'val_loss', label: 'Val Loss', color: 'var(--accent2)' },
-          { key: 'val_accuracy', label: 'Val Accuracy', color: 'var(--success)' },
-        ]}
+        title="ResNet-18 Probe — Held-Out AID Accuracy vs. Error Rate"
       />
 
       <div className="card">
@@ -408,12 +387,9 @@ function GANPanel() {
             needing a new reference-statistics dependency.
           </p>
           <p style={{ margin: 0 }}>
-            An overall rate of {(metrics.overall_recognition_rate * 100).toFixed(0)}% quantitatively confirms
-            the architectural enhancement: trained with a Projection Discriminator and Auxiliary Semantic Guidance
-            (coupling GAN adversarial objectives with deep feature feedback from the pre-trained ResNet18 classifier),
-            the result is only a classifier-based quality proxy, not a photorealism score. Read the per-class chart
-            below: performance can be uneven for buildings, residential areas, harbors, and runways. Generated tiles
-            require human inspection before they are used as planning evidence or training data.
+            An overall recognition rate of {(metrics.overall_recognition_rate * 100).toFixed(1)}% measures
+            semantic recognizability of Projection cDCGAN samples (trained for 100 epochs with Miyato Projection Conditioning + AC-GAN auxiliary classifier head + hinge loss across 30 AID classes).
+            Per-class fidelity varies across dense structures (<code>DenseResidential</code>, <code>Port</code>, <code>MediumResidential</code>) and the 3-seed AID benchmark records FID 222.82 ± 5.61. Generated tiles require human inspection before planning use.
           </p>
         </div>
       </div>
@@ -443,12 +419,8 @@ function GANPanel() {
 
       <TrainingCurveCard
         modelKey="gan"
-        title="Class-Conditional DCGAN Adversarial Training Dynamics"
-        description="Recorded discriminator and generator objective totals from the checkpoint. Class recognition is evaluated separately with a fixed 168-sample protocol and is not a photorealism score."
-        curves={[
-          { key: 'd_loss', label: 'Discriminator Loss (D)', color: 'var(--danger)' },
-          { key: 'g_loss', label: 'Generator Objective (G)', color: 'var(--accent)' },
-        ]}
+        title="Projection cDCGAN — 3-Seed AID FID, KID & Probe Recognition"
+        description="Verified 1,500-tile 3-seed AID quality metrics alongside the live 240-sample (30×8) per-class recognition evaluation above."
       />
     </>
   );
@@ -524,12 +496,7 @@ function GPTPanel() {
 
       <TrainingCurveCard
         modelKey="gpt"
-        xKey="step"
-        title="MiniGPT Empirical Training Dynamics"
-        curves={[
-          { key: 'loss', label: 'Cross-Entropy Train Loss', color: 'var(--accent)' },
-          { key: 'val_loss', label: 'Val Loss', color: 'var(--accent2)' },
-        ]}
+        title="MiniGPT Empirical Training Dynamics (1,000 Steps, 3 Seeds)"
       />
     </>
   );
@@ -546,7 +513,7 @@ function Metric({ label, value, color }: { label: string; value: string; color?:
 
 function DiffusionPanel() {
   const { data: m, error } = useEval<DiffusionEvalMetrics>('/evaluate/diffusion');
-  const [className, setClassName] = useState('agricultural');
+  const [className, setClassName] = useState('Airport');
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [image, setImage] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -556,23 +523,22 @@ function DiffusionPanel() {
     <>
       <div className="metrics-strip">
         <Metric label="Model Architecture" value={m.architecture} color="var(--accent)" />
-        <Metric label="Final MSE Loss" value={m.final_loss == null ? '—' : m.final_loss.toFixed(5)} color="var(--success)" />
+        <Metric label={m.fid ? 'FID (3-seed AID)' : 'Final MSE Loss'} value={m.fid ? `${m.fid[0].toFixed(2)} ± ${m.fid[1].toFixed(2)}` : m.final_loss == null ? '—' : m.final_loss.toFixed(5)} color="var(--success)" />
         <Metric label="Total Diffusion Steps" value={`${m.timesteps} steps`} />
-        <Metric label="DDIM Fast Sampler" value={`${m.sampling_steps} steps`} />
+        <Metric label="DDIM Fast Sampler" value={`${m.sampling_steps} steps (FP32)`} />
         <Metric label="Parameters" value={`${m.parameters_millions}M`} />
       </div>
 
       <div className="card" style={{ marginBottom: 24 }}>
-        <div className="card-title">Denoising Diffusion Probabilistic Model (DDPM / DDIM)</div>
+        <div className="card-title">Denoising Diffusion Probabilistic Model (DDPM / DDIM-50)</div>
         <div style={{ color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
           <p style={{ margin: '0 0 10px' }}>
-            The UrbanGenAI scenario diffusion model uses a lightweight U-Net to reverse a 1,000-step Gaussian
-            process while conditioning on the uploaded source tile and a target land-use class. This keeps the
-            output tied to the source scene instead of producing an unrelated random tile.
+            The UrbanGenAI class-conditional diffusion model uses a 2.80M-parameter residual U-Net to reverse a 1,000-step Gaussian
+            process conditioned on 30 AID land-use classes (FID 163.47 ± 1.09, KID 0.1002 ± 0.0005, 18.60% probe accuracy).
           </p>
           <p style={{ margin: 0 }}>
-            <strong>Fast inference:</strong> The UI-selected DDIM step count (20 by default) produces a candidate scenario.
-            Because the dataset has no paired before/after planning labels, this is a controlled visualization, not a
+            <strong>Pure FP32 DDIM-50 inference:</strong> Runs in pure FP32 with x₀ prediction clamping ([-1, 1]) over 50 DDIM steps (656.24 ms/tile).
+            Because the dataset has no paired before/after planning labels, this is a controlled scenario visualization, not a
             validated prediction of future development.
           </p>
         </div>
@@ -580,11 +546,8 @@ function DiffusionPanel() {
 
       <TrainingCurveCard
         modelKey="diffusion"
-        title="Class-Conditional DDPM Noise Prediction Dynamics"
-        description="Recorded MSE noise-prediction loss read from the persisted UCMerced history. The chart reports the actual checkpoint history length."
-        curves={[
-          { key: 'loss', label: 'Noise Prediction MSE Loss', color: 'var(--accent)' },
-        ]}
+        title="Class-Conditional DDPM — Epoch Progression & 3-Seed DDIM-50 Error"
+        description="Checkpoint FID trajectory (DDIM-20 pilot) and 3-seed final DDIM-50 FP32 FID/KID results from outputs/aid_results/*.json."
       />
 
       <div className="card" style={{ marginTop: 24 }}>
@@ -592,13 +555,13 @@ function DiffusionPanel() {
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <input type="file" accept="image/*" onChange={e => setSourceFile(e.target.files?.[0] ?? null)} style={{ color: 'var(--muted)' }} />
           <select value={className} onChange={e => setClassName(e.target.value)} style={{ padding: 9, background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 6 }}>
-            {['agricultural', 'buildings', 'denseresidential', 'forest', 'freeway', 'harbor', 'mediumresidential', 'river', 'runway', 'storagetanks'].map(c => <option key={c}>{c}</option>)}
+            {['Airport', 'BareLand', 'Beach', 'Bridge', 'Center', 'Church', 'Commercial', 'DenseResidential', 'Desert', 'Farmland', 'Forest', 'Industrial', 'Meadow', 'MediumResidential', 'Mountain', 'Park', 'Parking', 'Playground', 'Pond', 'Port', 'RailwayStation', 'Resort', 'River', 'School', 'SparseResidential', 'Square', 'Stadium', 'StorageTanks', 'Viaduct'].map(c => <option key={c}>{c}</option>)}
           </select>
-          <button className="btn btn-primary" disabled={generating || m.status !== 'trained' || !sourceFile} onClick={async () => {
+          <button className="btn btn-primary" disabled={generating || m.status !== 'trained'} onClick={async () => {
             setGenerating(true);
             try {
               const body = new FormData();
-              body.append('file', sourceFile!);
+              if (sourceFile) body.append('file', sourceFile);
               body.append('class_name', className);
               body.append('steps', String(m.sampling_steps));
               body.append('eta', '0');
@@ -608,7 +571,7 @@ function DiffusionPanel() {
           }}>{generating ? 'Sampling…' : 'Generate tile'}</button>
         </div>
         {image && <img src={image} alt={`Generated ${className} diffusion tile`} style={{ display: 'block', width: 256, height: 256, objectFit: 'cover', marginTop: 16, borderRadius: 8 }} />}
-        <div style={{ marginTop: 10, color: 'var(--muted)', fontSize: '0.78rem' }}>{m.status === 'trained' ? 'Scenario generation only; a generated tile is not a validated land-use observation.' : 'Training required: no image-conditioned scenario checkpoint is currently available.'}</div>
+        <div style={{ marginTop: 10, color: 'var(--muted)', fontSize: '0.78rem' }}>{m.status === 'trained' ? 'Class-conditional pure FP32 generation from Gaussian noise; optional upload ignored.' : 'Training required: DDPM checkpoint unavailable.'}</div>
       </div>
     </>
   );
@@ -625,53 +588,53 @@ function MatrixPanel() {
   const rows = [
     {
       module: 'Denoising U-Net Autoencoder',
-      evidence: 'Runtime reconstruction metrics over 105 sampled tiles',
+      evidence: 'Runtime σ=0.15 restoration metrics over 150 AID tiles (30×5)',
       role: 'Aerial Edge & Texture Restoration',
       primaryMetric: 'PSNR',
       primaryVal: ae ? `${ae.psnr.mean.toFixed(2)} ± ${ae.psnr.std.toFixed(2)} dB` : '—',
       secondaryMetric: 'SSIM',
       secondaryVal: ae ? `${ae.ssim.mean.toFixed(3)} ± ${ae.ssim.std.toFixed(3)}` : '—',
-      objective: 'Clean degraded tiles before zoning analysis; compare against the live reconstruction metrics above.',
+      objective: 'Clean degraded tiles before zoning analysis; compare against clean-input VAE reconstruction.',
     },
     {
       module: 'Spatial Variational Autoencoder',
-      evidence: 'Runtime reconstruction and latent metrics over 105 sampled tiles',
+      evidence: 'Runtime clean reconstruction & latent metrics over 150 AID tiles (30×5)',
       role: 'Latent Interpolation & Anomaly Auditing',
       primaryMetric: 'SSIM',
-      primaryVal: vae ? `${vae.ssim.mean.toFixed(2)} ± ${vae.ssim.std.toFixed(2)}` : '—',
-      secondaryMetric: 'Active Latent Dims / KL',
-      secondaryVal: vae ? `${vae.latent?.active_dims ?? '—'}/${vae.latent?.total_dims ?? '—'} (${vae.kl?.mean?.toFixed(0) ?? '—'} nats)` : '—',
-      objective: 'Probabilistic continuous latent morphing & anomaly z-score benchmarking',
+      primaryVal: vae ? `${vae.ssim.mean.toFixed(3)} ± ${vae.ssim.std.toFixed(3)}` : '—',
+      secondaryMetric: 'Active Latent Ch / KL',
+      secondaryVal: vae ? `${vae.latent?.active_dims ?? '—'}/${vae.latent?.total_dims ?? '—'} (${vae.kl?.mean?.toFixed(1) ?? '—'} nats)` : '—',
+      objective: 'Probabilistic continuous latent morphing & anomaly z-score benchmarking (AUROC 0.6340).',
     },
     {
       module: 'ResNet-18 Territorial Classifier',
-      evidence: 'Representative 21-class classification evaluation',
+      evidence: 'Live 150-tile AID sample (30×5); held-out 1,498 test probe = 96.73%',
       role: 'Land-Use & Zoning Classification',
-      primaryMetric: 'Representative Accuracy',
-      primaryVal: cls ? `${(cls.accuracy * 100).toFixed(1)}%` : '—',
-      secondaryMetric: 'Validation Loss',
-      secondaryVal: 'From training history',
-      objective: 'Automated 21-class territorial auditing for municipal zoning verification',
+      primaryMetric: 'Sample Accuracy',
+      primaryVal: cls ? `${(cls.accuracy * 100).toFixed(2)}%` : '—',
+      secondaryMetric: 'Held-Out 1,498 Test Acc',
+      secondaryVal: '96.73% (Macro F1: 0.9659)',
+      objective: 'Automated 30-class territorial auditing for municipal zoning verification.',
     },
     {
       module: 'Class-Conditional DCGAN (cDCGAN)',
-      evidence: 'Classifier-recognition proxy over generated samples',
+      evidence: 'Classifier-recognition proxy over 240 AID samples (30×8)',
       role: 'Novel Class-Conditional Tile Synthesis',
       primaryMetric: 'Classifier Recognition Rate',
       primaryVal: gan ? `${(gan.overall_recognition_rate * 100).toFixed(1)}%` : '—',
-      secondaryMetric: 'Final Training Losses (D / G)',
-      secondaryVal: 'From training history',
-      objective: 'Synthesize synthetic aerial patches from Gaussian noise conditioned on class labels',
+      secondaryMetric: '3-Seed AID FID / KID',
+      secondaryVal: 'FID 222.82 ± 5.61 · KID 0.1294',
+      objective: 'Rapidly synthesize aerial patches from Gaussian noise conditioned on 30 AID class labels.',
     },
     {
       module: 'Class-Conditional DDPM (Diffusion)',
-      evidence: 'Persisted noise-prediction history and DDIM configuration',
-      role: 'Iterative Denoising Urban Tile Generation',
-      primaryMetric: 'Noise Prediction MSE',
-      primaryVal: diffusion ? `${diffusion.final_loss?.toFixed(5) ?? '—'} (final; ${diffusion.epochs} epochs)` : '—',
-      secondaryMetric: 'DDIM Sampler Steps',
-      secondaryVal: diffusion ? `${diffusion.sampling_steps} steps · best ${diffusion.best_loss?.toFixed(5) ?? '—'}` : '—',
-      objective: 'Synthesize high-fidelity aerial tiles via iterative reverse Gaussian diffusion',
+      evidence: '3-seed pure FP32 DDIM-50 AID benchmark (outputs/aid_results/*.json)',
+      role: 'High-Fidelity Urban Synthesis & SDEdit',
+      primaryMetric: '3-Seed AID FID',
+      primaryVal: diffusion?.fid ? `${diffusion.fid[0].toFixed(2)} ± ${diffusion.fid[1].toFixed(2)}` : '—',
+      secondaryMetric: 'KID / Probe Rec / Steps',
+      secondaryVal: diffusion ? `${diffusion.kid ? diffusion.kid[0].toFixed(4) : '—'} · ${diffusion.probe_rec_pct ? diffusion.probe_rec_pct[0].toFixed(2) + '%' : '—'} (${diffusion.sampling_steps} steps)` : '—',
+      objective: 'Synthesize high-fidelity aerial tiles and refine VAE urbanization scenarios via SDEdit.',
     },
     {
       module: 'MiniGPT Urban Policy Transformer',
@@ -681,7 +644,7 @@ function MatrixPanel() {
       primaryVal: gpt ? gpt.perplexity.toFixed(3) : '—',
       secondaryMetric: 'Information Rate',
       secondaryVal: gpt ? `${gpt.bits_per_char.toFixed(3)} bits/char` : '—',
-      objective: 'Draft regulatory planning policies conditioned on spatial classification signals',
+      objective: 'Draft regulatory planning policies conditioned on spatial classification signals.',
     },
   ];
 
@@ -766,7 +729,7 @@ export default function Evaluation() {
   // metrics can be linked directly in a demo.
   useEffect(() => {
     const base = window.location.hash.toLowerCase().replace(/^#\/?/, '').split('/')[0] || 'evaluation';
-    window.history.replaceState(null, '', tab === 'vae' ? `#${base}` : `#${base}/${tab}`);
+    window.history.replaceState(null, '', tab === 'matrix' ? `#/${base}` : `#/${base}/${tab}`);
   }, [tab]);
 
   return (

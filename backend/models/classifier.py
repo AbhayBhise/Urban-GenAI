@@ -3,15 +3,14 @@ import torchvision.models as models
 
 
 class UrbanClassifier(nn.Module):
-    """ResNet18 fine-tuned for UCMerced land-use classification.
+    """ResNet18 fine-tuned for 30-class AID aerial scene classification.
 
     This is a CNN, not a transformer — it is kept because automated land-use /
-    zoning classification is genuinely useful project work. The Unit 4
-    "transformer-based generative model" requirement is met separately by
-    models/gpt.py (MiniGPT). See docs/MODEL_CARD.md.
+    zoning classification is genuinely useful project work. The transformer-based
+    generative model is implemented separately in models/gpt.py (MiniGPT).
     """
 
-    def __init__(self, num_classes=21, pretrained: bool = True):
+    def __init__(self, num_classes=30, pretrained: bool = True):
         super().__init__()
         self.model = models.resnet18(weights='IMAGENET1K_V1' if pretrained else None)
         self.model.fc = nn.Linear(512, num_classes)

@@ -1,6 +1,6 @@
 import { Rocket, Database, Cpu, Activity, Layers, Globe } from 'lucide-react';
 
-// Future Scope — the committed roadmap beyond the four working models.
+// Future Scope — the committed roadmap beyond the six trained models.
 // Content is drawn from README.md phases, docs/MODEL_CARD.md, and the
 // "Planned" rows already shown in Research → Capability Matrix.
 
@@ -30,8 +30,8 @@ const TRACKS: { name: string; icon: typeof Rocket; items: Item[] }[] = [
     name: 'Models — generation & simulation',
     icon: Cpu,
     items: [
- { title: 'GAN geometry maturation', detail: 'More epochs + augmented data to improve the uneven classifier-recognition rate on grid-geometry classes (freeway, intersection, dense-residential).', horizon: 'Near-term' },
-      { title: 'Latent Diffusion Model (LDM)', detail: 'Photorealistic satellite renderings of future zoning scenarios — replaces the schematic VAE/GAN preview with high-resolution imagery.', horizon: 'Long-term' },
+ { title: 'GAN & DDPM geometry maturation', detail: 'Higher spatial resolution (256–512 px), conditioning masks, and augmented global-south datasets to improve classifier recognition accuracy (currently 15.91% cDCGAN / 18.60% DDPM at 128×128).', horizon: 'Near-term' },
+      { title: 'Latent Diffusion Model (LDM)', detail: 'Photorealistic high-resolution satellite renderings of future zoning scenarios — scaling beyond the current 128×128 pixel-space DDPM (FID 163.47) with conditioned ControlNet/latent diffusion.', horizon: 'Long-term' },
       { title: 'Surrogate impact networks', detail: 'Fast neural approximations of Traffic (MATSim), Air Quality, Flood risk (SWMM), Energy and Water demand for multi-criteria scenario scoring.', horizon: 'Long-term' },
     ],
   },
@@ -65,8 +65,8 @@ export default function FutureScope() {
       <div className="panel-header">
         <h1 className="panel-title">Future Scope</h1>
         <div className="panel-desc">
-          The four generative models in this build are the working core of a larger roadmap.
-          Below is what is designed and scoped but not yet trained — grouped by track, each item
+          The six trained models in this build are the working core of a larger roadmap.
+          Below is what is designed and scoped beyond the current 128×128 AID &amp; Pune implementation — grouped by track, each item
           tagged by time horizon. Nothing here is claimed as done.
         </div>
       </div>

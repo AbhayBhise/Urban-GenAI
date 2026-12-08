@@ -7,11 +7,11 @@ export default function AEArchitecture() {
   return (
     <div style={{ marginBottom: 30 }}>
       <ProvenanceNote>
-        This Autoencoder was trained end-to-end on UCMerced by our own <code>train_ae.py</code> (50
-        epochs). The ResNet18 encoder starts from ImageNet-pretrained weights (transfer learning)
+        This Autoencoder was trained end-to-end on AID (30 classes, 7,000 train tiles) by our benchmark
+        pipeline (<code>scratch/run_full_aid_benchmark.py</code>, 100 epochs, 3 seeds). The ResNet18 encoder starts from ImageNet-pretrained weights (transfer learning)
         but is <strong>fine-tuned</strong> on our data (frozen for the first 5 epochs, then
         unfrozen); the entire skip-connected decoder is trained <strong>entirely from scratch</strong> by
-        us. The checkpoint (<code>outputs/ae/model.pth</code>) is our own, committed to the repo.
+        us. The checkpoint (<code>outputs/aid_results/ae_best_seed42.pth</code>) is our own, committed to the repo.
       </ProvenanceNote>
 
       <WorkflowAnimation
@@ -25,7 +25,7 @@ export default function AEArchitecture() {
         ]}
         note="Gaussian noise is added to the tile, the encoder compresses it while stashing three skip
         activations, and the decoder rebuilds a clean tile using both the bottleneck and those skips. Measured
-        result: PSNR 29.65 dB, SSIM 0.8649, MSE 0.00617 (50 epochs, batch size 32 — see the Evaluation page)."
+        result across 3 seeds on AID: PSNR 30.70 ± 0.06 dB (+8.13 dB over 22.57 dB noisy input), SSIM 0.9160 ± 0.0006, MSE 0.000852 ± 0.000011 (100 epochs, batch size 32 — see the Evaluation page)."
       />
 
       <div className="card" style={{ marginBottom: 20 }}>
@@ -63,8 +63,8 @@ export default function AEArchitecture() {
             <Box x={356} y={228} w={144} h={56} fill="#12181f" stroke={COLORS.accent} label="Up2 + concat s1" sub="32×32×64" labelColor={COLORS.accent} />
             <Arrow x1={356} y1={256} x2={334} y2={256} color={COLORS.accent} />
             <Box x={186} y={228} w={144} h={56} fill="#12181f" stroke={COLORS.accent} label="Up3 + concat s0" sub="64×64×32" labelColor={COLORS.accent} />
-            <Arrow x1={186} y1={256} x2={130} y2={256} color={COLORS.accent} />
-            <Box x={20} y={228} w={110} h={56} fill={COLORS.surface} stroke={COLORS.border} label="Reconstruction" sub="128×128×3, Tanh" />
+            <Arrow x1={186} y1={256} x2={150} y2={256} color={COLORS.accent} />
+            <Box x={20} y={228} w={130} h={56} fill={COLORS.surface} stroke={COLORS.border} label="Up4 → Tanh Out" sub="128×128×3" />
 
             {/* Loss annotation */}
             <line x1={490} y1={284} x2={490} y2={316} stroke={COLORS.danger} strokeWidth={1.25} strokeDasharray="3,3" />
@@ -89,7 +89,7 @@ export default function AEArchitecture() {
         <div className="card">
           <div className="card-title">How to Use This Page</div>
           <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.85rem', color: 'var(--text)' }}>
-            <li>Upload any UCMerced tile, or click <strong>Load Real Sample</strong>.</li>
+            <li>Upload any AID tile, or click <strong>Load Real Sample</strong>.</li>
             <li>Click <strong>Run Inference</strong> — noise (σ=0.15) is added automatically before denoising.</li>
             <li>Compare the three panels: your original upload, the noisy input the model actually sees, and its reconstruction.</li>
             <li>Read <strong>MSE</strong> and <strong>PSNR</strong> below — higher PSNR / lower MSE means a closer reconstruction.</li>
@@ -109,20 +109,17 @@ export default function AEArchitecture() {
         <div className="card">
           <div className="card-title">Improvement Over the Standard Baseline</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.85rem', color: 'var(--text)' }}>
-            <div>Classic denoising autoencoders (Vincent et al., 2008) use shallow, from-scratch encoders on small images. We use a pretrained ResNet18 instead — necessary here since our domain (aerial imagery) differs from ImageNet's natural photos, and we only have 2,100 training tiles to fine-tune with.</div>
-            <div>We <strong>measured</strong> the bottleneck-only version of this exact model underperforming on structurally complex classes — 21dB PSNR on dense residential/harbor/mobile-home-park vs. 27–28dB on homogeneous classes like forest — and fixed it with U-Net-style skip connections (Ronneberger et al., 2015, originally proposed for biomedical segmentation, adapted here to denoising).</div>
-            <div>Verified behavior: skip connections give the decoder an unbottlenecked path to fine spatial detail. The current 21-class PSNR/SSIM measurements are shown live on the Evaluation page.</div>
+            <div>Classic denoising autoencoders (Vincent et al., 2008) use shallow, from-scratch encoders on small images. We use a pretrained ResNet18 instead — necessary here since our domain (aerial imagery) differs from ImageNet's natural photos, and we train across 7,000 AID tiles (30 classes).</div>
+            <div>We <strong>measured</strong> the bottleneck-only version of this exact model underperforming on structurally complex classes and fixed it with U-Net-style skip connections (Ronneberger et al., 2015, originally proposed for biomedical segmentation, adapted here to denoising).</div>
+            <div>Verified behavior: skip connections give the decoder an unbottlenecked path to fine spatial detail. The current 30-class PSNR/SSIM measurements are shown live on the Evaluation page.</div>
           </div>
         </div>
       </div>
 
       <TrainingCurveCard
         modelKey="ae"
-        title="Denoising Autoencoder Training Dynamics"
-        description="Empirical Mean Squared Error (MSE) reconstruction loss per epoch across 50 epochs (batch size 32) on UCMerced aerial tiles with σ=0.15 Gaussian corruption. Converges smoothly down to 0.00617 MSE (PSNR 29.65 dB, SSIM 0.8649)."
-        curves={[
-          { key: 'loss', label: 'MSE Reconstruction Loss', color: 'var(--accent)' },
-        ]}
+        title="U-Net DAE — 3-Seed AID Restoration Results & Error (100 Epochs)"
+        description="Verified 3-seed test PSNR gain vs. σ=0.15 Gaussian-corrupted inputs and pixel MSE error across Seeds 42, 43, and 44 (30.70 ± 0.06 dB PSNR, 0.9160 SSIM, 0.000852 MSE)."
       />
 
       <EvidenceTable rows={[

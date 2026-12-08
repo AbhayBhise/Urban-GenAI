@@ -1,11 +1,22 @@
 // ModelExplorer component
-import { Layers, FileText, Cpu, ArrowRight } from 'lucide-react';
+import { Layers, FileText, Cpu, ArrowRight, Sparkles, Grid3X3 } from 'lucide-react';
+import { useAppStore } from '../store';
 
 interface ModelExplorerProps {
   setActiveView: (view: any) => void;
 }
 
 export default function ModelExplorer({ setActiveView }: ModelExplorerProps) {
+  const status = useAppStore((s) => s.status);
+  const statusError = useAppStore((s) => s.statusError);
+  const liveBadge = (key: string) => {
+    if (statusError) return { status: 'Offline', color: 'var(--danger)', bg: 'var(--danger-wash)' };
+    const val = status[key];
+    if (!val) return { status: 'Checking…', color: 'var(--muted)', bg: 'var(--surface-inset)' };
+    return val === 'Trained'
+      ? { status: '✓ Trained', color: 'var(--success)', bg: 'var(--success-wash)' }
+      : { status: 'Not trained', color: 'var(--warn)', bg: 'var(--warn-wash)' };
+  };
   return (
     <div className="panel-header">
       <h1 className="panel-title">Model Explorer Hub</h1>
@@ -59,10 +70,36 @@ export default function ModelExplorer({ setActiveView }: ModelExplorerProps) {
             Land-Use Classifier (ResNet18)
           </div>
           <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: '20px' }}>
-            Transfer-learned CNN that classifies aerial tiles into 21 zoning categories for automated land-use auditing.
+            Transfer-learned CNN that classifies aerial tiles into 30 AID zoning categories for automated land-use auditing.
           </p>
           <button className="btn" style={{ background: 'transparent', border: '1px solid var(--accent)', color: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
             Explore Classifier <ArrowRight size={16} />
+          </button>
+        </div>
+
+        <div className="card" style={{ cursor: 'pointer', transition: 'all 0.2s' }} onClick={() => setActiveView('gan')}>
+          <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Grid3X3 size={24} color="var(--accent2)" />
+            Projection cDCGAN (30 AID Classes)
+          </div>
+          <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: '20px' }}>
+            Spectral-normalized Projection Discriminator + EMA Generator synthesizing rapid class-conditioned aerial tiles (3.71 ms GPU).
+          </p>
+          <button className="btn" style={{ background: 'transparent', border: '1px solid var(--accent2)', color: 'var(--accent2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
+            Explore cDCGAN <ArrowRight size={16} />
+          </button>
+        </div>
+
+        <div className="card" style={{ cursor: 'pointer', transition: 'all 0.2s' }} onClick={() => setActiveView('diffusion')}>
+          <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Sparkles size={24} color="var(--accent)" />
+            Conditional DDPM (DDIM-50 FP32)
+          </div>
+          <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginBottom: '20px' }}>
+            2.80M-parameter residual U-Net reversing a 1,000-step noise schedule in pure FP32 for high-fidelity AID synthesis and SDEdit planning.
+          </p>
+          <button className="btn" style={{ background: 'transparent', border: '1px solid var(--accent)', color: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
+            Explore Diffusion <ArrowRight size={16} />
           </button>
         </div>
       </div>
@@ -109,13 +146,12 @@ export default function ModelExplorer({ setActiveView }: ModelExplorerProps) {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
           {[
-            { label: 'Data Pipeline', status: '✓ Active', color: 'var(--success)', bg: 'var(--success-wash)' },
-            { label: 'Autoencoder', status: '✓ Trained', color: 'var(--success)', bg: 'var(--success-wash)' },
-            { label: 'Spatial VAE', status: '✓ Trained', color: 'var(--success)', bg: 'var(--success-wash)' },
-            { label: 'Conditional GAN', status: '✓ Trained', color: 'var(--success)', bg: 'var(--success-wash)' },
-            { label: 'Land-Use Classifier', status: '✓ Trained', color: 'var(--success)', bg: 'var(--success-wash)' },
-            { label: 'Diffusion Scenario', status: '✓ Trained', color: 'var(--success)', bg: 'var(--success-wash)' },
-            { label: 'MiniGPT Planner', status: '✓ Trained', color: 'var(--success)', bg: 'var(--success-wash)' },
+            { label: 'Autoencoder (DAE)', ...liveBadge('ae') },
+            { label: 'Spatial β-VAE', ...liveBadge('vae') },
+            { label: 'Projection cDCGAN', ...liveBadge('gan') },
+            { label: 'Land-Use Probe', ...liveBadge('transformer') },
+            { label: 'Conditional DDPM', ...liveBadge('diffusion') },
+            { label: 'MiniGPT Planner', ...liveBadge('gpt') },
           ].map((item, idx) => (
             <div
               key={idx}

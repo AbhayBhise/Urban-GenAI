@@ -6,9 +6,9 @@ _Unit 6: Security & Sustainability — misuse prevention, secure deployment._
 
 | Asset | Threat | Control |
 |---|---|---|
-| API availability | Request flooding / accidental loops | Per-client rate limiting (`slowapi`, `URBANGEN_RATE_LIMIT`, default `30/minute`) |
+| API availability | Request flooding / accidental loops | Per-client rate limiting (`slowapi`, `URBANGEN_RATE_LIMIT`, default `60/minute`) |
 | Compute resources | Oversized / malformed uploads (decompression bombs) | Size cap (`URBANGEN_MAX_UPLOAD_MB`, default 8 MB) + content-type check + guarded decode in `read_image_upload` |
-| Unauthorised use | Open endpoint on a shared network | Optional API-key auth (`URBANGEN_API_KEY`) enforced on all `/infer/*` and `/generate/*` routes via `require_api_key`; constant-time comparison |
+| Unauthorised use | Open endpoint on a shared network | Optional API-key auth (`URBANGEN_API_KEY`) enforced on all `/infer/*`, `/generate/*`, `/urban-studio/*`, `/sustainability/*` (POST), and `/transformer/query` routes via `require_api_key`; constant-time comparison |
 | Cross-origin abuse | Malicious web page calling the API from a user's browser | CORS allow-list (`URBANGEN_ALLOWED_ORIGINS`) — no wildcard |
 | Data exposure | Leaked user content | Uploads never persisted; no request bodies logged; no outbound calls with user content |
 | Supply chain | Compromised dependency | Pinned minimum versions in `requirements.txt`; small dependency surface |
@@ -19,8 +19,7 @@ _Unit 6: Security & Sustainability — misuse prevention, secure deployment._
   Unset in development for zero friction; **must be set for any non-localhost deployment**.
 - **CORS** — `backend/security.py` builds `allow_origins` from env; the previous
   `allow_origins=["*"]` has been removed.
-- **Rate limiting** — `limiter` keyed by remote address; `/infer/*`, `/generate/*`,
-  `/transformer/query` decorated with the configured limit; 429 on breach.
+- **Rate limiting** — `limiter` keyed by remote address; `/infer/*`, `/generate/*`, `/urban-studio/*`, `/sustainability/*`, and `/transformer/query` decorated with `RATE_LIMIT` (`60/minute` default); HTTP `429` on breach.
 - **Upload validation** — `read_image_upload` enforces MIME prefix `image/`,
   the size cap (413), and a safe decode (415 on failure). All image endpoints
   route through it; nothing is written to disk.

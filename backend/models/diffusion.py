@@ -23,7 +23,7 @@ def get_timestep_embedding(timesteps: torch.Tensor, embedding_dim: int) -> torch
     return emb
 
 class ResidualBlock(nn.Module):
-    def __init__(self, in_channels: int, out_channels: int, time_dim: int, num_classes: int = 21):
+    def __init__(self, in_channels: int, out_channels: int, time_dim: int, num_classes: int = 30):
         super().__init__()
         self.norm1 = nn.GroupNorm(8, in_channels)
         self.conv1 = nn.Conv2d(in_channels, out_channels, 3, padding=1)
@@ -47,7 +47,7 @@ class ResidualBlock(nn.Module):
         return h + self.shortcut(x)
 
 class DownBlock(nn.Module):
-    def __init__(self, in_channels: int, out_channels: int, time_dim: int, num_classes: int = 21):
+    def __init__(self, in_channels: int, out_channels: int, time_dim: int, num_classes: int = 30):
         super().__init__()
         self.res = ResidualBlock(in_channels, out_channels, time_dim, num_classes=num_classes)
         self.down = nn.Conv2d(out_channels, out_channels, 4, stride=2, padding=1)
@@ -59,7 +59,7 @@ class DownBlock(nn.Module):
         return x, skip
 
 class UpBlock(nn.Module):
-    def __init__(self, in_channels: int, skip_channels: int, out_channels: int, time_dim: int, num_classes: int = 21):
+    def __init__(self, in_channels: int, skip_channels: int, out_channels: int, time_dim: int, num_classes: int = 30):
         super().__init__()
         self.up = nn.ConvTranspose2d(in_channels, in_channels // 2, 4, stride=2, padding=1)
         self.res = ResidualBlock((in_channels // 2) + skip_channels, out_channels, time_dim, num_classes=num_classes)
@@ -73,7 +73,7 @@ class UpBlock(nn.Module):
 class DiffusionUNet(nn.Module):
     """UNet for noise prediction with optional spatial image conditioning."""
     def __init__(self, in_channels: int = 3, out_channels: int = 3, base_ch: int = 64,
-                 num_classes: int = 21, condition_channels: int = 0):
+                 num_classes: int = 30, condition_channels: int = 0):
         super().__init__()
         time_dim = base_ch * 4
         self.time_mlp = nn.Sequential(
@@ -182,8 +182,14 @@ class DDPM(nn.Module):
         times = list(reversed(times.tolist()))
 
         if init_image is not None:
-            raise ValueError("This class-conditional sampler must start from noise")
-        img = torch.randn(shape, device=device)
+            # SDEdit img2img: forward-diffuse the anchor image to start_t so macro
+            # terrain geometry is preserved while reverse DDIM synthesizes target structures.
+            img = self.q_sample(
+                init_image.to(device),
+                torch.full((b,), start_t, device=device, dtype=torch.long),
+            )
+        else:
+            img = torch.randn(shape, device=device)
         
         for i, t in enumerate(times):
             t_batch = torch.full((b,), t, device=device, dtype=torch.long)
@@ -200,14 +206,18 @@ class DDPM(nn.Module):
             if classifier is not None and classifier_guidance_scale > 0:
                 with torch.enable_grad():
                     guided_x0 = pred_x0.detach().requires_grad_(True)
+                    img_01 = (guided_x0 * 0.5 + 0.5).clamp(0.0, 1.0)
+                    mean = torch.tensor([0.485, 0.456, 0.406], device=device, dtype=guided_x0.dtype).view(1, 3, 1, 1)
+                    std = torch.tensor([0.229, 0.224, 0.225], device=device, dtype=guided_x0.dtype).view(1, 3, 1, 1)
                     classifier_input = F.interpolate(
-                        guided_x0, size=(224, 224), mode='bilinear', align_corners=False
+                        (img_01 - mean) / std, size=(224, 224), mode='bilinear', align_corners=False
                     )
                     class_log_probability = F.log_softmax(classifier(classifier_input), dim=1)
                     guidance = class_log_probability[
                         torch.arange(b, device=device), c
                     ].sum()
                     gradient = torch.autograd.grad(guidance, guided_x0)[0]
+                gradient = F.avg_pool2d(gradient, kernel_size=5, stride=1, padding=2)
                 gradient = gradient / gradient.abs().mean(dim=(1, 2, 3), keepdim=True).clamp_min(1e-6)
                 pred_x0 = (pred_x0 + classifier_guidance_scale * gradient).clamp(-1.0, 1.0)
             

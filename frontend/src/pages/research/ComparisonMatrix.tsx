@@ -18,15 +18,15 @@ const COMPARISON_ROWS: MatrixRow[] = [
     literatureStatus: 'Partial',
     literatureDetail: 'Often restricted to 1–2 sources (e.g., imagery alone or vector GIS alone).',
     urbanGenStatus: 'In Development',
-    urbanGenDetail: 'Ingests satellite, land cover, road networks, terrain DEM, and census grids.',
+    urbanGenDetail: 'Currently ingests AID RGB aerial tiles + Pune OSM shapefiles; NASA HLS S30, WorldCover, SRTM DEM, and WorldPop are designed roadmap layers.',
   },
   {
-    capability: 'Satellite multispectral imagery',
+    capability: 'Satellite & aerial RGB imagery',
     category: 'Data Ingestion',
     literatureStatus: 'Common',
     literatureDetail: 'Widely used in remote sensing for classification, index mapping, and segmentation.',
     urbanGenStatus: 'Implemented',
-    urbanGenDetail: 'Utilized in UCMerced / EuroSAT benchmarks; NASA HLS S30 planned.',
+    urbanGenDetail: 'Utilized in 30-class AID (10,000 aerial tiles, 128×128 px) benchmarks; NASA HLS S30 multispectral ingestion is planned.',
   },
   {
     capability: 'Land-cover semantics',
@@ -34,7 +34,7 @@ const COMPARISON_ROWS: MatrixRow[] = [
     literatureStatus: 'Common',
     literatureDetail: 'Categorical raster maps (ESA WorldCover, Dynamic World) used in isolated studies.',
     urbanGenStatus: 'Implemented',
-    urbanGenDetail: 'Integrated into ResNet18 21-class classifier; ESA WorldCover pipeline architected.',
+    urbanGenDetail: 'Integrated into ResNet18 30-class AID classifier (96.73% test acc); ESA WorldCover pipeline architected.',
   },
   {
     capability: 'Road & building vector networks',
@@ -76,7 +76,7 @@ const COMPARISON_ROWS: MatrixRow[] = [
     literatureStatus: 'Common',
     literatureDetail: 'Established in computer vision (Autoencoders, SimCLR, MAE), but seldom applied to heterogeneous urban stacks.',
     urbanGenStatus: 'Implemented',
-    urbanGenDetail: 'ResNet18 Denoising Autoencoder (50 epochs, final train MSE 0.00585, 8×8×256 bottleneck).',
+    urbanGenDetail: 'ResNet18 Denoising Autoencoder (100 epochs, 3 seeds, PSNR 30.70 ± 0.06 dB, SSIM 0.9160 ± 0.0006, 8×8×256 bottleneck).',
   },
   {
     capability: 'Probabilistic scenario generation',
@@ -99,8 +99,8 @@ const COMPARISON_ROWS: MatrixRow[] = [
     category: 'Neural Modeling',
     literatureStatus: 'Common',
     literatureDetail: 'Pix2Pix, CycleGAN, and StyleGAN applied to aerial texture and building facade rendering.',
-    urbanGenStatus: 'In Development',
-    urbanGenDetail: 'Class-Conditional Spectral-Norm GAN (backend/models/gan.py) with EMA weights.',
+    urbanGenStatus: 'Implemented',
+    urbanGenDetail: 'Class-conditional Spectral-Norm Projection cDCGAN (backend/models/gan.py) trained 100e × 3 seeds with EMA weights (FID 222.82).',
   },
 
   // 3. Evaluation & Simulation
@@ -118,7 +118,7 @@ const COMPARISON_ROWS: MatrixRow[] = [
     literatureStatus: 'Rare',
     literatureDetail: 'Zoning audits performed manually; reconstruction error rarely operationalized as an anomaly score.',
     urbanGenStatus: 'Implemented',
-    urbanGenDetail: 'Empirical anomaly z-scoring against real tiles plus 21-class zoning verification; current measured values are shown in Evaluation.',
+    urbanGenDetail: 'Empirical anomaly z-scoring (AUROC 0.6340 ± 0.0110) plus 30-class AID zoning verification; current measured values are shown in Evaluation.',
   },
 
   // 4. Planner Explanation
@@ -137,8 +137,8 @@ const COMPARISON_ROWS: MatrixRow[] = [
     category: 'Digital Twin Visualization',
     literatureStatus: 'Partial',
     literatureDetail: 'Diffusion models recently applied to architectural sketches; city-scale satellite diffusion is emerging.',
-    urbanGenStatus: 'Planned',
-    urbanGenDetail: 'Latent Diffusion Model (Phase 14 roadmap) for high-resolution future city renders.',
+    urbanGenStatus: 'Implemented',
+    urbanGenDetail: 'Pure FP32 Conditional DDPM (DDIM-50, FID 163.47) & classifier-guided SDEdit at 128×128; Latent Diffusion at 256–512 px is planned.',
   },
 
   // 6. Decision Cockpit

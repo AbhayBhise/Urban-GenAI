@@ -6,21 +6,20 @@ export default function GANArchitecture() {
   return (
     <div style={{ marginBottom: 30 }}>
       <ProvenanceNote>
-        This Conditional DCGAN was trained end-to-end on UCMerced by our own <code>train_gan.py</code>
-        — standardized 50 recorded checkpoint epochs (batch size 32), from a random initialization (unlike the AE/VAE/
-        Classifier, a GAN generator has no equivalent "ImageNet head start" to build on). It was
-        flagged as the top-priority untrained component in the project's own contributing guide;
-        we trained it, verified the result, and committed the weights (<code>outputs/gan/generator_ema.pth</code>).
+        This Projection cDCGAN was trained end-to-end on AID (30 classes, 7,000 train tiles) by our
+        standardized 100-epoch benchmark (batch size 32, 3 seeds), from a random initialization (unlike the AE/VAE/
+        Classifier, a GAN generator has no equivalent "ImageNet head start" to build on).
+        We trained it, verified 3-seed FID (222.82 ± 5.61) and KID (0.1294 ± 0.0132), and committed the EMA weights (<code>outputs/aid_results/gan_best_ema_seed42.pth</code>).
       </ProvenanceNote>
 
       <WorkflowAnimation
         title="Data flow — class label + noise in, synthetic tile out"
         stages={[
           { label: 'Noise z', sub: '128-dim' },
-          { label: 'Class label', sub: '1 of 21 → embed' },
+          { label: 'Class label', sub: '1 of 30 → embed' },
           { label: 'Generator', sub: '4× ResUpBlock' },
           { label: 'Synthetic tile', sub: '128²×3' },
-          { label: 'Classifier check', sub: 'live recognition proxy' },
+          { label: 'Classifier check', sub: 'ResNet-18 probe' },
         ]}
         note="A random vector and a chosen land-use class are fed to the generator, which paints a
         128×128 tile of that class. At inference we use the EMA generator only — the discriminator is a
@@ -32,8 +31,8 @@ export default function GANArchitecture() {
         <div className="card-title">Architecture — Class-Conditional Deep Convolutional GAN (cDCGAN)</div>
         <div style={{ padding: '0 16px 12px', color: 'var(--muted)', fontSize: '0.85rem', lineHeight: 1.6 }}>
           <strong style={{ color: 'var(--accent)' }}>Architecture clarification: is it a DCGAN or a Conditional GAN?</strong> It is <strong>both</strong>.
-          The <em>convolutional backbone</em> (strided convolutions in D, fractionally-strided transposed convolutions in G, batch norm, no spatial pooling) is the <strong>DCGAN</strong> architecture (Radford et al., 2015).
-          The <em>class-conditioning mechanism</em> (class embedding vectors injected into both G and D) is the <strong>Conditional GAN</strong> paradigm (Mirza &amp; Osindero, 2014). Combining them produces a <strong>Class-Conditional DCGAN (cDCGAN)</strong>.
+          The <em>convolutional &amp; residual upsampling backbone</em> (spectral-normalized strided convolutions in D, 4 Residual Upsampling blocks in G) builds on the <strong>DCGAN</strong> lineage (Radford et al., 2015).
+          The <em>class-conditioning mechanism</em> (embedding concatenation in G, projection conditioning + AC-GAN head in D) combines <strong>Conditional &amp; Projection GAN</strong> design (Mirza &amp; Osindero, 2014; Miyato &amp; Koyama, 2018). Combining them produces our <strong>Projection cDCGAN</strong>.
         </div>
         <div style={{ width: '100%', overflowX: 'auto' }}>
           <svg viewBox="0 0 940 420" style={{ width: '100%', minWidth: 840, height: 'auto' }}>
@@ -57,19 +56,21 @@ export default function GANArchitecture() {
 
             {/* ---- Discriminator (bottom) ---- */}
             <text x={20} y={144} fontSize="11" fontWeight={700} fill={COLORS.danger}>DISCRIMINATOR — spectral-normalized every layer</text>
-            <Box x={20} y={152} w={150} h={40} fill="#1f0a0a" stroke={COLORS.danger} label="Real Tile" sub="from UCMerced" labelColor={COLORS.danger} />
+            <Box x={20} y={152} w={150} h={40} fill="#1f0a0a" stroke={COLORS.danger} label="Real Tile" sub="from AID" labelColor={COLORS.danger} />
             <Box x={190} y={152} w={150} h={40} fill="#1f0a0a" stroke={COLORS.success} label="Fake Tile" sub="from Generator" labelColor={COLORS.success} />
-            <Box x={20} y={200} w={320} h={36} fill="#12181f" stroke={COLORS.warn} label="+ Class Embed → 128×128×1 map (concat)" labelColor={COLORS.warn} />
-            <Arrow x1={360} y1={218} x2={392} y2={218} />
-            <Box x={392} y={195} w={230} h={50} fill={COLORS.surface} stroke={COLORS.accent2} label="5× SN-Conv2d (LeakyReLU)" sub="128→64→32→16→8→4" labelColor={COLORS.accent2} />
-            <Arrow x1={622} y1={220} x2={654} y2={220} />
-            <Box x={654} y={195} w={170} h={50} fill={COLORS.surface} stroke={COLORS.border} label="Real / Fake Logit" sub="scalar, pre-sigmoid" />
+            <Box x={20} y={195} w={170} h={50} fill="#12181f" stroke={COLORS.warn} label="3-ch RGB Input" sub="from AID or G" labelColor={COLORS.warn} />
+            <Arrow x1={190} y1={220} x2={220} y2={220} />
+            <Box x={220} y={195} w={215} h={50} fill={COLORS.surface} stroke={COLORS.accent2} label="5× SN-Conv2d (LeakyReLU)" sub="128→64→32→16→8→4→512d" labelColor={COLORS.accent2} />
+            <Arrow x1={435} y1={220} x2={465} y2={220} />
+            <Box x={465} y={195} w={215} h={50} fill="#12181f" stroke={COLORS.warn} label="Projection (yᵀVφ(x))" sub="+ AC-GAN fc_cls head" labelColor={COLORS.warn} />
+            <Arrow x1={680} y1={220} x2={710} y2={220} />
+            <Box x={710} y={195} w={175} h={50} fill={COLORS.surface} stroke={COLORS.border} label="Real/Fake + Class Logit" sub="hinge + CE objective" />
 
             {/* Loss annotation */}
             <line x1={490} y1={251} x2={490} y2={286} stroke={COLORS.warn} strokeWidth={1.25} strokeDasharray="3,3" />
             <Box x={130} y={286} w={720} h={60} fill="#1a1408" stroke={COLORS.warn}
-          label="Adversarial BCE + auxiliary class guidance + diversity regularization"
-          sub="G's weights EMA-averaged (decay 0.999) — used for all inference" labelColor={COLORS.warn} />
+          label="Hinge Adversarial Loss + AC-GAN Auxiliary Cross-Entropy (0.5·CE in D, 0.8·CE in G)"
+          sub="1:1 D/G step ratio · G's weights EMA-averaged (decay 0.999) — used for all inference" labelColor={COLORS.warn} />
           </svg>
         </div>
       </div>
@@ -78,10 +79,10 @@ export default function GANArchitecture() {
         <div className="card">
           <div className="card-title">What Each Component Does</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.85rem', color: 'var(--text)' }}>
-            <div><strong style={{ color: 'var(--accent)' }}>Class embedding</strong> — a learned 64-dim vector per land-use class, concatenated into both G and D. This is what lets one Generator produce 21 visually distinct classes instead of one blurry average.</div>
+            <div><strong style={{ color: 'var(--accent)' }}>Class embedding</strong> — a learned 64-dim vector per land-use class, concatenated into G and projected in D. This is what lets one Generator produce 30 visually distinct classes instead of one blurry average.</div>
             <div><strong style={{ color: 'var(--accent2)' }}>Residual Generator</strong> — projects noise+class to an 8×8×512 seed, then 4 Residual Upsampling stages (nearest-neighbor upsample + dual 3×3 convolutions with 1×1 residual skip) scale smoothly to 128×128 without transposed-conv checkerboard blur.</div>
-            <div><strong style={{ color: 'var(--danger)' }}>Discriminator</strong> — the class embedding is projected to a 128×128 single-channel map and concatenated onto the image before the first conv, so it judges "is this real <em>for this specific class</em>," not just "real or fake."</div>
-            <div><strong style={{ color: 'var(--accent2)' }}>Spectral normalization</strong> — applied to every Discriminator layer; constrains its Lipschitz constant, which stabilizes adversarial training and helps prevent mode collapse on a small dataset like this (21 classes × 100 images each).</div>
+            <div><strong style={{ color: 'var(--danger)' }}>Projection Discriminator</strong> — applies Miyato &amp; Koyama projection conditioning (yᵀVφ(x)) with spectral normalization across every convolutional layer, judging "is this real <em>for this specific class</em>".</div>
+            <div><strong style={{ color: 'var(--accent2)' }}>Spectral normalization</strong> — applied to every Discriminator layer; constrains its Lipschitz constant, which stabilizes adversarial training and helps prevent mode collapse across the 30 AID classes.</div>
             <div><strong style={{ color: 'var(--success)' }}>EMA generator</strong> — an exponential moving average of the Generator's weights is kept separately and used for all inference/sample generation — smoother, higher-quality outputs than the raw, noisier training-time weights.</div>
           </div>
         </div>
@@ -89,10 +90,10 @@ export default function GANArchitecture() {
         <div className="card">
           <div className="card-title">How to Use This Page</div>
           <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.85rem', color: 'var(--text)' }}>
-            <li>Pick any of the 21 UCMerced classes from the dropdown/grid.</li>
-            <li>Click <strong>Generate</strong> — no input image needed, this is unconditional-on-content generation from noise.</li>
-            <li>Use <strong>Generate Grid</strong> to see one sample per class at once — a fast way to compare quality across classes.</li>
-            <li>Compare texture-distinctive classes (harbor) against grid-geometry classes (freeway, intersection) — see the honest limitation note below.</li>
+            <li>Pick any of the 30 AID classes from the dropdown/grid.</li>
+            <li>Click <strong>Generate N Synthetic Tiles</strong> — no input image needed, this is unconditional-on-content generation from noise.</li>
+            <li>Use <strong>Explore All 30 Classes Grid</strong> to inspect one sample per AID class at once.</li>
+            <li>Compare distinct classes (<code>Port</code>, <code>Airport</code>) against fine geometric classes (<code>Viaduct</code>, <code>MediumResidential</code>) — see the honest limitation note below.</li>
           </ol>
         </div>
       </div>
@@ -101,8 +102,8 @@ export default function GANArchitecture() {
         <div className="card">
           <div className="card-title">Contribution to UrbanGenAI</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.85rem', color: 'var(--text)' }}>
-            <div>The GAN generates <strong>synthetic tiles for any of the 21 classes on demand</strong> — a data-augmentation and scenario-exploration tool distinct from the VAE (which only reconstructs/interpolates real, encoded tiles). It can produce novel examples of a class the other models only ever see through the fixed 2,100-tile dataset.</div>
-            <div><strong>Honest limitation:</strong> after 50 recorded checkpoint epochs (batch size 32) on this dataset size, texture and broad land-use cues are stronger than precise repeated geometry. Recognition remains uneven for buildings, residential areas, harbor, and runway, so these are research prototypes rather than photorealistic planning evidence.</div>
+            <div>The GAN generates <strong>synthetic tiles for any of the 30 AID classes on demand</strong> (at 3.71 ms/tile) — a data-augmentation and scenario-exploration tool distinct from the VAE (which only reconstructs/interpolates real, encoded tiles).</div>
+            <div><strong>Honest limitation:</strong> across 100 epochs (3 seeds) on 7,000 AID training tiles, cDCGAN achieves FID 222.82 ± 5.61, KID 0.1294 ± 0.0132, and 15.91 ± 4.35% ResNet-18 probe accuracy (vs. 18.60% for DDIM-50) — fast for prototyping, but DDPM/DDIM-50 yields substantially higher sample fidelity.</div>
           </div>
         </div>
 
@@ -110,27 +111,23 @@ export default function GANArchitecture() {
           <div className="card-title">Improvement Over the Standard Baseline</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.85rem', color: 'var(--text)' }}>
             <div>The original GAN (Goodfellow et al., 2014) has no class conditioning and is notoriously unstable to train. We build on two specific, well-established extensions rather than the vanilla recipe: the DCGAN convolutional architecture (Radford et al., 2015) and class-conditioning via label embedding (Mirza &amp; Osindero, 2014, Conditional GANs).</div>
-            <div>On top of that base recipe, three additions specifically target this project's failure mode — a small, 21-class dataset (100 images/class) where vanilla GANs are prone to mode collapse: <strong>spectral normalization</strong> on every Discriminator layer, <strong>label smoothing</strong> (0.9/0.1 instead of hard 1/0 targets) to prevent Discriminator overconfidence, and an <strong>EMA-averaged Generator</strong> for inference. None of these are novel research contributions — they're standard, well-documented GAN-stabilization techniques — but choosing this specific combination, for this specific small-dataset failure mode, was a deliberate design decision, not a default.</div>
+            <div>On top of that base recipe, three additions specifically target mode collapse across 30 visually diverse AID classes: <strong>spectral normalization</strong> on every Discriminator layer, <strong>projection conditioning</strong> (Miyato &amp; Koyama), and an <strong>EMA-averaged Generator</strong> (decay 0.999) for inference.</div>
           </div>
         </div>
       </div>
 
       <TrainingCurveCard
         modelKey="gan"
-        title="Class-Conditional DCGAN Adversarial Training Dynamics (50 Epochs)"
-        description="Recorded adversarial training history across 50 epochs (batch size 32). Minimax equilibrium is achieved at D=1.6724, G=1.1890 with 99.40% intended-class recognition over 168 generated tiles."
-        curves={[
-          { key: 'd_loss', label: 'Discriminator Loss (D)', color: 'var(--danger)' },
-          { key: 'g_loss', label: 'Generator Objective (G)', color: 'var(--accent)' },
-        ]}
+        title="Projection cDCGAN — 3-Seed AID Sample Quality & Error (100 Epochs)"
+        description="Verified 1,500-tile FID, Kernel Inception Distance (KID), and ResNet-18 probe class-recognition accuracy across Seeds 42, 43, and 44 (FID 222.82 ± 5.61, KID 0.1294 ± 0.0132, Probe Rec 15.91 ± 4.35%)."
       />
 
       <EvidenceTable rows={[
-        ['Generator / Discriminator structure', 'Shown above — class-conditional DCGAN, both networks diagrammed exactly as implemented'],
-        ['Adversarial loss, minimax optimization', 'Non-saturating BCE with label smoothing; D trained 2 steps per G step'],
-        ['Type: Deep Convolutional GAN (DCGAN)', 'Convolutional generator and discriminator follow the implemented DCGAN recipe'],
-        ['Type: Conditional GAN', 'Class-conditioning via learned embeddings in both G and D'],
-        ['Challenges: mode collapse', 'Spectral normalization + label smoothing specifically address this on a small (100 images/class) dataset'],
+        ['Generator / Discriminator structure', '4× ResUpBlock Generator + 5× SN-Conv2d Projection + AC-GAN Discriminator'],
+        ['Adversarial loss, minimax optimization', 'Hinge adversarial loss + AC-GAN auxiliary cross-entropy; 1 D step per G step'],
+        ['Type: Residual DCGAN', 'Convolutional spectral-normalized discriminator + residual nearest-neighbor generator'],
+        ['Type: Conditional + Projection GAN', 'Class-conditioning via G embeddings and D projection + AC-GAN head'],
+        ['Training scale & stability', 'Spectral normalization + hinge objective + EMA decay 0.999 across 10,000 AID tiles (~333 images/class)'],
       ]} />
     </div>
   );

@@ -14,10 +14,13 @@ import {
   TrendingUp,
   Activity,
   Layers,
+  Cpu,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import TransparencyBanner from '../lib/TransparencyBanner';
 import ModelUseCaseCard from '../components/ModelUseCaseCard';
+import UrbanPlanReport, { FullSustainabilityReport, LiveAIAudit, PuneSpatialData } from '../components/UrbanPlanReport';
+import UrbanVisualStudio, { UrbanStudioResult } from '../components/UrbanVisualStudio';
 
 interface ZonePreset {
   ward_name: string;
@@ -35,40 +38,6 @@ interface ZonePreset {
     rainwater_harvesting_ratio: number;
   };
   context_notes: string;
-}
-
-interface SustainabilityReport {
-  ward_name: string;
-  sustainability_index_score: number;
-  sustainability_grade: string;
-  score_improvement_pct: number;
-  environmental_metrics: {
-    temperature_reduction_celsius: number;
-    annual_stormwater_retained_m3: number;
-    stormwater_retention_increase_pct: number;
-    annual_clean_solar_kwh: number;
-    annual_solar_clean_mwh: number;
-    annual_carbon_offset_tons: number;
-    net_carbon_sequestration_tons: number;
-    avoided_grid_emissions_tons: number;
-    green_space_per_capita_m2: number;
-    baseline_green_per_capita_m2: number;
-  };
-  humanized_equivalencies: {
-    cars_removed_annually: number;
-    households_powered_solar: number;
-    olympic_swimming_pools_retained: number;
-    urban_heat_island_relief: string;
-    per_capita_green_status: string;
-  };
-  policy_action_plan: Array<{
-    phase: string;
-    timeline: string;
-    title: string;
-    recommendation: string;
-    expected_impact: string;
-  }>;
-  executive_summary: string;
 }
 
 export default function PlanGenerator() {
@@ -91,10 +60,18 @@ export default function PlanGenerator() {
   const [permeablePavementRatio, setPermeablePavementRatio] = useState(0.30);
   const [rainwaterRatio, setRainwaterRatio] = useState(0.50);
 
-  const [sReport, setSReport] = useState<SustainabilityReport | null>(null);
+  const [sReport, setSReport] = useState<FullSustainabilityReport | null>(null);
   const [sLoading, setSLoading] = useState(false);
   const [sError, setSError] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [liveAudit, setLiveAudit] = useState<LiveAIAudit | null>(null);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [puneWards, setPuneWards] = useState<Array<{ id: string; name: string; zone_type: string }>>([]);
+  const [puneSpatial, setPuneSpatial] = useState<PuneSpatialData | null>(null);
+  const [spatialLoading, setSpatialLoading] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const evalSeqRef = useRef(0);
 
   // MiniGPT Text Generator State
   const [presets, setPresets] = useState<string[]>([]);
@@ -131,6 +108,14 @@ export default function PlanGenerator() {
         if (d.presets?.length) setPrompt(d.presets[0]);
       })
       .catch(() => {});
+
+    // 3. Fetch Live Pune OSM Ward list
+    apiFetch('/pune/wards')
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.wards)) setPuneWards(d.wards);
+      })
+      .catch(() => {});
   }, []);
 
   const applyPreset = (preset: ZonePreset) => {
@@ -140,18 +125,111 @@ export default function PlanGenerator() {
     setBaselineGreen(preset.baseline_green_ratio);
     setBaselineRoof(preset.baseline_built_roof_ratio);
     setBaselinePaved(preset.baseline_paved_ratio);
+    setPuneSpatial(null);
 
-    if (preset.recommended_interventions) {
-      setGreenAddition(preset.recommended_interventions.target_green_expansion_ratio);
-      setCoolRoofRatio(preset.recommended_interventions.cool_roof_adoption_ratio);
-      setSolarRoofRatio(preset.recommended_interventions.solar_rooftop_adoption_ratio);
-      setPermeablePavementRatio(preset.recommended_interventions.permeable_pavement_ratio);
-      setRainwaterRatio(preset.recommended_interventions.rainwater_harvesting_ratio);
+    const nextInterventions = preset.recommended_interventions;
+    if (nextInterventions) {
+      setGreenAddition(nextInterventions.target_green_expansion_ratio);
+      setCoolRoofRatio(nextInterventions.cool_roof_adoption_ratio);
+      setSolarRoofRatio(nextInterventions.solar_rooftop_adoption_ratio);
+      setPermeablePavementRatio(nextInterventions.permeable_pavement_ratio);
+      setRainwaterRatio(nextInterventions.rainwater_harvesting_ratio);
+    }
+
+    evaluatePlan(undefined, {
+      ward_name: preset.ward_name,
+      total_area_hectares: preset.total_area_hectares,
+      population: preset.population,
+      baseline_green_ratio: preset.baseline_green_ratio,
+      baseline_built_roof_ratio: preset.baseline_built_roof_ratio,
+      baseline_paved_ratio: preset.baseline_paved_ratio,
+      ...(nextInterventions ?? {}),
+    });
+  };
+
+  const baselineSumPct = (Number(baselineGreen) + Number(baselineRoof) + Number(baselinePaved)) * 100;
+  const baselineInvalid = baselineSumPct > 100.01;
+
+  const evaluatePlan = async (
+    auditOverride?: LiveAIAudit | null,
+    payloadOverrides?: Partial<Record<string, string | number>>
+  ) => {
+    const seq = ++evalSeqRef.current;
+    setSLoading(true);
+    setSError(null);
+    const activeAudit = auditOverride !== undefined ? auditOverride : liveAudit;
+    try {
+      const payload = {
+        ward_name: wardName,
+        total_area_hectares: Number(totalAreaHa),
+        population: Number(population),
+        baseline_green_ratio: Number(baselineGreen),
+        baseline_built_roof_ratio: Number(baselineRoof),
+        baseline_paved_ratio: Number(baselinePaved),
+        target_green_expansion_ratio: Number(greenAddition),
+        cool_roof_adoption_ratio: Number(coolRoofRatio),
+        solar_rooftop_adoption_ratio: Number(solarRoofRatio),
+        permeable_pavement_ratio: Number(permeablePavementRatio),
+        rainwater_harvesting_ratio: Number(rainwaterRatio),
+        ...payloadOverrides,
+        detected_aid_class: activeAudit?.aidClass ?? null,
+        classifier_confidence: activeAudit?.confidence ?? null,
+        vae_anomaly_level: activeAudit?.vaeAnomalyLevel ?? null,
+        vae_z_score: activeAudit?.vaeZScore ?? null,
+      };
+
+      const res = await apiFetch('/sustainability/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (seq !== evalSeqRef.current) return;
+      if (!res.ok) {
+        setSError(await res.text());
+        return;
+      }
+      const data: FullSustainabilityReport = await res.json();
+      if (seq === evalSeqRef.current) setSReport(data);
+    } catch (e: any) {
+      if (seq === evalSeqRef.current) setSError(String(e));
+    } finally {
+      if (seq === evalSeqRef.current) setSLoading(false);
     }
   };
 
-  const evaluatePlan = async () => {
-    setSLoading(true);
+  const loadPuneSpatialWard = async (wardId: string) => {
+    if (!wardId) return;
+    setSpatialLoading(true);
+    setSError(null);
+    try {
+      const res = await apiFetch(`/pune/ward/${encodeURIComponent(wardId)}/spatial`);
+      if (!res.ok) throw new Error(await res.text());
+      const data: PuneSpatialData = await res.json();
+      setPuneSpatial(data);
+      setWardName(data.ward_name);
+      setTotalAreaHa(data.total_area_hectares);
+      setPopulation(data.est_population);
+      setBaselineGreen(data.spatial_metrics.baseline_green_ratio);
+      setBaselineRoof(data.spatial_metrics.baseline_built_roof_ratio);
+      setBaselinePaved(data.spatial_metrics.baseline_paved_ratio);
+      await evaluatePlan(undefined, {
+        ward_name: data.ward_name,
+        total_area_hectares: data.total_area_hectares,
+        population: data.est_population,
+        baseline_green_ratio: data.spatial_metrics.baseline_green_ratio,
+        baseline_built_roof_ratio: data.spatial_metrics.baseline_built_roof_ratio,
+        baseline_paved_ratio: data.spatial_metrics.baseline_paved_ratio,
+      });
+    } catch (err: any) {
+      setSError(String(err));
+    } finally {
+      setSpatialLoading(false);
+    }
+  };
+
+  const downloadFormalPdf = async () => {
+    setPdfLoading(true);
     setSError(null);
     try {
       const payload = {
@@ -166,25 +244,120 @@ export default function PlanGenerator() {
         solar_rooftop_adoption_ratio: Number(solarRoofRatio),
         permeable_pavement_ratio: Number(permeablePavementRatio),
         rainwater_harvesting_ratio: Number(rainwaterRatio),
+        detected_aid_class: liveAudit?.aidClass ?? null,
+        classifier_confidence: liveAudit?.confidence ?? null,
+        vae_anomaly_level: liveAudit?.vaeAnomalyLevel ?? null,
+        vae_z_score: liveAudit?.vaeZScore ?? null,
       };
-
-      const res = await apiFetch('/sustainability/evaluate', {
+      const res = await apiFetch('/sustainability/report/pdf', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-
-      if (!res.ok) {
-        setSError(await res.text());
-        return;
-      }
-      const data: SustainabilityReport = await res.json();
-      setSReport(data);
-    } catch (e: any) {
-      setSError(String(e));
+      if (!res.ok) throw new Error(await res.text());
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `UrbanGenAI_Plan_${wardName.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 36)}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err: any) {
+      setSError(String(err));
     } finally {
-      setSLoading(false);
+      setPdfLoading(false);
     }
+  };
+
+  const runLiveAidAudit = async (uploadedFile?: File) => {
+    setAuditLoading(true);
+    setAuditError(null);
+    try {
+      let tileFile: File;
+      let sampleLabel: string;
+      if (uploadedFile) {
+        tileFile = uploadedFile;
+        sampleLabel = uploadedFile.name;
+      } else {
+        const sampleRes = await apiFetch('/sample/aid');
+        if (!sampleRes.ok) throw new Error(await sampleRes.text());
+        const blob = await sampleRes.blob();
+        sampleLabel = 'AID Held-Out Test Tile';
+        tileFile = new File([blob], 'aid_sample.jpg', { type: blob.type || 'image/jpeg' });
+      }
+
+      const clsForm = new FormData();
+      clsForm.append('file', tileFile);
+      const vaeForm = new FormData();
+      vaeForm.append('file', tileFile);
+
+      // Bulkhead isolation: if one model fails, the other's real evidence still attaches
+      const [clsSettled, vaeSettled] = await Promise.allSettled([
+        apiFetch('/infer/classifier', { method: 'POST', body: clsForm }),
+        apiFetch('/infer/vae', { method: 'POST', body: vaeForm }),
+      ]);
+
+      const warnings: string[] = [];
+      let aidClass = 'Unavailable';
+      let confidence = 0;
+      if (clsSettled.status === 'fulfilled' && clsSettled.value.ok) {
+        const clsData = await clsSettled.value.json();
+        const topPred = clsData.predictions?.[0];
+        aidClass = topPred?.class ?? topPred?.class_name ?? 'Unknown';
+        const rawConf = typeof topPred?.confidence === 'number' ? topPred.confidence : 0;
+        confidence = rawConf > 1 ? rawConf / 100 : rawConf;
+      } else {
+        warnings.push('Classifier unavailable');
+      }
+
+      let vaeAnomalyLevel = 'Unavailable';
+      let vaeZScore = 0;
+      if (vaeSettled.status === 'fulfilled' && vaeSettled.value.ok) {
+        const vaeData = await vaeSettled.value.json();
+        vaeAnomalyLevel = vaeData.anomaly_level ?? 'Typical';
+        vaeZScore = typeof vaeData.anomaly_score === 'number' ? vaeData.anomaly_score : 0;
+      } else {
+        warnings.push('Spatial β-VAE unavailable');
+      }
+
+      if (warnings.length === 2) {
+        throw new Error('Both ResNet-18 Classifier and Spatial β-VAE endpoints failed.');
+      }
+      if (warnings.length > 0) {
+        setAuditError(`Partial audit (${warnings.join(', ')})`);
+      }
+
+      const nextAudit: LiveAIAudit = {
+        sampleName: sampleLabel,
+        aidClass,
+        confidence,
+        vaeAnomalyLevel,
+        vaeZScore,
+      };
+      setLiveAudit(nextAudit);
+      await evaluatePlan(nextAudit);
+    } catch (err: any) {
+      setAuditError(String(err));
+    } finally {
+      setAuditLoading(false);
+    }
+  };
+
+  const handleStudioComplete = (studio: UrbanStudioResult, audit: LiveAIAudit) => {
+    setLiveAudit(audit);
+    setPuneSpatial(null);
+    setWardName(`Analyzed Parcel (${studio.detected_class})`);
+    setBaselineGreen(studio.inferred_site_profile.baseline_green_ratio);
+    setBaselineRoof(studio.inferred_site_profile.baseline_built_roof_ratio);
+    setBaselinePaved(studio.inferred_site_profile.baseline_paved_ratio);
+    setGreenAddition(studio.inferred_site_profile.target_green_expansion_ratio);
+    setCoolRoofRatio(studio.inferred_site_profile.cool_roof_adoption_ratio);
+    setSolarRoofRatio(studio.inferred_site_profile.solar_rooftop_adoption_ratio);
+    setPermeablePavementRatio(studio.inferred_site_profile.permeable_pavement_ratio);
+    setRainwaterRatio(studio.inferred_site_profile.rainwater_harvesting_ratio);
+    setSReport(studio.sustainability_report);
   };
 
   // Run initial evaluation once on mount
@@ -333,6 +506,12 @@ export default function PlanGenerator() {
       {/* ------------------------------------------------------------------------- */}
       {activeTab === 'sustainability' && (
         <div>
+          <UrbanVisualStudio
+            totalAreaHa={totalAreaHa}
+            population={population}
+            onStudioComplete={handleStudioComplete}
+          />
+
           {/* Zone Presets Bar */}
           <div className="card" style={{ marginBottom: 24 }}>
             <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -356,7 +535,7 @@ export default function PlanGenerator() {
                     padding: '8px 14px',
                     fontSize: '0.82rem',
                     textAlign: 'left',
-                    background: selectedZoneIdx === idx ? 'var(--accent-rgb, #0284C7)' : 'var(--surface-inset)',
+                    background: selectedZoneIdx === idx ? 'var(--accent)' : 'var(--surface-inset)',
                     color: selectedZoneIdx === idx ? '#FFFFFF' : 'var(--text)',
                     border: '1px solid var(--border)',
                   }}
@@ -366,6 +545,62 @@ export default function PlanGenerator() {
                 </button>
               ))}
             </div>
+
+            <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ fontSize: '0.8rem', color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Cpu size={15} style={{ color: 'var(--accent)' }} />
+                <span>
+                  {liveAudit
+                    ? `Attached Live AI Parcel Audit: ${liveAudit.aidClass} (${(liveAudit.confidence * 100).toFixed(1)}%) · VAE ${liveAudit.vaeAnomalyLevel} (z=${liveAudit.vaeZScore.toFixed(2)})`
+                    : 'Optional: Run live ResNet-18 (30-class AID) + Spatial β-VAE parcel audit to attach real vision evidence to the report.'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => runLiveAidAudit()}
+                  disabled={auditLoading}
+                  className="btn"
+                  style={{ width: 'auto', margin: 0, padding: '6px 12px', fontSize: '0.78rem' }}
+                >
+                  {auditLoading ? 'Auditing AID Tile…' : 'Run Live AID Sample Audit'}
+                </button>
+                <label className="btn" style={{ width: 'auto', margin: 0, padding: '6px 12px', fontSize: '0.78rem', background: 'var(--surface-inset)', color: 'var(--text)', border: '1px solid var(--border)', cursor: 'pointer' }}>
+                  Upload Tile for Audit
+                  <input
+                    type="file"
+                    accept="image/*,.tif,.tiff"
+                    hidden
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) runLiveAidAudit(f);
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+            {auditError && (
+              <div style={{ marginTop: 8, fontSize: '0.78rem', color: 'var(--danger)' }}>{auditError}</div>
+            )}
+
+            {puneWards.length > 0 && (
+              <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                  <strong>Live OSM Spatial Computing (Real Pune Shapefiles):</strong> Load measured building, road, green &amp; 15-min POI footprints:
+                </div>
+                <select
+                  defaultValue=""
+                  disabled={spatialLoading}
+                  onChange={(e) => loadPuneSpatialWard(e.target.value)}
+                  style={{ padding: '6px 10px', borderRadius: 4, background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', fontSize: '0.8rem' }}
+                >
+                  <option value="" disabled>{spatialLoading ? 'Computing EPSG:32643 metrics…' : 'Select Pune OSM Locality…'}</option>
+                  {puneWards.map((w) => (
+                    <option key={w.id} value={w.id}>{w.name} — {w.zone_type}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Intervention Parameter Controls */}
@@ -581,10 +816,16 @@ export default function PlanGenerator() {
                   />
                 </div>
 
+                {baselineInvalid && (
+                  <div style={{ fontSize: '0.78rem', color: 'var(--danger)', padding: '6px 10px', borderRadius: 4, background: 'var(--danger-wash)', border: '1px solid var(--danger)' }}>
+                    Baseline land-use fractions sum to {baselineSumPct.toFixed(1)}% (&gt; 100%). Reduce roof, paved, or green ratios before evaluating.
+                  </div>
+                )}
+
                 <button
                   className="btn"
-                  onClick={evaluatePlan}
-                  disabled={sLoading}
+                  onClick={() => evaluatePlan()}
+                  disabled={sLoading || baselineInvalid}
                   style={{
                     marginTop: 8,
                     background: 'var(--accent-green)',
@@ -889,6 +1130,17 @@ export default function PlanGenerator() {
                   {sReport.executive_summary}
                 </div>
               </div>
+
+              <UrbanPlanReport
+                report={sReport}
+                totalAreaHa={totalAreaHa}
+                population={population}
+                liveAudit={liveAudit}
+                minigptDraft={result?.continuation ?? result?.generated ?? null}
+                puneSpatial={puneSpatial}
+                onDownloadPdf={downloadFormalPdf}
+                pdfLoading={pdfLoading}
+              />
             </div>
           )}
         </div>
@@ -1064,8 +1316,7 @@ export default function PlanGenerator() {
               Each character is embedded and added to a <em>learned positional embedding</em> so the model knows token
               order. Four pre-norm blocks apply <em>causal multi-head self-attention</em> (each position attends only to
               earlier positions) followed by an MLP. A weight-tied head predicts the next character; sampling with
-              temperature and top-k repeats this autoregressively. Trained from scratch on Pune urban bylaws and GIS
-              zoning corpora.
+              temperature and top-k repeats this autoregressively. Trained from scratch for 1,000 steps (3 seeds) on template-assembled Pune planning records derived from OpenStreetMap Pune GIS statistics (<code>backend/corpus/build_corpus.py</code>).
             </div>
           </div>
         </div>

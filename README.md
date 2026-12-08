@@ -22,6 +22,7 @@
 [Green AI Audit](#-computational-efficiency--green-ai-audit) •
 [Quickstart](#-quickstart--installation) •
 [Repository Layout](#-repository-layout) •
+[Project History](docs/PROJECT_HISTORY_AND_CHANGELOG.md) •
 [Paper & Submission](#-research-publication--overleaf-package)
 
 ---
@@ -159,16 +160,19 @@ UrbanGenAI/
 │   ├── api.py                    # REST API loading outputs/aid_results/*.pth & outputs/gpt/model.pth
 │   ├── dataset.py                # Dataset loaders (AID & UCMerced)
 │   ├── splits.py                 # Deterministic class-stratified splits (AID 30-class & UCMerced)
-│   ├── sustainability.py         # Microclimate, hydrology, solar & carbon planning evaluator
+│   ├── sustainability.py         # Glass-box microclimate, hydrology, solar, carbon & SDG 11 decision provenance
 │   └── security.py               # API key auth, rate limiting & middleware
 ├── frontend/                     # React / TypeScript / Vite UI (strictly connected to live API)
-│   └── src/                      # UI pages, live benchmark views, API client
+│   └── src/                      # UI pages, UrbanPlanReport.tsx, live benchmark views, API client
+├── tests/                        # Standardized E2E integration & stress test suite
+│   └── test_urbangenai_e2e.py    # FastAPI TestClient suite covering all 6 real models & planner
 ├── scratch/                      # Reproducible AID benchmark, latency & verification suite
 │   ├── run_full_aid_benchmark.py # Sequential 3-seed AID training & continuous NVML logging
 │   ├── bench_latency_aid.py      # Standalone idle-GPU batch=1 latency benchmark (median/IQR)
 │   ├── verify_real_inference.py  # Zero-mock end-to-end checkpoint & API verification proof
 │   └── build_aid_vector_figs.py  # Vector PDF figure generator for the IEEE paper
-├── docs/                         # Paper source & governance documentation
+├── docs/                         # Paper source, complete history & governance documentation
+│   ├── PROJECT_HISTORY_AND_CHANGELOG.md # Complete chronological log, decisions & commit history
 │   ├── IEEE_Conference_Paper.tex # Identical mirror of paper_package/main.tex
 │   ├── MODEL_CARD.md             # Model cards & evaluation protocols
 │   ├── ETHICS.md / PRIVACY.md    # Governance & data sovereignty safeguards
@@ -178,6 +182,7 @@ UrbanGenAI/
 │   ├── main.pdf                  # Compiled 6-page IEEE camera-ready PDF
 │   ├── UrbanGenAI_Paper_Overleaf.zip # Ready-to-upload Overleaf archive (POSIX paths)
 │   └── figures/                  # 3 vector PDF figures (pipeline, Fig. 2 manifold, Fig. 3 synthesis)
+├── archive/                      # Legacy presentations, old submissions, external docs & tools
 └── outputs/
     ├── aid_results/              # Verified AID 3-seed checkpoints, JSON summaries & sample grids
     ├── gpt/                      # Trained MiniGPT checkpoint (model.pth) & meta.json
@@ -269,6 +274,13 @@ To verify all 6 production `.pth` checkpoints load real weights (file size, para
 ```bash
 python scratch/verify_real_inference.py
 ```
+
+### 4. Standardized End-to-End Suite & Glass-Box Urban Planning Report
+Run the full FastAPI `TestClient` suite verifying all 6 models, invalid-class/upload guards, and the Glass-Box Sustainable Urban Planning engine (`MSI` breakdown, land-budget feasibility, UN SDG 11 alignment, and live AID vision audit):
+```bash
+python -m unittest tests/test_urbangenai_e2e.py -v
+```
+For the complete chronological project history, commit log, and architectural decisions, see [`docs/PROJECT_HISTORY_AND_CHANGELOG.md`](docs/PROJECT_HISTORY_AND_CHANGELOG.md).
 
 ---
 

@@ -20,9 +20,9 @@ export default function ClassifierArchitecture() {
       </div>
 
       <ProvenanceNote>
-        Trained end-to-end on UCMerced by our own <code>train_transformer.py</code> (50 epochs, batch size 32). Attains 98.10% validation accuracy (Macro F1: 0.9784, Validation Loss: 0.0615).
+        Trained end-to-end on AID (30 classes, 7,000 train tiles) by our own <code>probe_resnet18.pth</code> pipeline (50 epochs, batch size 32). Attains 96.73% held-out test accuracy (1,449/1,498, Macro F1: 0.9659, Validation Accuracy: 96.14%, chance: 3.33%).
         The ResNet18 backbone starts from ImageNet-pretrained weights but is fine-tuned entirely on
-        our data; the final classification layer is trained from scratch by us.
+        our data; the final classification layer (512 → 30) is trained from scratch by us.
       </ProvenanceNote>
 
       <WorkflowAnimation
@@ -31,11 +31,11 @@ export default function ClassifierArchitecture() {
           { label: 'Input tile', sub: '224²×3' },
           { label: 'ResNet18 backbone', sub: 'fine-tuned' },
           { label: 'Global avg pool', sub: '→ 512-d' },
-          { label: 'Linear head', sub: '512 → 21' },
-          { label: 'Zoning label', sub: 'softmax, 1 of 21' },
+          { label: 'Linear head', sub: '512 → 30' },
+          { label: 'Zoning label', sub: 'softmax, 1 of 30' },
         ]}
         note="A discriminative pass: the fine-tuned backbone extracts a 512-d feature vector, the from-scratch
-        linear head maps it to 21 land-use logits, and softmax gives the predicted zoning class. This label is
+        linear head maps it to 30 land-use logits, and softmax gives the predicted zoning class. This label is
         what the VAE and MiniGPT stages downstream act on. Measured performance is shown in the live Evaluation view."
       />
 
@@ -49,7 +49,7 @@ export default function ClassifierArchitecture() {
             <Arrow x1={150} y1={48} x2={182} y2={48} />
             <Box x={182} y={20} w={220} h={56} fill={COLORS.surface} stroke={COLORS.accent2} label="ResNet18 (fine-tuned)" sub="ImageNet-pretrained backbone" labelColor={COLORS.accent2} />
             <Arrow x1={402} y1={48} x2={434} y2={48} />
-            <Box x={434} y={20} w={170} h={56} fill={COLORS.surface} stroke={COLORS.accent} label="FC Head" sub="512 → 21 classes" labelColor={COLORS.accent} />
+            <Box x={434} y={20} w={170} h={56} fill={COLORS.surface} stroke={COLORS.accent} label="FC Head" sub="512 → 30 classes" labelColor={COLORS.accent} />
             <Arrow x1={604} y1={48} x2={636} y2={48} />
             <Box x={636} y={20} w={160} h={56} fill={COLORS.surface} stroke={COLORS.success} label="Softmax" sub="top-5 predictions" labelColor={COLORS.success} />
           </svg>
@@ -60,28 +60,23 @@ export default function ClassifierArchitecture() {
         <div className="card">
           <div className="card-title">How to Use / Contribution</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.85rem', color: 'var(--text)' }}>
-            <div>Upload any UCMerced-style tile and click <strong>Run Classification</strong> — the top-5 predicted zoning categories with confidence percentages appear immediately.</div>
+            <div>Upload any AID-style aerial tile and click <strong>Run Classification</strong> — the top-5 predicted zoning categories with confidence percentages appear immediately.</div>
             <div>This is the first stage of the project's pipeline: it labels what a parcel currently is, before the VAE checks whether that pattern looks typical and MiniGPT drafts a recommendation.</div>
           </div>
         </div>
         <div className="card">
           <div className="card-title">Result &amp; Why ResNet18</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.85rem', color: 'var(--text)' }}>
-            <div>Training history and the live representative evaluation are shown in the Training and Evaluation views; they are reported separately because they use different protocols.</div>
-            <div>Transfer learning from ImageNet is standard practice for small datasets like this one (100 images/class) — training a CNN of this depth from scratch on 2,100 images would badly overfit.</div>
+            <div>Held-out split test accuracy (96.73% on 1,498 tiles) and live diagnostic sampling on Evaluation use separate protocols and are reported distinctly.</div>
+            <div>Transfer learning from ImageNet is standard practice for remote-sensing datasets (10,000 tiles across 30 AID classes, 7,000 train) — providing strong multi-scale texture priors for 96.73% test accuracy.</div>
           </div>
         </div>
       </div>
 
       <TrainingCurveCard
         modelKey="transformer"
-        title="Land-Use Classifier Training Dynamics"
-        description="Training loss (cross-entropy), validation loss, and validation accuracy read from the persisted UCMerced history. Use only with the persisted fixed validation split; representative runtime samples are diagnostic."
-        curves={[
-          { key: 'loss', label: 'Train Loss', color: 'var(--accent)' },
-          { key: 'val_loss', label: 'Validation Loss', color: 'var(--accent2)' },
-          { key: 'val_accuracy', label: 'Validation Accuracy', color: 'var(--success)' },
-        ]}
+        title="ResNet-18 Land-Use Probe — 30-Class AID Accuracy & Error Rate"
+        description="Verified 50-epoch ResNet-18 probe metrics from outputs/aid_results/results_probe.json: Best Val 96.14%, Held-Out Test 96.73% (1,449/1,498), Macro F1 96.59%, compared against 3.33% 30-class random chance."
       />
 
       <EvidenceTable rows={[
