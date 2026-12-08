@@ -15,9 +15,18 @@ import os
 import threading
 from typing import Any, Dict, List, Optional
 
-import geopandas as gpd
-from shapely.geometry import Point
-from shapely.validation import make_valid
+try:
+    import geopandas as gpd
+    from shapely.geometry import Point
+    from shapely.validation import make_valid
+except ImportError:
+    # Production Render images ship the verified ward-spatial cache, so the
+    # presentation/API routes can serve cached metrics without installing the
+    # heavyweight GeoPandas/Shapely stack. Fresh geometry computation remains
+    # explicit and fails clearly below if the local GIS dependencies are absent.
+    gpd = None
+    Point = None
+    make_valid = None
 
 _SPATIAL_LOCK = threading.Lock()
 
@@ -106,6 +115,11 @@ def compute_pune_ward_spatial_metrics(ward_id: str) -> Optional[Dict[str, Any]]:
         cache = _load_cache()
         if seed["id"] in cache:
             return cache[seed["id"]]
+
+        if gpd is None:
+            raise RuntimeError(
+                "GeoPandas/Shapely are not installed and no cached spatial metrics exist for this ward."
+            )
 
         places_path = os.path.join(PUNE_DIR, "gis_osm_places_free_1.shp")
         if not os.path.exists(places_path):
