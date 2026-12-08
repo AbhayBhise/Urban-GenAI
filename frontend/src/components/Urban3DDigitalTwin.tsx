@@ -285,6 +285,7 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
   } = props;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const loadedTexturesRef = useRef<Record<string, HTMLImageElement>>({});
   const hitObjectsRef = useRef<HitObject[]>([]);
   const [texVersion, setTexVersion] = useState(0);
@@ -1625,14 +1626,19 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
   };
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
-      setZoom((prev) => clamp(prev - e.deltaY * 0.0012, 0.55, 2.8));
+      e.stopPropagation();
+      let dy = e.deltaY;
+      if (e.deltaMode === 1) dy *= 16;
+      else if (e.deltaMode === 2) dy *= 400;
+      const sensitivity = e.ctrlKey ? 0.008 : 0.0015;
+      setZoom((prev) => clamp(prev * Math.exp(-dy * sensitivity), 0.55, 2.8));
     };
-    canvas.addEventListener('wheel', handleWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', handleWheel);
+    viewport.addEventListener('wheel', handleWheel, { passive: false, capture: true });
+    return () => viewport.removeEventListener('wheel', handleWheel, { capture: true });
   }, []);
 
   const cellCounts = activeGrid.grid_stats?.cell_counts;
@@ -2131,7 +2137,17 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
       </div>
 
       {/* 3D Interactive Viewport */}
-      <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border)' }}>
+      <div
+        ref={viewportRef}
+        style={{
+          position: 'relative',
+          borderRadius: 10,
+          overflow: 'hidden',
+          border: '1px solid var(--border)',
+          overscrollBehavior: 'contain',
+          touchAction: 'none',
+        }}
+      >
         <canvas
           ref={canvasRef}
           onPointerDown={onPointerDown}
