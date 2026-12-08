@@ -207,3 +207,33 @@ class TestPayloadClampingAndValidation:
         files = {"file": ("oversized.jpg", oversized_data, "image/jpeg")}
         response = client.post("/infer/ae", files=files)
         assert response.status_code == 413
+
+
+class TestLowMemoryGuards:
+    """Verifies low-memory optimizations preserve full functionality."""
+
+    def test_pdf_report_lazy_matplotlib_export(self, client):
+        import ast
+        report_path = os.path.join(_BACKEND_DIR, "report_pdf.py")
+        with open(report_path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        top_imports = [
+            node for node in tree.body
+            if isinstance(node, (ast.Import, ast.ImportFrom))
+        ]
+        imported_modules = [
+            alias.name
+            for node in top_imports
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        ] + [
+            node.module or ""
+            for node in top_imports
+            if isinstance(node, ast.ImportFrom)
+        ]
+        assert not any(m.startswith("matplotlib") for m in imported_modules)
+
+        res = client.post("/sustainability/report/pdf", json={})
+        assert res.status_code == 200
+        assert res.headers.get("content-type") == "application/pdf"
+        assert res.content.startswith(b"%PDF-")

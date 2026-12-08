@@ -118,8 +118,9 @@ class FastCache:
 
 
 # Global cache instance for API responses
+_LOW_MEMORY = os.getenv("URBANGEN_LOW_MEMORY", "1" if os.getenv("RENDER") else "0") == "1"
 api_cache = FastCache(
-    maxsize=int(os.getenv("URBANGEN_CACHE_MAX_ENTRIES", "4096")),
+    maxsize=int(os.getenv("URBANGEN_CACHE_MAX_ENTRIES", "128" if _LOW_MEMORY else "4096")),
     default_ttl=float(os.getenv("URBANGEN_CACHE_TTL_SEC", "300")),
 )
 
@@ -142,7 +143,7 @@ class MetricsCollector:
         "/datasets", "/system", "/audit/logs", "/aid/benchmark", "/pune/wards",
         "/evaluate/", "/infer/", "/generate/", "/sample/", "/urban-studio/",
         "/pipeline/", "/sustainability/", "/transformer/", "/governance/",
-        "/aid/charts/", "/pune/ward/",
+        "/aid/charts/", "/pune/ward/", "/3d/",
     )
 
     @classmethod

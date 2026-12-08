@@ -123,10 +123,30 @@ GUARDED = [Depends(require_api_key)]
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 if device.type == 'cpu':
     torch.set_num_threads(1)
+    try:
+        torch.set_num_interop_threads(1)
+    except RuntimeError:
+        pass
 RUN_STARTUP_EVALUATIONS = os.getenv("URBANGEN_STARTUP_EVALUATIONS", "0") == "1"
 
 VAE_LATENT_CHANNELS = 64
 LOW_MEMORY_MODE = os.getenv("URBANGEN_LOW_MEMORY", "1" if os.getenv("RENDER") else "0") == "1"
+
+_LIBC = None
+
+
+def _malloc_trim():
+    """Return freed C/PyTorch heap arenas back to the OS on glibc Linux containers."""
+    global _LIBC
+    if sys.platform != "linux":
+        return
+    try:
+        if _LIBC is None:
+            import ctypes
+            _LIBC = ctypes.CDLL("libc.so.6")
+        _LIBC.malloc_trim(0)
+    except Exception:
+        pass
 
 
 def is_git_lfs_pointer(path):
@@ -153,10 +173,14 @@ def load_model_if_exists(model, path):
             )
             return False
         try:
-            state = torch.load(path, map_location=device, weights_only=True)
+            try:
+                state = torch.load(path, map_location=device, weights_only=True, mmap=True)
+            except TypeError:
+                state = torch.load(path, map_location=device, weights_only=True)
             model.load_state_dict(state)
             del state
             gc.collect()
+            _malloc_trim()
             model.eval()
             return True
         except Exception as e:
@@ -213,7 +237,7 @@ _MODEL_LOCK = threading.RLock()
 def _use_model(name: str):
     """In LOW_MEMORY_MODE (e.g. Render 512MB Free Tier), keep only one model in RAM at a time."""
     global ae, vae, transformer, gan_generator, diffusion_unet, diffusion_model, gpt
-    global ae_loaded, vae_loaded, trans_loaded, gan_loaded, diffusion_loaded
+    global ae_loaded, vae_loaded, trans_loaded, gan_loaded, diffusion_loaded, _DIFFUSION_REFERENCE_TILES
     if not LOW_MEMORY_MODE:
         return
     with _MODEL_LOCK:
@@ -230,7 +254,10 @@ def _use_model(name: str):
             diffusion_model = None
         if name != "gpt":
             gpt = None
+        if name not in {"transformer", "diffusion"}:
+            _DIFFUSION_REFERENCE_TILES = None
         gc.collect()
+        _malloc_trim()
 
         if name == "ae" and ae is None and ae_loaded:
             m = DenoisingAE(pretrained=False).to(device)
@@ -318,7 +345,14 @@ def load_gpt():
             meta = json.load(f)
         cfg = GPTConfig(**meta['config'])
         m = MiniGPT(cfg).to(device)
-        m.load_state_dict(torch.load(model_path, map_location=device, weights_only=True))
+        try:
+            gpt_state = torch.load(model_path, map_location=device, weights_only=True, mmap=True)
+        except TypeError:
+            gpt_state = torch.load(model_path, map_location=device, weights_only=True)
+        m.load_state_dict(gpt_state)
+        del gpt_state
+        gc.collect()
+        _malloc_trim()
         m.eval()
         gpt = m
         gpt_stoi = meta['stoi']
@@ -359,11 +393,12 @@ def compute_vae_anomaly_baseline(n_samples=300):
         paths = rng.sample(test_paths, min(n_samples, len(test_paths)))
         errors = []
         batch = []
+        batch_limit = 8 if LOW_MEMORY_MODE else 32
         with torch.no_grad():
             for path in paths:
-                img = Image.open(path).convert('RGB')
-                batch.append(vae_transform(img))
-                if len(batch) == 32:
+                with Image.open(path) as raw_tile:
+                    batch.append(vae_transform(raw_tile.convert('RGB')))
+                if len(batch) == batch_limit:
                     x = torch.stack(batch).to(device)
                     recon, _, _ = vae.reconstruct(x)
                     per_image_mse = F.mse_loss(recon, x, reduction='none').mean(dim=[1, 2, 3])
@@ -1048,9 +1083,10 @@ def get_vae_evaluation():
     cached = api_cache.get("eval_vae")
     if cached is not None:
         return cached
-    if not VAE_EVAL_METRICS:
-        _use_model("vae")
-        compute_vae_evaluation()
+    with _MODEL_LOCK:
+        if not VAE_EVAL_METRICS:
+            _use_model("vae")
+            compute_vae_evaluation()
     if not VAE_EVAL_METRICS:
         raise HTTPException(status_code=503, detail="VAE live evaluation unavailable (dataset missing).")
     api_cache.set("eval_vae", VAE_EVAL_METRICS, ttl=600.0)
@@ -1065,9 +1101,10 @@ def get_ae_evaluation():
     cached = api_cache.get("eval_ae")
     if cached is not None:
         return cached
-    if not AE_EVAL_METRICS:
-        _use_model("ae")
-        compute_ae_evaluation()
+    with _MODEL_LOCK:
+        if not AE_EVAL_METRICS:
+            _use_model("ae")
+            compute_ae_evaluation()
     if not AE_EVAL_METRICS:
         raise HTTPException(status_code=503, detail="AE live evaluation unavailable (dataset missing).")
     api_cache.set("eval_ae", AE_EVAL_METRICS, ttl=600.0)
@@ -1082,9 +1119,10 @@ def get_classifier_evaluation():
     cached = api_cache.get("eval_classifier")
     if cached is not None:
         return cached
-    if not CLASSIFIER_EVAL_METRICS:
-        _use_model("transformer")
-        compute_classifier_evaluation()
+    with _MODEL_LOCK:
+        if not CLASSIFIER_EVAL_METRICS:
+            _use_model("transformer")
+            compute_classifier_evaluation()
     if not CLASSIFIER_EVAL_METRICS:
         raise HTTPException(status_code=503, detail="Classifier live evaluation unavailable (dataset missing).")
     api_cache.set("eval_classifier", CLASSIFIER_EVAL_METRICS, ttl=600.0)
@@ -1099,9 +1137,10 @@ def get_gan_evaluation():
     cached = api_cache.get("eval_gan")
     if cached is not None:
         return cached
-    if not GAN_EVAL_METRICS:
-        _use_model("gan")
-        compute_gan_evaluation()
+    with _MODEL_LOCK:
+        if not GAN_EVAL_METRICS:
+            _use_model("gan")
+            compute_gan_evaluation()
     if not GAN_EVAL_METRICS:
         raise HTTPException(status_code=503, detail="GAN live evaluation unavailable.")
     api_cache.set("eval_gan", GAN_EVAL_METRICS, ttl=600.0)
@@ -1116,9 +1155,10 @@ def get_gpt_evaluation():
     cached = api_cache.get("eval_gpt")
     if cached is not None:
         return cached
-    if not GPT_EVAL_METRICS:
-        _use_model("gpt")
-        compute_gpt_evaluation()
+    with _MODEL_LOCK:
+        if not GPT_EVAL_METRICS:
+            _use_model("gpt")
+            compute_gpt_evaluation()
     if not GPT_EVAL_METRICS:
         raise HTTPException(status_code=503, detail="MiniGPT live evaluation unavailable (corpus missing).")
     api_cache.set("eval_gpt", GPT_EVAL_METRICS, ttl=600.0)
@@ -1831,52 +1871,65 @@ def _sample_diffusion_candidates(
         _use_model("diffusion")
         candidates = []
         base_seed = rng.randint(1000, 999999)
-        batch_n = 3 if LOW_MEMORY_MODE else 4
+        batch_n = 2 if LOW_MEMORY_MODE else 4
         candidate_seeds = [base_seed + i for i in range(batch_n)]
 
-        # Always use frozen 30-class ResNet-18 guidance when available (temporarily loading in low-memory mode).
-        temp_guide = None
+        # In standard mode, pair diffusion with ResNet-18 guidance; in LOW_MEMORY_MODE
+        # (512 MB container budget), avoid holding ResNet-18 + autograd graph in RAM
+        # alongside the diffusion U-Net and instead sample sequentially and score via probe.
         guide_net = None
-        if trans_loaded:
-            if transformer is not None:
-                guide_net = transformer
-            else:
-                temp_guide = UrbanClassifier(num_classes=ACTIVE_NUM_CLASSES, pretrained=False).to(device)
-                if load_model_if_exists(temp_guide, _CLASSIFIER_CHECKPOINT):
-                    guide_net = temp_guide
-                else:
-                    temp_guide = None
-            if guide_net is not None:
-                guide_net.eval()
-
-        noise_bank = []
-        for seed in candidate_seeds:
-            g = torch.Generator(device="cpu").manual_seed(seed)
-            noise_bank.append(torch.randn((1, 3, 128, 128), generator=g))
-        init_noise = torch.cat(noise_bank, dim=0).to(device)
+        if not LOW_MEMORY_MODE and trans_loaded and transformer is not None:
+            guide_net = transformer
+            guide_net.eval()
 
         diffusion_unet.eval()
-        c_batch = c_tensor.expand(batch_n).to(device)
-        init_batch = init_image.expand(batch_n, -1, -1, -1).to(device) if init_image is not None else None
+        if LOW_MEMORY_MODE:
+            c_single = c_tensor[:1].to(device)
+            init_single = init_image[:1].to(device) if init_image is not None else None
+            raw_list = []
+            for seed in candidate_seeds:
+                g = torch.Generator(device="cpu").manual_seed(seed)
+                init_noise_1 = torch.randn((1, 3, 128, 128), generator=g).to(device)
+                with torch.no_grad(), torch.amp.autocast(device.type, enabled=False):
+                    torch.manual_seed(seed)
+                    sample_1 = diffusion_model.ddim_sample(
+                        (1, 3, 128, 128),
+                        c_single,
+                        steps=steps,
+                        eta=eta,
+                        classifier=None,
+                        classifier_guidance_scale=0.0,
+                        init_image=init_single,
+                        strength=strength if init_single is not None else 1.0,
+                        init_noise=init_noise_1,
+                    ).float().detach().cpu()
+                raw_list.append(sample_1)
+                del init_noise_1
+            raw_batch = torch.cat(raw_list, dim=0)
+            del raw_list
+        else:
+            noise_bank = []
+            for seed in candidate_seeds:
+                g = torch.Generator(device="cpu").manual_seed(seed)
+                noise_bank.append(torch.randn((1, 3, 128, 128), generator=g))
+            init_noise = torch.cat(noise_bank, dim=0).to(device)
 
-        with torch.no_grad(), torch.amp.autocast(device.type, enabled=False):
-            torch.manual_seed(base_seed)
-            raw_batch = diffusion_model.ddim_sample(
-                (batch_n, 3, 128, 128),
-                c_batch,
-                steps=steps,
-                eta=eta,
-                classifier=guide_net,
-                classifier_guidance_scale=0.025 if guide_net is not None else 0.0,
-                init_image=init_batch,
-                strength=strength if init_batch is not None else 1.0,
-                init_noise=init_noise,
-            ).float().detach().cpu()
+            c_batch = c_tensor.expand(batch_n).to(device)
+            init_batch = init_image.expand(batch_n, -1, -1, -1).to(device) if init_image is not None else None
 
-        if temp_guide is not None:
-            del temp_guide
-            guide_net = None
-            gc.collect()
+            with torch.no_grad(), torch.amp.autocast(device.type, enabled=False):
+                torch.manual_seed(base_seed)
+                raw_batch = diffusion_model.ddim_sample(
+                    (batch_n, 3, 128, 128),
+                    c_batch,
+                    steps=steps,
+                    eta=eta,
+                    classifier=guide_net,
+                    classifier_guidance_scale=0.025 if guide_net is not None else 0.0,
+                    init_image=init_batch,
+                    strength=strength if init_batch is not None else 1.0,
+                    init_noise=init_noise,
+                ).float().detach().cpu()
 
         if polish_dae and ae_loaded:
             _use_model("ae")
@@ -1957,10 +2010,11 @@ async def infer_diffusion(request: Request, file: UploadFile | None = File(None)
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
     active_mode = "sdedit" if init_tensor is not None else "noise"
     polish_note = " + U-Net DAE cleanup" if (polish_dae and ae_loaded) else ""
+    probe_note = "ResNet-18 verified" if LOW_MEMORY_MODE else "ResNet-18 guided"
     cond_desc = (
-        f"SDEdit img2img (strength={strength:.2f}) + ResNet-18 guided DDIM-{steps}{polish_note}"
+        f"SDEdit img2img (strength={strength:.2f}) + {probe_note} DDIM-{steps}{polish_note}"
         if active_mode == "sdedit"
-        else f"Class-conditional ResNet-18 guided DDIM-{steps} from Gaussian noise{polish_note}"
+        else f"Class-conditional {probe_note} DDIM-{steps} from Gaussian noise{polish_note}"
     )
     return {
         "image": f"data:image/jpeg;base64,{b64}",

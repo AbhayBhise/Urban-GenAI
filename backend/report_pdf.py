@@ -7,20 +7,25 @@ overlapping or being clipped in the exported A4 report.
 
 from __future__ import annotations
 
+import gc
 import io
 import textwrap
 from datetime import datetime, timezone
 from typing import Tuple
 
-import matplotlib
-
-matplotlib.use("Agg")
-from matplotlib.backends.backend_pdf import FigureCanvasPdf, PdfPages
-from matplotlib.figure import Figure
-from matplotlib.lines import Line2D
-from matplotlib.patches import Rectangle
-
 from sustainability import SustainabilityReport
+
+
+def _load_matplotlib():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from matplotlib.backends.backend_pdf import FigureCanvasPdf, PdfPages
+    from matplotlib.figure import Figure
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Rectangle
+
+    return FigureCanvasPdf, PdfPages, Figure, Line2D, Rectangle
 
 PAGE_SIZE = (8.27, 11.69)
 LEFT, RIGHT, TOP = 0.075, 0.925, 0.915
@@ -33,6 +38,7 @@ def _wrap(value: object, width: int = 100) -> str:
 
 
 def _new_page(title: str, subtitle: str = ""):
+    FigureCanvasPdf, _, Figure, Line2D, _ = _load_matplotlib()
     fig = Figure(figsize=PAGE_SIZE, facecolor="white")
     FigureCanvasPdf(fig)
     fig.text(LEFT, 0.955, "URBANGEN AI", fontsize=9, color=TEAL, weight="bold")
@@ -44,11 +50,13 @@ def _new_page(title: str, subtitle: str = ""):
     return fig, TOP
 
 
-def _finish_page(pdf: PdfPages, fig: Figure, page_number: int):
+def _finish_page(pdf, fig, page_number: int):
+    _, _, _, Line2D, _ = _load_matplotlib()
     fig.add_artist(Line2D([LEFT, RIGHT], [0.052, 0.052], color=BORDER, linewidth=0.6))
     fig.text(LEFT, 0.032, "UrbanGen AI | Advisory planning analysis", fontsize=7, color=MUTED)
     fig.text(RIGHT, 0.032, f"Page {page_number}", fontsize=7, color=MUTED, ha="right")
     pdf.savefig(fig, bbox_inches="tight", pad_inches=0.08)
+    fig.clear()
 
 
 def _heading(fig, y: float, title: str, color: str = TEAL) -> float:
@@ -70,6 +78,7 @@ def _label_value(fig, y: float, label: str, value: object, x_value: float = 0.34
 
 
 def _metric_card(fig, x: float, y: float, w: float, h: float, label: str, value: str, note: str = ""):
+    _, _, _, _, Rectangle = _load_matplotlib()
     fig.add_artist(Rectangle((x, y - h), w, h, facecolor=LIGHT, edgecolor=BORDER, linewidth=0.7))
     fig.text(x + 0.014, y - 0.022, label.upper(), fontsize=7, color=MUTED, weight="bold", va="top")
     fig.text(x + 0.014, y - 0.052, value, fontsize=13, color=TEAL, weight="bold", va="top")
@@ -77,7 +86,8 @@ def _metric_card(fig, x: float, y: float, w: float, h: float, label: str, value:
         fig.text(x + 0.014, y - 0.082, _wrap(note, 28), fontsize=6.8, color=TEXT, va="top", linespacing=1.15)
 
 
-def _decision_page(pdf: PdfPages, report: SustainabilityReport, page_number: int, start: int) -> Tuple[int, int]:
+def _decision_page(pdf, report: SustainabilityReport, page_number: int, start: int) -> Tuple[int, int]:
+    _, _, _, _, Rectangle = _load_matplotlib()
     fig, y = _new_page("Decision provenance", "Evidence, scientific basis, selected intervention, and trade-off for each planning criterion")
     index = start
     while index < len(report.decision_basis):
@@ -106,6 +116,7 @@ def _decision_page(pdf: PdfPages, report: SustainabilityReport, page_number: int
 
 def build_sustainability_pdf_bytes(report: SustainabilityReport, total_area_ha: float, population: int) -> bytes:
     """Render the complete SustainabilityReport as a formal, non-overlapping PDF."""
+    _, PdfPages, _, _, Rectangle = _load_matplotlib()
     buf = io.BytesIO()
     page_number = 1
     with PdfPages(buf) as pdf:
@@ -219,4 +230,7 @@ def build_sustainability_pdf_bytes(report: SustainabilityReport, total_area_ha: 
         _finish_page(pdf, fig, page_number)
 
     buf.seek(0)
-    return buf.getvalue()
+    data = buf.getvalue()
+    buf.close()
+    gc.collect()
+    return data
