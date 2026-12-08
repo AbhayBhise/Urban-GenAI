@@ -1943,7 +1943,9 @@ def _sample_diffusion_candidates(
         _use_model("diffusion")
         candidates = []
         base_seed = rng.randint(1000, 999999)
-        batch_n = 2 if LOW_MEMORY_MODE else 4
+        batch_n = 1 if LOW_MEMORY_MODE else 4
+        if LOW_MEMORY_MODE:
+            steps = min(int(steps), 40)
         candidate_seeds = [base_seed + i for i in range(batch_n)]
 
         # Use frozen 30-class ResNet-18 guidance in both modes. In LOW_MEMORY_MODE,

@@ -76,9 +76,12 @@ export function b64ToBlob(b64Data: string, contentType = 'image/jpeg'): Blob {
 }
 
 export async function apiFetch(path: string, options: ApiFetchOptions = {}): Promise<Response> {
+  const isHeavyPost =
+    (options.method || 'GET').toUpperCase() === 'POST' &&
+    (options.timeoutMs !== undefined ? options.timeoutMs >= 60000 : false);
   const {
     timeoutMs = 25000,
-    retries = 2,
+    retries = isHeavyPost ? 0 : 2,
     retryDelayMs = 400,
     ...fetchInit
   } = options;
@@ -148,6 +151,12 @@ export async function apiFetch(path: string, options: ApiFetchOptions = {}): Pro
         const delay = retryDelayMs * Math.pow(2, attempt - 1) + jitter;
         await sleep(delay);
         continue;
+      }
+
+      if (err?.name === 'AbortError') {
+        throw new Error(
+          `Request timed out after ${Math.round(timeoutMs / 1000)}s waiting for backend response. If Render is cold-starting or running diffusion, retry or lower DDIM steps (15–25).`
+        );
       }
 
       throw err;

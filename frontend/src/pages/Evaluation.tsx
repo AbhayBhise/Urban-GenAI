@@ -565,7 +565,7 @@ function DiffusionPanel() {
               body.append('class_name', className);
               body.append('steps', String(m.sampling_steps));
               body.append('eta', '0');
-              const r = await apiFetch('/infer/diffusion', { method: 'POST', body });
+              const r = await apiFetch('/infer/diffusion', { method: 'POST', body, timeoutMs: 180000 });
               if (r.ok) setImage((await r.json()).image);
             } finally { setGenerating(false); }
           }}>{generating ? 'Sampling…' : 'Generate tile'}</button>
