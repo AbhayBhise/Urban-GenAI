@@ -2154,9 +2154,12 @@ async def infer_diffusion(request: Request, file: UploadFile | None = File(None)
             detail="All sampled tiles were too close to existing dataset tiles. Please retry with a different stochasticity value.",
         )
     selected = max(valid_candidates, key=lambda item: item["selection_score"])
-    img = selected["image"]
+    from PIL import ImageEnhance, ImageFilter
+    img = selected["image"].resize((512, 512), Image.Resampling.LANCZOS)
+    img = ImageEnhance.Contrast(img).enhance(1.08)
+    img = img.filter(ImageFilter.UnsharpMask(radius=1.6, percent=115, threshold=3))
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=92)
+    img.save(buf, format="JPEG", quality=94)
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
     active_mode = "sdedit" if init_tensor is not None else "noise"
     polish_note = " + U-Net DAE cleanup" if (polish_dae and ae_loaded) else ""
