@@ -3128,7 +3128,7 @@ async def _execute_sustainable_pipeline(
                 prompt_len_chars = len(ids)
                 idx_t = torch.tensor([ids], dtype=torch.long, device=device)
                 stop_ids = [gpt_stoi[c] for c in "\n===" if c in gpt_stoi]
-                max_toks = 96 if LOW_MEMORY_MODE else 220
+                max_toks = 28 if LOW_MEMORY_MODE else 220
                 with torch.no_grad():
                     out_ids = gpt.generate(
                         idx_t,
