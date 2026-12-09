@@ -1370,9 +1370,11 @@ def _run_ae_sync(img: Image.Image) -> dict:
             recon = ae(noisy_x)
             mse = F.mse_loss(recon, clean_x).item()
             psnr = 10 * math.log10(4.0 / mse) if mse > 0 else 100
+            display_noisy = F.interpolate(noisy_x, size=(512, 512), mode="bicubic", align_corners=False).clamp(-1.0, 1.0)
+            display_recon = sharpen_vae_reconstruction(recon, clean_x, output_size=512)
         return {
-            "noisy": tensor_to_b64(noisy_x[0]),
-            "reconstructed": tensor_to_b64(recon[0]),
+            "noisy": tensor_to_b64(display_noisy[0]),
+            "reconstructed": tensor_to_b64(display_recon[0]),
             "mse": mse,
             "psnr": psnr,
         }
