@@ -26,12 +26,32 @@ export class LazyErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('LazyErrorBoundary caught an error in dynamic view:', error, errorInfo);
+    const isChunkError =
+      error?.message?.includes('fetch dynamically imported module') ||
+      error?.message?.includes('Loading chunk') ||
+      error?.name === 'ChunkLoadError';
+    if (isChunkError && typeof window !== 'undefined') {
+      try {
+        const lastReload = Number(sessionStorage.getItem('urbangen_chunk_reload_ts') || '0');
+        if (Date.now() - lastReload > 15000) {
+          sessionStorage.setItem('urbangen_chunk_reload_ts', String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      } catch {}
+    }
     this.setState({ error, errorInfo });
   }
 
   private handleRetry = () => {
-    // If it's a dynamic module import error (common after redeployments or network drops),
-    // a quick reload or state reset resolves the stale asset cache.
+    const isChunkError =
+      this.state.error?.message?.includes('fetch dynamically imported module') ||
+      this.state.error?.message?.includes('Loading chunk') ||
+      this.state.error?.name === 'ChunkLoadError';
+    if (isChunkError && typeof window !== 'undefined') {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null, errorInfo: null });
     if (this.props.onReset) {
       this.props.onReset();
