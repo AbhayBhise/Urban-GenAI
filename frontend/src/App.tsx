@@ -1025,7 +1025,7 @@ export default function App() {
           <div className="card">
             <div className="card-title">Scenario Urbanization Projection</div>
             <p style={{ color: 'var(--muted)', fontSize: '0.85rem', lineHeight: 1.5, marginBottom: '15px' }}>
-              Steers the parcel’s <code>64×8×8</code> Spatial β-VAE latent code toward urban land use, refines crisp geometry via DDPM SDEdit + U-Net DAE, and maps Solar PV houses, Cool-Roof blocks, Tree Canopies, and Permeable Streets.
+              Steers the parcel’s <code>64×8×8</code> Spatial β-VAE latent code toward urban land use using pure β-VAE decoding, and maps Solar PV houses, Cool-Roof blocks, Tree Canopies, and Permeable Streets.
             </p>
             <div style={{ marginBottom: '15px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '0.85rem' }}>
@@ -1077,7 +1077,7 @@ export default function App() {
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   {[
                     { id: 'masterplan' as const, label: 'Buildings & Trees Overlay' },
-                    { id: 'terrain' as const, label: 'DDPM + DAE Terrain' },
+                    { id: 'terrain' as const, label: 'VAE Steered Terrain' },
                     ...(urbanizeMeta?.vae_blueprint ? [{ id: 'vae' as const, label: 'Raw VAE Blueprint' }] : []),
                   ].map((tab) => (
                     <button
@@ -1138,7 +1138,7 @@ export default function App() {
         <div className="card" style={{ marginBottom: '30px' }}>
           <div className="card-title">Synthesize Novel Tile from VAE Prior (Zero Dataset Images)</div>
           <p style={{ color: 'var(--muted)', fontSize: '0.85rem', lineHeight: 1.5, marginBottom: '15px' }}>
-            Samples Gaussian noise <code>z ~ N(0, I)</code> inside the Spatial β-VAE (<code>skips=None</code>, zero dataset pixels) to generate an unseen macro land-cover layout, refines streets, roofs, and canopy via 24-step deterministic DDIM SDEdit + ResNet-18 guidance, and removes residual grain with the U-Net Denoising Autoencoder.
+            Samples Gaussian noise <code>z ~ N(0, I)</code> inside the Spatial β-VAE (<code>skips=None</code>, zero dataset pixels), evaluates 4 prior candidates, and decodes the highest-detail macro land-cover layout using only the Spatial β-VAE decoder.
           </p>
           <button
             className="btn"
@@ -1148,7 +1148,7 @@ export default function App() {
           >
             {randomGenLoading ? (
               <span style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
-                <Loader2 size={16} className="animate-spin" /> Synthesizing VAE + DDPM + DAE...
+                <Loader2 size={16} className="animate-spin" /> Synthesizing via Spatial β-VAE...
               </span>
             ) : (
               'Synthesize Crisp Novel Tile'

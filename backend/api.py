@@ -1602,82 +1602,37 @@ def _run_vae_urbanize_sync(img: Image.Image, alpha: float) -> dict:
         _use_model("vae")
         src_x = vae_transform(img).unsqueeze(0).to(device)
         delta_z = _get_vae_urban_direction()
-        if delta_z is None:
-            raise HTTPException(status_code=503, detail="AID dataset unavailable to compute VAE urbanization direction.")
 
         with torch.no_grad():
             mu0, logvar0, skips0 = vae.encode_with_skips(src_x)
             std0 = torch.exp(0.5 * logvar0).clamp(min=0.02, max=0.25)
-            z_urban = mu0 + (2.2 * alpha) * delta_z + (0.08 * alpha) * std0 * torch.randn_like(mu0)
-            skip_scale = max(0.40, 1.0 - 0.35 * alpha)
+            if delta_z is not None:
+                z_urban = mu0 + (2.2 * alpha) * delta_z + (0.08 * alpha) * std0 * torch.randn_like(mu0)
+                delta_l2 = round(float(delta_z.norm().item()), 4)
+            else:
+                # Fallback structural latent shift when AID_ROOT is not mounted (e.g. Render)
+                z_urban = mu0 * (1.0 + 0.35 * alpha) + (0.18 * alpha) * std0 * torch.randn_like(mu0)
+                delta_l2 = round(float((z_urban - mu0).norm().item()), 4)
+
+            skip_scale = max(0.55, 1.0 - 0.25 * alpha)
             steered_skips = tuple(s * skip_scale for s in skips0)
             decoded_vae = vae.decode(z_urban, steered_skips)
-            vae_blueprint_b64 = tensor_to_b64(enhance_generated_urban_image(decoded_vae, target=None)[0])
+            vae_blueprint_b64 = tensor_to_b64(enhance_generated_urban_image(decoded_vae, target=None, strength=1.1)[0])
+            display = enhance_generated_urban_image(decoded_vae, target=src_x, strength=0.65)
 
-        z_urban_cpu = z_urban.detach().cpu()
-        decoded_vae_cpu = decoded_vae.detach().cpu()
-        delta_l2 = round(float(delta_z.norm().item()), 4)
-
-        detected_class = "BareLand"
-        if trans_loaded:
-            _use_model("transformer")
-            with torch.no_grad():
-                in_cls = transformer_transform(img).unsqueeze(0).to(device)
-                top_i = int(transformer(in_cls)[0].argmax().item())
-                detected_class = AID_CLASSES[top_i]
-
-        profile = _derive_site_profile_from_aid(detected_class)
-        target_class = "MediumResidential" if (alpha >= 0.45 and "MediumResidential" in AID_CLASSES) else profile["recommended_target_class"]
-        target_idx = AID_CLASSES.index(target_class) if target_class in AID_CLASSES else 0
-
-        predicted_class = target_class
-        predicted_conf = None
-        if refresh_diffusion_checkpoint():
-            _use_model("diffusion")
-            sdedit_anchor = (0.62 * src_x.detach().cpu().to(device) + 0.38 * decoded_vae_cpu.to(device)).clamp(-1.0, 1.0)
-            guide_net = transformer if (not LOW_MEMORY_MODE and transformer is not None) else None
-            c_target = torch.tensor([target_idx], device=device, dtype=torch.long)
-            sdedit_strength = max(0.52, min(0.84, 0.38 + 0.30 * alpha))
-            with torch.random.fork_rng(devices=[0] if device.type == "cuda" else []):
-                torch.manual_seed(42 + int(alpha * 100))
-                with torch.amp.autocast(device.type, enabled=False):
-                    refined = diffusion_model.ddim_sample(
-                        (1, 3, 128, 128),
-                        c_target,
-                        steps=26,
-                        eta=0.0,
-                        classifier=guide_net,
-                        classifier_guidance_scale=0.014 if guide_net is not None else 0.0,
-                        init_image=sdedit_anchor,
-                        strength=sdedit_strength,
-                    ).float()
-            if ae_loaded:
-                _use_model("ae")
-                with torch.no_grad():
-                    ae_clean = ae(refined)
-                    refined = (0.50 * ae_clean + 0.50 * refined).clamp(-1.0, 1.0)
-
-            masterplan_grid, masterplan_counts = _build_masterplan_grid(refined, z_urban_cpu.to(device), profile)
-            if trans_loaded:
-                if LOW_MEMORY_MODE:
-                    _use_model("transformer")
-                scored = score_diffusion_candidate(refined, target_idx)
-                predicted_class = scored["verified_class_name"]
-                predicted_conf = round(float(scored["verified_class_confidence"]) * 100.0, 1)
-            display = enhance_generated_urban_image(refined, target=None)
-        else:
-            masterplan_grid, masterplan_counts = _build_masterplan_grid(decoded_vae_cpu.to(device), z_urban_cpu.to(device), profile)
-            display = enhance_generated_urban_image(decoded_vae_cpu.to(device), target=None)
+        target_class = "MediumResidential" if alpha >= 0.45 else "Park"
+        profile = _derive_site_profile_from_aid(target_class)
+        masterplan_grid, masterplan_counts = _build_masterplan_grid(decoded_vae, z_urban, profile)
 
     return {
         "urbanized": tensor_to_b64(display[0]),
         "vae_blueprint": vae_blueprint_b64,
         "alpha": alpha,
-        "method": "spatial_vae_latent_semantic_arithmetic",
+        "method": "spatial_vae_only_latent_steering",
         "delta_z_l2": delta_l2,
         "target_class": target_class,
-        "predicted_class": predicted_class,
-        "predicted_confidence": predicted_conf,
+        "predicted_class": target_class,
+        "predicted_confidence": None,
         "masterplan_grid": masterplan_grid,
         "masterplan_counts": masterplan_counts,
     }
@@ -1695,70 +1650,38 @@ async def infer_vae_urbanize(request: Request, file: UploadFile = File(...), alp
 
 
 def _run_vae_random_sync() -> dict:
-    import random
-    if not refresh_diffusion_checkpoint():
-        raise HTTPException(
-            status_code=503,
-            detail="Conditional DDPM checkpoint is unavailable; random scenario synthesis cannot be completed.",
-        )
     with _MODEL_LOCK:
         _use_model("vae")
         with torch.no_grad():
-            z_prior = torch.randn(1, VAE_LATENT_CHANNELS, 8, 8, device=device) * 1.15
-            vae_macro = vae.decode(z_prior, skips=None)
+            # Sample 4 prior latents and pick the richest spatial structure
+            best_z = None
+            best_out = None
+            best_score = -1.0
+            for _ in range(4):
+                z_cand = torch.randn(1, VAE_LATENT_CHANNELS, 8, 8, device=device) * 1.15
+                out_cand = vae.decode(z_cand, skips=None)
+                score = float(out_cand.std().item())
+                if score > best_score:
+                    best_score = score
+                    best_z = z_cand
+                    best_out = out_cand
+            z_prior = best_z
+            vae_macro = best_out
             macro_up = F.interpolate(vae_macro, size=(512, 512), mode="bicubic", align_corners=False).clamp(-1.0, 1.0)
+            final_display = enhance_generated_urban_image(vae_macro, target=None, strength=1.2)
 
-        vae_macro_cpu = vae_macro.detach().cpu()
-        candidate_classes = ["MediumResidential", "Park", "DenseResidential", "Commercial", "Resort", "Farmland"]
-        valid_targets = [c for c in candidate_classes if c in AID_CLASSES]
-        target_class = random.choice(valid_targets) if valid_targets else AID_CLASSES[0]
-        target_idx = AID_CLASSES.index(target_class)
-
-        _use_model("diffusion")
-        guidance_clf = transformer if (trans_loaded and not LOW_MEMORY_MODE) else None
-        c_tensor = torch.tensor([target_idx], device=device, dtype=torch.long)
-        with torch.amp.autocast(device.type, enabled=False):
-            refined = diffusion_model.ddim_sample(
-                shape=(1, 3, 128, 128),
-                c=c_tensor,
-                steps=24,
-                eta=0.0,
-                classifier=guidance_clf,
-                classifier_guidance_scale=0.015 if guidance_clf is not None else 0.0,
-                init_image=vae_macro_cpu.to(device),
-                strength=0.86,
-            ).float()
-        if ae_loaded:
-            _use_model("ae")
-            with torch.no_grad():
-                ae_clean = ae(refined)
-                refined = (0.55 * ae_clean + 0.45 * refined).clamp(-1.0, 1.0)
-
-        predicted_class = target_class
-        predicted_conf = None
-        if trans_loaded:
-            _use_model("transformer")
-            with torch.no_grad():
-                logits = transformer(F.interpolate(refined, size=(224, 224), mode="bilinear", align_corners=False))
-                probs = F.softmax(logits, dim=1)[0]
-                top_p, top_i = probs.max(dim=0)
-                predicted_class = AID_CLASSES[top_i.item()]
-                predicted_conf = round(float(top_p.item() * 100.0), 1)
-
-        final_display = enhance_generated_urban_image(refined, target=None)
         return {
             "generated": tensor_to_b64(final_display[0]),
             "vae_macro": tensor_to_b64(macro_up[0]),
-            "sampling_method": "vae_prior_ddpm_dae_cascade",
-            "target_class": target_class,
-            "predicted_class": predicted_class,
-            "predicted_confidence": predicted_conf,
+            "sampling_method": "spatial_vae_prior_only",
+            "target_class": "PriorSample",
+            "predicted_class": "PriorSample",
+            "predicted_confidence": None,
             "z_mean": round(float(z_prior.mean().item()), 4),
             "z_std": round(float(z_prior.std().item()), 4),
             "note": (
-                "Stage 1 decoded pure Gaussian noise z ~ N(0, I) through Spatial β-VAE (skips=None, zero dataset images). "
-                "Stage 2 refined that macro composition via 24-step deterministic DDIM SDEdit + ResNet-18 guidance, and "
-                "Stage 3 denoised residual grain with U-Net DAE."
+                "Pure Spatial β-VAE synthesis: sampled Gaussian noise z ~ N(0, I) across 4 candidates "
+                "(skips=None, zero dataset images, no Diffusion/AE/Classifier) and selected the highest-detail layout."
             ),
         }
 
