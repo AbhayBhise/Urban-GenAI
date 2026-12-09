@@ -95,6 +95,12 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 async def global_unhandled_exception_handler(request: Request, exc: Exception):
     req_id = getattr(request.state, "request_id", None) or request.headers.get("X-Request-ID", "unknown")
     print(f"[ERROR] Unhandled exception on {request.method} {request.url.path} (Request ID: {req_id}): {exc}")
+    headers = {}
+    origin = request.headers.get("origin")
+    if origin and ("*" in ALLOWED_ORIGINS or origin in ALLOWED_ORIGINS):
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+        headers["Vary"] = "Origin"
     return Response(
         status_code=500,
         content=json.dumps({
@@ -102,7 +108,8 @@ async def global_unhandled_exception_handler(request: Request, exc: Exception):
             "message": "An unexpected error occurred while processing your request.",
             "request_id": req_id
         }),
-        media_type="application/json"
+        media_type="application/json",
+        headers=headers,
     )
 
 app.add_middleware(SlowAPIMiddleware)
@@ -3100,7 +3107,6 @@ async def _execute_sustainable_pipeline(
         solar_rooftop_adoption_ratio=solar_rooftop_adoption_ratio,
         permeable_pavement_ratio=permeable_pavement_ratio,
         rainwater_harvesting_ratio=rainwater_harvesting_ratio,
-        target_scenario_class=target_scenario_class,
     )
     default_target = plan_payload["zoning_and_engineering_envelope"]["target_counterfactual_class"]
     requested_target = (target_scenario_class or "").strip()
