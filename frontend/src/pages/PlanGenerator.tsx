@@ -95,7 +95,9 @@ export default function PlanGenerator() {
 
   const [sReport, setSReport] = useState<FullSustainabilityReport | null>(null);
   const [sLoading, setSLoading] = useState(false);
+  const [evalProgress, setEvalProgress] = useState(0);
   const [sError, setSError] = useState<string | null>(null);
+  const sliderDebounceRef = useRef<number | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [liveAudit, setLiveAudit] = useState<LiveAIAudit | null>(null);
   const [auditLoading, setAuditLoading] = useState(false);
@@ -189,7 +191,11 @@ export default function PlanGenerator() {
   ) => {
     const seq = ++evalSeqRef.current;
     setSLoading(true);
+    setEvalProgress(12);
     setSError(null);
+    const progTimer = window.setInterval(() => {
+      setEvalProgress((p) => (p < 88 ? Math.min(88, p + 9) : p));
+    }, 140);
     const activeAudit = auditOverride !== undefined ? auditOverride : liveAudit;
     try {
       const payload = {
@@ -223,12 +229,24 @@ export default function PlanGenerator() {
         return;
       }
       const data: FullSustainabilityReport = await res.json();
-      if (seq === evalSeqRef.current) setSReport(data);
+      if (seq === evalSeqRef.current) {
+        setEvalProgress(100);
+        setSReport(data);
+      }
     } catch (e: any) {
       if (seq === evalSeqRef.current) setSError(String(e));
     } finally {
+      window.clearInterval(progTimer);
       if (seq === evalSeqRef.current) setSLoading(false);
     }
+  };
+
+  const scheduleSliderEvaluate = (overrides: Partial<Record<string, number>>) => {
+    if (baselineInvalid) return;
+    if (sliderDebounceRef.current) window.clearTimeout(sliderDebounceRef.current);
+    sliderDebounceRef.current = window.setTimeout(() => {
+      evaluatePlan(undefined, overrides);
+    }, 220);
   };
 
   const loadPuneSpatialWard = async (wardId: string) => {
@@ -1234,7 +1252,11 @@ export default function PlanGenerator() {
                     max={0.25}
                     step={0.01}
                     value={greenAddition}
-                    onChange={(e) => setGreenAddition(parseFloat(e.target.value))}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      setGreenAddition(v);
+                      scheduleSliderEvaluate({ target_green_expansion_ratio: v });
+                    }}
                     style={{ width: '100%' }}
                   />
                 </div>
@@ -1255,7 +1277,11 @@ export default function PlanGenerator() {
                     max={1.0}
                     step={0.05}
                     value={coolRoofRatio}
-                    onChange={(e) => setCoolRoofRatio(parseFloat(e.target.value))}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      setCoolRoofRatio(v);
+                      scheduleSliderEvaluate({ cool_roof_adoption_ratio: v });
+                    }}
                     style={{ width: '100%' }}
                   />
                 </div>
@@ -1276,7 +1302,11 @@ export default function PlanGenerator() {
                     max={1.0}
                     step={0.05}
                     value={solarRoofRatio}
-                    onChange={(e) => setSolarRoofRatio(parseFloat(e.target.value))}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      setSolarRoofRatio(v);
+                      scheduleSliderEvaluate({ solar_rooftop_adoption_ratio: v });
+                    }}
                     style={{ width: '100%' }}
                   />
                 </div>
@@ -1297,7 +1327,11 @@ export default function PlanGenerator() {
                     max={1.0}
                     step={0.05}
                     value={permeablePavementRatio}
-                    onChange={(e) => setPermeablePavementRatio(parseFloat(e.target.value))}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      setPermeablePavementRatio(v);
+                      scheduleSliderEvaluate({ permeable_pavement_ratio: v });
+                    }}
                     style={{ width: '100%' }}
                   />
                 </div>
@@ -1318,7 +1352,11 @@ export default function PlanGenerator() {
                     max={1.0}
                     step={0.05}
                     value={rainwaterRatio}
-                    onChange={(e) => setRainwaterRatio(parseFloat(e.target.value))}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      setRainwaterRatio(v);
+                      scheduleSliderEvaluate({ rainwater_harvesting_ratio: v });
+                    }}
                     style={{ width: '100%' }}
                   />
                 </div>
@@ -1342,8 +1380,19 @@ export default function PlanGenerator() {
                     gap: 8,
                   }}
                 >
-                  {sLoading ? 'Computing Environmental Models…' : 'Compute Sustainability Assessment'}
+                  {sLoading ? `Computing Environmental Models… ${evalProgress}%` : 'Compute Sustainability Assessment'}
                 </button>
+                {sLoading && (
+                  <div style={{ marginTop: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--muted)', marginBottom: 4 }}>
+                      <span>Running TR-55 Stormwater, PVWatts Solar &amp; Oke UHI physics…</span>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--accent-green)' }}>{evalProgress}%</span>
+                    </div>
+                    <div style={{ width: '100%', height: 6, borderRadius: 999, background: 'var(--border)', overflow: 'hidden' }}>
+                      <div style={{ width: `${evalProgress}%`, height: '100%', background: 'var(--accent-green)', transition: 'width 140ms ease' }} />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>

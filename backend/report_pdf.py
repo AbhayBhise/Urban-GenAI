@@ -28,7 +28,7 @@ def _load_matplotlib():
     return FigureCanvasPdf, PdfPages, Figure, Line2D, Rectangle
 
 PAGE_SIZE = (8.27, 11.69)
-LEFT, RIGHT, TOP = 0.075, 0.925, 0.915
+LEFT, RIGHT, TOP = 0.075, 0.925, 0.862
 TEXT, MUTED, TEAL, BLUE = "#1f2937", "#64748b", "#0f766e", "#1d4ed8"
 LIGHT, BORDER = "#f1f5f9", "#cbd5e1"
 
@@ -81,7 +81,7 @@ def _metric_card(fig, x: float, y: float, w: float, h: float, label: str, value:
     _, _, _, _, Rectangle = _load_matplotlib()
     fig.add_artist(Rectangle((x, y - h), w, h, facecolor=LIGHT, edgecolor=BORDER, linewidth=0.7))
     fig.text(x + 0.014, y - 0.022, label.upper(), fontsize=7, color=MUTED, weight="bold", va="top")
-    fig.text(x + 0.014, y - 0.052, value, fontsize=13, color=TEAL, weight="bold", va="top")
+    fig.text(x + 0.014, y - 0.052, value, fontsize=11.2, color=TEAL, weight="bold", va="top")
     if note:
         fig.text(x + 0.014, y - 0.082, _wrap(note, 28), fontsize=6.8, color=TEXT, va="top", linespacing=1.15)
 
