@@ -106,7 +106,7 @@ interface RenderFace {
 
 interface HitObject {
   id: string;
-  kind: 'building' | 'solar_building' | 'tree' | 'added_tree' | 'bioswale' | 'rwh' | 'water' | 'anomaly';
+  kind: 'building' | 'solar_building' | 'tree' | 'added_tree' | 'bioswale' | 'rwh' | 'water' | 'anomaly' | 'road';
   title: string;
   subtitle: string;
   sx: number;
@@ -1056,9 +1056,119 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
       let extraTreesPlaced = 0;
       const floorBands: Array<{ a: Pt3; b: Pt3 }> = [];
       const roadLines: Array<{ a: Pt3; b: Pt3 }> = [];
+      const roadRow = Math.floor(N / 2);
+      const roadCol = Math.floor(N / 2);
+
+      // Systematically planned orthogonal collector roads, sidewalks & zebra crosswalks
+      const roadFill = isLight ? '#334155' : '#1e293b';
+      const sidewalkFill =
+        isSustainable && permeablePavementRatio > 0.1
+          ? isLight
+            ? '#64748b'
+            : '#3b5169'
+          : isLight
+            ? '#cbd5e1'
+            : '#475569';
+      const rwY0 = -0.5 + roadRow * cellStep;
+      const rwY1 = rwY0 + cellStep;
+      const rwX0 = -0.5 + roadCol * cellStep;
+      const rwX1 = rwX0 + cellStep;
+      const sw = cellStep * 0.15;
+
+      // East-West & North-South Collector Avenues
+      pushQuad(
+        { x: -0.5, y: rwY0, z: 0.0032 },
+        { x: 0.5, y: rwY0, z: 0.0032 },
+        { x: 0.5, y: rwY1, z: 0.0032 },
+        { x: -0.5, y: rwY1, z: 0.0032 },
+        roadFill,
+        1,
+        'rgba(15,23,42,0.35)',
+        0.5
+      );
+      pushQuad(
+        { x: rwX0, y: -0.5, z: 0.0033 },
+        { x: rwX1, y: -0.5, z: 0.0033 },
+        { x: rwX1, y: 0.5, z: 0.0033 },
+        { x: rwX0, y: 0.5, z: 0.0033 },
+        roadFill,
+        1,
+        'rgba(15,23,42,0.35)',
+        0.5
+      );
+      // Sidewalk / Permeable Shoulder strips along the avenues
+      for (const [sy0, sy1] of [
+        [rwY0 - sw, rwY0],
+        [rwY1, rwY1 + sw],
+      ]) {
+        pushQuad(
+          { x: -0.5, y: sy0, z: 0.0046 },
+          { x: 0.5, y: sy0, z: 0.0046 },
+          { x: 0.5, y: sy1, z: 0.0046 },
+          { x: -0.5, y: sy1, z: 0.0046 },
+          sidewalkFill,
+          1
+        );
+      }
+      for (const [sx0, sx1] of [
+        [rwX0 - sw, rwX0],
+        [rwX1, rwX1 + sw],
+      ]) {
+        pushQuad(
+          { x: sx0, y: -0.5, z: 0.0047 },
+          { x: sx1, y: -0.5, z: 0.0047 },
+          { x: sx1, y: 0.5, z: 0.0047 },
+          { x: sx0, y: 0.5, z: 0.0047 },
+          sidewalkFill,
+          1
+        );
+      }
+      // Zebra crosswalks at central intersection
+      const cwColor = isLight ? 'rgba(248,250,252,0.88)' : 'rgba(226,232,240,0.68)';
+      for (let k = 0; k < 4; k++) {
+        const t0 = 0.14 + k * 0.21;
+        const t1 = t0 + 0.1;
+        // West & East crosswalks
+        for (const cxArm of [rwX0 - cellStep * 0.22, rwX1 + cellStep * 0.08]) {
+          pushQuad(
+            { x: cxArm, y: rwY0 + cellStep * t0, z: 0.0052 },
+            { x: cxArm + cellStep * 0.14, y: rwY0 + cellStep * t0, z: 0.0052 },
+            { x: cxArm + cellStep * 0.14, y: rwY0 + cellStep * t1, z: 0.0052 },
+            { x: cxArm, y: rwY0 + cellStep * t1, z: 0.0052 },
+            cwColor,
+            1
+          );
+        }
+        // North & South crosswalks
+        for (const cyArm of [rwY0 - cellStep * 0.22, rwY1 + cellStep * 0.08]) {
+          pushQuad(
+            { x: rwX0 + cellStep * t0, y: cyArm, z: 0.0052 },
+            { x: rwX0 + cellStep * t1, y: cyArm, z: 0.0052 },
+            { x: rwX0 + cellStep * t1, y: cyArm + cellStep * 0.14, z: 0.0052 },
+            { x: rwX0 + cellStep * t0, y: cyArm + cellStep * 0.14, z: 0.0052 },
+            cwColor,
+            1
+          );
+        }
+      }
+      const intPt = { x: rwX0 + cellStep * 0.5, y: rwY0 + cellStep * 0.5, z: 0.005 };
+      const intScr = project(intPt);
+      nextHits.push({
+        id: 'planned-road-grid',
+        kind: 'road',
+        title: 'Planned Collector Avenue & Crosswalk Grid',
+        subtitle: `${isSustainable && permeablePavementRatio > 0.1 ? `Permeable shoulders (${(permeablePavementRatio * 100).toFixed(0)}%) · ` : ''}2-lane orthogonal street network`,
+        sx: intScr.x,
+        sy: intScr.y,
+        radius: 16,
+        depth: intScr.depth,
+        anchor3D: intPt,
+        accent: '#cbd5e1',
+      });
 
       for (let r = 0; r < N; r++) {
         for (let c = 0; c < N; c++) {
+          const isRoadCell = r === roadRow || c === roadCol;
           const cls = activeGrid.land_cover_grid[r][c];
           const weight = activeGrid.elevation_weights[r]?.[c] ?? 0.6;
           const x0 = -0.5 + c * cellStep;
@@ -1066,6 +1176,22 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
           const cxCell = x0 + cellStep * 0.5;
           const cyCell = y0 + cellStep * 0.5;
           const hRand = deterministicHash(r + 11, c + 17);
+
+          if (isRoadCell && cls !== 3) {
+            if (r === roadRow && c !== roadCol) {
+              roadLines.push({
+                a: { x: x0 + cellStep * 0.2, y: cyCell, z: 0.0055 },
+                b: { x: x0 + cellStep * 0.8, y: cyCell, z: 0.0055 },
+              });
+            }
+            if (c === roadCol && r !== roadRow) {
+              roadLines.push({
+                a: { x: cxCell, y: y0 + cellStep * 0.2, z: 0.0055 },
+                b: { x: cxCell, y: y0 + cellStep * 0.8, z: 0.0055 },
+              });
+            }
+            continue;
+          }
 
           if (cls === 3) {
             // Subtle water specular ripple highlight
@@ -2285,6 +2411,10 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
               <Trees size={13} style={{ color: '#16a34a' }} />
               Canopy ({((greenRatio + (scenarioState === 'sustainable' ? greenAdditionRatio : 0)) * 100).toFixed(0)}%
               {cellCounts ? ` · ${cellCounts.green} base cells` : ''})
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <span style={{ width: 10, height: 10, borderRadius: 2, background: '#334155', border: '1px dashed #e2e8f0', display: 'inline-block' }} />
+              Planned Roads &amp; Crosswalks
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <span style={{ width: 10, height: 10, borderRadius: 2, background: '#3a4f68', display: 'inline-block' }} />

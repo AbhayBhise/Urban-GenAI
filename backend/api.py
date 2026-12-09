@@ -2871,6 +2871,7 @@ async def _execute_sustainable_pipeline(
     solar_rooftop_adoption_ratio: float | None = None,
     permeable_pavement_ratio: float | None = None,
     rainwater_harvesting_ratio: float | None = None,
+    target_scenario_class: str | None = None,
 ) -> dict:
     """Core 6-model image-to-sustainable-plan & 3D Digital Twin orchestrator."""
     import numpy as np
@@ -2998,12 +2999,21 @@ async def _execute_sustainable_pipeline(
         solar_rooftop_adoption_ratio=solar_rooftop_adoption_ratio,
         permeable_pavement_ratio=permeable_pavement_ratio,
         rainwater_harvesting_ratio=rainwater_harvesting_ratio,
+        target_scenario_class=target_scenario_class,
     )
-    target_scenario = plan_payload["zoning_and_engineering_envelope"]["target_counterfactual_class"]
+    default_target = plan_payload["zoning_and_engineering_envelope"]["target_counterfactual_class"]
+    requested_target = (target_scenario_class or "").strip()
+    if requested_target and requested_target.lower() != "auto" and requested_target in AID_CLASSES:
+        target_scenario = requested_target
+        plan_payload["zoning_and_engineering_envelope"]["target_counterfactual_class"] = requested_target
+        target_source = "user_selected"
+    else:
+        target_scenario = default_target
+        target_source = "site_optimal"
     target_idx = AID_CLASSES.index(target_scenario) if target_scenario in AID_CLASSES else 0
 
     # 5. Stage 5: Counterfactual Sustainable Scenario Synthesis (cDCGAN &/or DDIM)
-    scenarios: dict = {"target_class": target_scenario}
+    scenarios: dict = {"target_class": target_scenario, "target_source": target_source}
     if mode in {"fast", "both"} and gan_loaded:
         def _run_gan_stage():
             with _MODEL_LOCK:
@@ -3210,8 +3220,8 @@ def _list_builtin_3d_samples() -> list[dict[str, str]]:
 
 @app.get("/3d/samples")
 def get_3d_samples():
-    """Return built-in satellite tiles available for immediate 3D Digital Twin synthesis."""
-    return {"samples": _list_builtin_3d_samples()}
+    """Return built-in satellite tiles and available target redevelopment classes."""
+    return {"samples": _list_builtin_3d_samples(), "target_classes": AID_CLASSES}
 
 
 @app.get("/3d/sample/{sample_name}")
@@ -3244,6 +3254,7 @@ async def infer_3d_digital_twin(
     solar_rooftop_adoption_ratio: float | None = Form(default=None),
     permeable_pavement_ratio: float | None = Form(default=None),
     rainwater_harvesting_ratio: float | None = Form(default=None),
+    target_scenario_class: str | None = Form(default=None),
 ):
     """
     Dedicated 3D Urban Digital Twin Inference Endpoint:
@@ -3275,6 +3286,7 @@ async def infer_3d_digital_twin(
         solar_rooftop_adoption_ratio=solar_rooftop_adoption_ratio,
         permeable_pavement_ratio=permeable_pavement_ratio,
         rainwater_harvesting_ratio=rainwater_harvesting_ratio,
+        target_scenario_class=target_scenario_class,
     )
 
 

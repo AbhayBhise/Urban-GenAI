@@ -40,14 +40,23 @@ function parseParcelFootprint(footprint?: string, areaM2 = 16384): { width: numb
   return { width: side, height: side };
 }
 
+const DEFAULT_AID_CLASSES = [
+  'Airport', 'BareLand', 'BaseballField', 'Beach', 'Bridge', 'Center', 'Church', 'Commercial',
+  'DenseResidential', 'Desert', 'Farmland', 'Forest', 'Industrial', 'Meadow', 'MediumResidential',
+  'Mountain', 'Park', 'Parking', 'Playground', 'Pond', 'Port', 'RailwayStation', 'Resort', 'River',
+  'School', 'SparseResidential', 'Square', 'Stadium', 'StorageTanks', 'Viaduct',
+];
+
 export default function DigitalTwin3D() {
   const [samples, setSamples] = useState<SampleItem[]>([]);
+  const [targetClasses, setTargetClasses] = useState<string[]>(DEFAULT_AID_CLASSES);
   const [selectedSample, setSelectedSample] = useState<string>('');
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [wardName, setWardName] = useState('Pune TOD 3D Digital Twin Parcel');
   const [gsd, setGsd] = useState(1.0);
   const [scenarioMode, setScenarioMode] = useState<'fast' | 'photorealistic' | 'both'>('fast');
+  const [targetClass, setTargetClass] = useState<string>('auto');
 
   // Synchronized 3D intervention sliders (populated from backend site-adaptive optimal on inference)
   const [greenAdd, setGreenAdd] = useState<number>(0.1);
@@ -71,10 +80,12 @@ export default function DigitalTwin3D() {
     fileOverride?: File | null;
     wardOverride?: string;
     forceAdaptive?: boolean;
+    targetClassOverride?: string;
   }) => {
     const targetFile = opts?.fileOverride !== undefined ? opts.fileOverride : uploadedFile;
     const targetSample = opts?.sampleName ?? selectedSample;
     const targetWard = opts?.wardOverride ?? wardName;
+    const targetBuildClass = opts?.targetClassOverride ?? targetClass;
     const useAdaptive = opts?.forceAdaptive ? true : !customSliders;
 
     if (!targetFile && !targetSample) return;
@@ -91,6 +102,7 @@ export default function DigitalTwin3D() {
       fd.append('gsd_m_per_px', String(gsd));
       fd.append('ward_name', targetWard || '3D Digital Twin Parcel');
       fd.append('scenario_mode', scenarioMode);
+      fd.append('target_scenario_class', targetBuildClass);
       fd.append('grid_size', '20');
       if (!useAdaptive) {
         fd.append('target_green_expansion_ratio', String(greenAdd));
@@ -131,6 +143,9 @@ export default function DigitalTwin3D() {
       .then((r) => (r.ok ? r.json() : { samples: [] }))
       .then((d) => {
         const list: SampleItem[] = Array.isArray(d.samples) ? d.samples : [];
+        if (Array.isArray(d.target_classes) && d.target_classes.length > 0) {
+          setTargetClasses(d.target_classes);
+        }
         setSamples(list);
         if (list.length > 0 && !autoRanRef.current) {
           autoRanRef.current = true;
@@ -489,6 +504,38 @@ export default function DigitalTwin3D() {
                 <option value="both">Dual Comparison (cDCGAN + DDIM)</option>
               </select>
             </div>
+            <div>
+              <label style={{ fontSize: '0.78rem', color: 'var(--muted)', display: 'block', marginBottom: 4 }}>
+                What to Build (Target Redevelopment Class)
+              </label>
+              <select
+                value={targetClass}
+                disabled={loading}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setTargetClass(next);
+                  if (uploadedFile || selectedSample) {
+                    run3DInference({ targetClassOverride: next });
+                  }
+                }}
+                style={{
+                  width: '100%',
+                  padding: '7px 10px',
+                  borderRadius: 6,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg)',
+                  color: 'var(--text)',
+                  fontSize: '0.82rem',
+                }}
+              >
+                <option value="auto">Auto (Site-Optimal Sustainable Target)</option>
+                {targetClasses.map((cls) => (
+                  <option key={cls} value={cls}>
+                    {cls}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Live 3D Sustainable Retrofit Sliders */}
@@ -735,10 +782,10 @@ export default function DigitalTwin3D() {
                 { label: 'Spatial β-VAE Recon', src: result.visuals?.vae_reconstructed },
                 { label: 'VAE Anomaly Heatmap', src: result.visuals?.vae_anomaly_heatmap },
                 result.scenarios?.cdcgan
-                  ? { label: `cDCGAN (${result.scenarios.target_class})`, src: result.scenarios.cdcgan.image }
+                  ? { label: `Target: ${result.scenarios.target_class} (cDCGAN)`, src: result.scenarios.cdcgan.image }
                   : null,
                 result.scenarios?.ddim
-                  ? { label: `DDIM-20 (${result.scenarios.target_class})`, src: result.scenarios.ddim.image }
+                  ? { label: `Target: ${result.scenarios.target_class} (DDIM-20)`, src: result.scenarios.ddim.image }
                   : null,
               ]
                 .filter(Boolean)
