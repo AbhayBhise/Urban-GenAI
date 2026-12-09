@@ -1193,13 +1193,19 @@ def _load_aid_eval_fallback(kind: str) -> dict | None:
 
 
 @app.get("/evaluate/vae")
-def get_vae_evaluation():
-    """Live reconstruction-quality and latent-health metrics on AID tiles."""
+def get_vae_evaluation(live: bool = False):
+    """Reconstruction-quality and latent-health metrics on AID tiles."""
     if not vae_loaded:
         raise HTTPException(status_code=503, detail="VAE checkpoint is missing or not loaded.")
-    cached = api_cache.get("eval_vae")
+    cache_key = "eval_vae_live" if live else "eval_vae"
+    cached = api_cache.get(cache_key)
     if cached is not None:
         return cached
+    if not live:
+        fb = _load_aid_eval_fallback("vae")
+        if fb:
+            api_cache.set(cache_key, fb, ttl=600.0)
+            return fb
     if AID_ROOT.exists():
         with _MODEL_LOCK:
             if not VAE_EVAL_METRICS:
@@ -1208,18 +1214,24 @@ def get_vae_evaluation():
     payload = VAE_EVAL_METRICS or _load_aid_eval_fallback("vae")
     if not payload:
         raise HTTPException(status_code=503, detail="VAE live evaluation unavailable (dataset missing).")
-    api_cache.set("eval_vae", payload, ttl=600.0)
+    api_cache.set(cache_key, payload, ttl=600.0)
     return payload
 
 
 @app.get("/evaluate/ae")
-def get_ae_evaluation():
-    """Live denoising PSNR/SSIM/MSE evaluation on AID tiles."""
+def get_ae_evaluation(live: bool = False):
+    """Denoising PSNR/SSIM/MSE evaluation on AID tiles."""
     if not ae_loaded:
         raise HTTPException(status_code=503, detail="Denoising AE checkpoint is missing or not loaded.")
-    cached = api_cache.get("eval_ae")
+    cache_key = "eval_ae_live" if live else "eval_ae"
+    cached = api_cache.get(cache_key)
     if cached is not None:
         return cached
+    if not live:
+        fb = _load_aid_eval_fallback("ae")
+        if fb:
+            api_cache.set(cache_key, fb, ttl=600.0)
+            return fb
     if AID_ROOT.exists():
         with _MODEL_LOCK:
             if not AE_EVAL_METRICS:
@@ -1228,18 +1240,24 @@ def get_ae_evaluation():
     payload = AE_EVAL_METRICS or _load_aid_eval_fallback("ae")
     if not payload:
         raise HTTPException(status_code=503, detail="AE live evaluation unavailable (dataset missing).")
-    api_cache.set("eval_ae", payload, ttl=600.0)
+    api_cache.set(cache_key, payload, ttl=600.0)
     return payload
 
 
 @app.get("/evaluate/classifier")
-def get_classifier_evaluation():
-    """Live confusion matrix + per-class accuracy over AID tiles."""
+def get_classifier_evaluation(live: bool = False):
+    """Confusion matrix + accuracy over AID tiles."""
     if not trans_loaded:
-        raise HTTPException(status_code=503, detail="ResNet-18 classifier checkpoint is missing or not loaded.")
-    cached = api_cache.get("eval_classifier")
+        raise HTTPException(status_code=503, detail="Classifier checkpoint is missing or not loaded.")
+    cache_key = "eval_classifier_live" if live else "eval_classifier"
+    cached = api_cache.get(cache_key)
     if cached is not None:
         return cached
+    if not live:
+        fb = _load_aid_eval_fallback("classifier")
+        if fb:
+            api_cache.set(cache_key, fb, ttl=600.0)
+            return fb
     if AID_ROOT.exists():
         with _MODEL_LOCK:
             if not CLASSIFIER_EVAL_METRICS:
@@ -1248,18 +1266,24 @@ def get_classifier_evaluation():
     payload = CLASSIFIER_EVAL_METRICS or _load_aid_eval_fallback("classifier")
     if not payload:
         raise HTTPException(status_code=503, detail="Classifier live evaluation unavailable (dataset missing).")
-    api_cache.set("eval_classifier", payload, ttl=600.0)
+    api_cache.set(cache_key, payload, ttl=600.0)
     return payload
 
 
 @app.get("/evaluate/gan")
-def get_gan_evaluation():
-    """Live classifier-based sample-quality proxy on AID classes."""
+def get_gan_evaluation(live: bool = False):
+    """Classifier-based sample-quality proxy on AID classes."""
     if not (gan_loaded and trans_loaded):
-        raise HTTPException(status_code=503, detail="cDCGAN or ResNet-18 classifier checkpoint is not loaded.")
-    cached = api_cache.get("eval_gan")
+        raise HTTPException(status_code=503, detail="cDCGAN or Classifier checkpoint is not loaded.")
+    cache_key = "eval_gan_live" if live else "eval_gan"
+    cached = api_cache.get(cache_key)
     if cached is not None:
         return cached
+    if not live:
+        fb = _load_aid_eval_fallback("gan")
+        if fb:
+            api_cache.set(cache_key, fb, ttl=600.0)
+            return fb
     if not LOW_MEMORY_MODE:
         with _MODEL_LOCK:
             if not GAN_EVAL_METRICS:
@@ -1274,18 +1298,24 @@ def get_gan_evaluation():
         payload = GAN_EVAL_METRICS
     if not payload:
         raise HTTPException(status_code=503, detail="GAN live evaluation unavailable.")
-    api_cache.set("eval_gan", payload, ttl=600.0)
+    api_cache.set(cache_key, payload, ttl=600.0)
     return payload
 
 
 @app.get("/evaluate/gpt")
-def get_gpt_evaluation():
+def get_gpt_evaluation(live: bool = False):
     """Held-out cross-entropy, perplexity and bits-per-char for MiniGPT."""
     if not gpt_loaded:
         raise HTTPException(status_code=503, detail="MiniGPT checkpoint is missing or not loaded.")
-    cached = api_cache.get("eval_gpt")
+    cache_key = "eval_gpt_live" if live else "eval_gpt"
+    cached = api_cache.get(cache_key)
     if cached is not None:
         return cached
+    if not live:
+        fb = _load_aid_eval_fallback("gpt")
+        if fb:
+            api_cache.set(cache_key, fb, ttl=600.0)
+            return fb
     if not LOW_MEMORY_MODE:
         with _MODEL_LOCK:
             if not GPT_EVAL_METRICS:
@@ -1300,7 +1330,7 @@ def get_gpt_evaluation():
         payload = GPT_EVAL_METRICS
     if not payload:
         raise HTTPException(status_code=503, detail="MiniGPT live evaluation unavailable (corpus missing).")
-    api_cache.set("eval_gpt", payload, ttl=600.0)
+    api_cache.set(cache_key, payload, ttl=600.0)
     return payload
 
 
