@@ -181,7 +181,8 @@ function buildProceduralGrid(
   gridSize: number,
   greenRatio: number,
   roofRatio: number,
-  waterRatio: number
+  waterRatio: number,
+  wardSeed = 1
 ): Spatial3DGrid {
   const lc: number[][] = [];
   const el: number[][] = [];
@@ -196,7 +197,7 @@ function buildProceduralGrid(
     for (let c = 0; c < gridSize; c++) {
       const isRoad = r === Math.floor(gridSize / 2) || c === Math.floor(gridSize / 2);
       if (!isRoad) {
-        cells.push({ r, c, score: deterministicHash(r + 1, c + 1) });
+        cells.push({ r, c, score: deterministicHash(r + 1 + wardSeed, c + 1 + wardSeed * 3) });
       }
     }
   }
@@ -395,8 +396,12 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
     if (spatialGrid && spatialGrid.land_cover_grid?.length) {
       return spatialGrid;
     }
-    return buildProceduralGrid(14, greenRatio, roofRatio, waterRatio);
-  }, [spatialGrid, greenRatio, roofRatio, waterRatio]);
+    let seed = 1;
+    for (let i = 0; i < wardName.length; i++) {
+      seed = (seed * 31 + wardName.charCodeAt(i)) % 997;
+    }
+    return buildProceduralGrid(14, greenRatio, roofRatio, waterRatio, seed);
+  }, [spatialGrid, greenRatio, roofRatio, waterRatio, wardName]);
 
   const isMeasuredRaster = Boolean(spatialGrid && spatialGrid.land_cover_grid?.length);
   const activeInspect = pinnedObj || hoveredObj;

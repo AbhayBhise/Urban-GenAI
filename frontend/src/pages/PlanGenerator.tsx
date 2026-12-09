@@ -1421,19 +1421,25 @@ export default function PlanGenerator() {
                 const peakRunoffM3 = 0.05 * areaM2 * (baselineRoof + baselinePaved) * 0.85;
                 const rwhSizingM3 = Math.round(Math.max(10, peakRunoffM3 * 0.35 * Math.max(0.25, rainwaterRatio)));
                 const bioswaleM = Math.round(Math.max(15, 2 * sideM * (0.25 + 0.35 * Math.max(permeablePavementRatio, rainwaterRatio))));
+                const wLower = wardName.toLowerCase();
+                const isWaterfront = wLower.includes('river') || wLower.includes('mutha') || wLower.includes('flood');
+                const wardWaterRatio = isWaterfront ? 0.12 : 0.02;
+                const zoneMaxFloors = Math.max(3, Math.min(14, Math.round(4 + baselineRoof * 14)));
+                const zoneMaxHeight = zoneMaxFloors * 3;
+                const zoneFsi = Number((0.8 + baselineRoof * 3.2).toFixed(2));
                 return (
                   <Urban3DDigitalTwin
                     title="3D Ward Retrofit Twin (Live Slider Simulation)"
                     wardName={wardName}
                     widthMeters={sideM}
                     heightMeters={sideM}
-                    maxHeightMeters={24}
-                    maxFloors={8}
-                    fsi={2.0}
+                    maxHeightMeters={zoneMaxHeight}
+                    maxFloors={zoneMaxFloors}
+                    fsi={zoneFsi}
                     greenRatio={baselineGreen}
                     roofRatio={baselineRoof}
                     pavedRatio={baselinePaved}
-                    waterRatio={Math.max(0, 1 - baselineGreen - baselineRoof - baselinePaved)}
+                    waterRatio={wardWaterRatio}
                     greenAdditionRatio={greenAddition}
                     coolRoofRatio={coolRoofRatio}
                     solarRoofRatio={solarRoofRatio}
