@@ -1324,7 +1324,7 @@ export default function Urban3DDigitalTwin(props: Urban3DDigitalTwinProps) {
             }
           } else if (
             cls === 1 ||
-            (isSustainable && cls === 0 && extraTreesPlaced < extraGreenTarget && hRand > 0.45)
+            (isSustainable && cls === 0 && extraTreesPlaced < extraGreenTarget)
           ) {
             const isAdded = cls === 0;
             if (isAdded) extraTreesPlaced++;
