@@ -143,6 +143,8 @@ function PerClassBarChart({ metrics }: { metrics: ReconEvalMetrics }) {
     .map(([cls, m]) => ({ cls, value: m[metricKey] }))
     .sort((a, b) => (activeOption.higherIsBetter ? b.value - a.value : a.value - b.value));
 
+  if (chartData.length === 0) return null;
+
   return (
     <div className="card">
       <div className="card-title">
@@ -351,10 +353,12 @@ function ClassifierPanel() {
         title="Land-Use Classifier Probe — Held-Out AID Accuracy vs. Error Rate"
       />
 
-      <div className="card">
-        <div className="card-title">Confusion matrix — rows = true class, columns = predicted class</div>
-        <ConfusionMatrix classes={metrics.classes} matrix={metrics.confusion_matrix} />
-      </div>
+      {metrics.classes.length > 0 && metrics.confusion_matrix.length > 0 && (
+        <div className="card">
+          <div className="card-title">Confusion matrix — rows = true class, columns = predicted class</div>
+          <ConfusionMatrix classes={metrics.classes} matrix={metrics.confusion_matrix} />
+        </div>
+      )}
     </>
   );
 }
