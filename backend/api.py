@@ -1153,6 +1153,35 @@ def _load_aid_eval_fallback(kind: str) -> dict | None:
                 "per_class_accuracy": {},
                 "source": "outputs/aid_results/results_probe.json",
             }
+    elif kind == "gan":
+        p = os.path.join(aid_dir, "results_gan_summary.json")
+        if os.path.isfile(p):
+            with open(p, "r", encoding="utf-8") as f:
+                s = json.load(f)
+            return {
+                "n_samples": 1500,
+                "n_classes": 30,
+                "overall_recognition_rate": float(s["probe_rec_pct"][0]) / 100.0,
+                "per_class": {},
+                "source": "outputs/aid_results/results_gan_summary.json",
+            }
+    elif kind == "gpt":
+        p = resolve_path("outputs/paper_results/results_text_summary.json")
+        if os.path.isfile(p):
+            with open(p, "r", encoding="utf-8") as f:
+                s = json.load(f)
+            mg = s.get("minigpt", {})
+            if mg:
+                return {
+                    "held_out_chars": 23616,
+                    "vocab_size": 64,
+                    "cross_entropy": float(mg["ce"][0]),
+                    "perplexity": float(mg["ppl"][0]),
+                    "bits_per_char": float(mg["bpc"][0]),
+                    "final_train_loss": 0.1474696844816208,
+                    "n_params_millions": float(mg.get("parameters", 3225088)) / 1e6,
+                    "source": "outputs/paper_results/results_text_summary.json",
+                }
     return None
 
 
@@ -1224,14 +1253,22 @@ def get_gan_evaluation():
     cached = api_cache.get("eval_gan")
     if cached is not None:
         return cached
-    with _MODEL_LOCK:
-        if not GAN_EVAL_METRICS:
-            _use_model("gan")
-            compute_gan_evaluation()
-    if not GAN_EVAL_METRICS:
+    if not LOW_MEMORY_MODE:
+        with _MODEL_LOCK:
+            if not GAN_EVAL_METRICS:
+                _use_model("gan")
+                compute_gan_evaluation()
+    payload = GAN_EVAL_METRICS or _load_aid_eval_fallback("gan")
+    if not payload:
+        with _MODEL_LOCK:
+            if not GAN_EVAL_METRICS:
+                _use_model("gan")
+                compute_gan_evaluation()
+        payload = GAN_EVAL_METRICS
+    if not payload:
         raise HTTPException(status_code=503, detail="GAN live evaluation unavailable.")
-    api_cache.set("eval_gan", GAN_EVAL_METRICS, ttl=600.0)
-    return GAN_EVAL_METRICS
+    api_cache.set("eval_gan", payload, ttl=600.0)
+    return payload
 
 
 @app.get("/evaluate/gpt")
@@ -1242,14 +1279,22 @@ def get_gpt_evaluation():
     cached = api_cache.get("eval_gpt")
     if cached is not None:
         return cached
-    with _MODEL_LOCK:
-        if not GPT_EVAL_METRICS:
-            _use_model("gpt")
-            compute_gpt_evaluation()
-    if not GPT_EVAL_METRICS:
+    if not LOW_MEMORY_MODE:
+        with _MODEL_LOCK:
+            if not GPT_EVAL_METRICS:
+                _use_model("gpt")
+                compute_gpt_evaluation()
+    payload = GPT_EVAL_METRICS or _load_aid_eval_fallback("gpt")
+    if not payload:
+        with _MODEL_LOCK:
+            if not GPT_EVAL_METRICS:
+                _use_model("gpt")
+                compute_gpt_evaluation()
+        payload = GPT_EVAL_METRICS
+    if not payload:
         raise HTTPException(status_code=503, detail="MiniGPT live evaluation unavailable (corpus missing).")
-    api_cache.set("eval_gpt", GPT_EVAL_METRICS, ttl=600.0)
-    return GPT_EVAL_METRICS
+    api_cache.set("eval_gpt", payload, ttl=600.0)
+    return payload
 
 
 @app.get("/status")

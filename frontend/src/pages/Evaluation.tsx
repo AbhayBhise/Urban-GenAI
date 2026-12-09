@@ -398,28 +398,30 @@ function GANPanel() {
         </div>
       </div>
 
-      <div className="card">
-        <div className="card-title">Per-class recognition rate</div>
-        <div style={{ height: 520, width: '100%' }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} layout="vertical" margin={{ left: 10, right: 20 }}>
-              <XAxis type="number" domain={[0, 100]} stroke="var(--muted)" fontSize={12} unit="%" />
-              <YAxis type="category" dataKey="cls" stroke="var(--muted)" fontSize={11} width={110} />
-              <Tooltip
-                formatter={(v: number) => [`${v.toFixed(0)}%`, 'Recognized as intended class']}
-                contentStyle={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '6px' }}
-                itemStyle={{ fontFamily: 'var(--font-mono)' }}
-                cursor={{ fill: 'var(--hover-overlay)' }}
-              />
-              <Bar dataKey="value" radius={[0, 4, 4, 0]} isAnimationActive={false}>
-                {chartData.map((d, i) => (
-                  <Cell key={i} fill={d.value >= 50 ? 'var(--success)' : d.value >= 20 ? 'var(--warn)' : 'var(--danger)'} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+      {chartData.length > 0 && (
+        <div className="card">
+          <div className="card-title">Per-class recognition rate</div>
+          <div style={{ height: 520, width: '100%' }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} layout="vertical" margin={{ left: 10, right: 20 }}>
+                <XAxis type="number" domain={[0, 100]} stroke="var(--muted)" fontSize={12} unit="%" />
+                <YAxis type="category" dataKey="cls" stroke="var(--muted)" fontSize={11} width={110} />
+                <Tooltip
+                  formatter={(v: number) => [`${v.toFixed(0)}%`, 'Recognized as intended class']}
+                  contentStyle={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '6px' }}
+                  itemStyle={{ fontFamily: 'var(--font-mono)' }}
+                  cursor={{ fill: 'var(--hover-overlay)' }}
+                />
+                <Bar dataKey="value" radius={[0, 4, 4, 0]} isAnimationActive={false}>
+                  {chartData.map((d, i) => (
+                    <Cell key={i} fill={d.value >= 50 ? 'var(--success)' : d.value >= 20 ? 'var(--warn)' : 'var(--danger)'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
-      </div>
+      )}
 
       <TrainingCurveCard
         modelKey="gan"
