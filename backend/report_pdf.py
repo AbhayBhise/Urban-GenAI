@@ -55,7 +55,7 @@ def _finish_page(pdf, fig, page_number: int):
     fig.add_artist(Line2D([LEFT, RIGHT], [0.052, 0.052], color=BORDER, linewidth=0.6))
     fig.text(LEFT, 0.032, "UrbanGen AI | Advisory planning analysis", fontsize=7, color=MUTED)
     fig.text(RIGHT, 0.032, f"Page {page_number}", fontsize=7, color=MUTED, ha="right")
-    pdf.savefig(fig, bbox_inches="tight", pad_inches=0.08)
+    pdf.savefig(fig)
     fig.clear()
 
 
@@ -122,8 +122,9 @@ def build_sustainability_pdf_bytes(report: SustainabilityReport, total_area_ha: 
     with PdfPages(buf) as pdf:
         # Page 1: executive summary and headline results.
         fig, y = _new_page("Sustainable urban planning report", "Formal advisory output generated from the submitted planning parameters")
-        fig.text(LEFT, y, report.ward_name, fontsize=18, color="#111827", weight="bold", va="top")
-        y -= 0.040
+        ward_lines = _wrap(report.ward_name, 52).splitlines() or [report.ward_name]
+        fig.text(LEFT, y, "\n".join(ward_lines), fontsize=16, color="#111827", weight="bold", va="top", linespacing=1.2)
+        y -= 0.028 * len(ward_lines) + 0.014
         y = _label_value(fig, y, "Report generated", datetime.now(timezone.utc).strftime("%d %B %Y, %H:%M UTC"))
         y = _label_value(fig, y, "Study area", f"{total_area_ha:,.1f} hectares")
         y = _label_value(fig, y, "Population considered", f"{population:,} residents")
@@ -159,7 +160,7 @@ def build_sustainability_pdf_bytes(report: SustainabilityReport, total_area_ha: 
         y = _heading(fig, y - 0.005, "Land-budget feasibility audit")
         lb = report.land_budget
         y = _paragraph(fig, y, f"Roofs: {lb.built_roof_pct:.1f}% | paved surfaces: {lb.paved_pct:.1f}% | baseline green: {lb.baseline_green_pct:.1f}% | proposed green addition: {lb.proposed_green_addition_pct:.1f}% | post-intervention green: {lb.post_intervention_green_pct:.1f}% | unallocated buffer: {lb.unallocated_open_pct:.1f}%.\n{lb.feasibility_note}", width=106, size=8.2)
-        chart_y = max(0.17, y - 0.02)
+        chart_y = max(0.32, y - 0.02)
         ax = fig.add_axes([LEFT, chart_y - 0.19, RIGHT - LEFT, 0.16])
         parts = [("Roofs", lb.built_roof_pct, "#64748b"), ("Paved", lb.paved_pct, "#94a3b8"), ("Base green", lb.baseline_green_pct, "#16a34a"), ("Added green", lb.proposed_green_addition_pct, "#4ade80"), ("Buffer", lb.unallocated_open_pct, "#cbd5e1")]
         left = 0.0
@@ -201,18 +202,38 @@ def build_sustainability_pdf_bytes(report: SustainabilityReport, total_area_ha: 
         while next_index < len(report.decision_basis):
             next_index, page_number = _decision_page(pdf, report, page_number, next_index)
 
-        # Final governance and implementation pages.
+        # Final governance and implementation pages (paginated cleanly to prevent clipping/overlap).
         fig, y = _new_page("Implementation roadmap and governance", "Action plan, SDG alignment, research contribution, and responsible-use boundaries")
         y = _heading(fig, y, "Phased policy action plan")
         for action in report.policy_action_plan:
             block = f"{action.phase} | {action.timeline}\n{action.title}\nRecommendation: {action.recommendation}\nExpected impact: {action.expected_impact}"
-            lines = _wrap(block, 103).splitlines(); needed = 0.027 + len(lines) * 0.015
-            if y - needed < 0.40: break
+            lines = _wrap(block, 103).splitlines()
+            needed = 0.027 + len(lines) * 0.015
+            if y - needed < 0.09:
+                _finish_page(pdf, fig, page_number)
+                page_number += 1
+                fig, y = _new_page("Implementation roadmap (continued)", "Phased policy action plan")
             fig.add_artist(Rectangle((LEFT, y - needed + 0.008), RIGHT - LEFT, needed, facecolor="#f8fafc", edgecolor=BORDER, linewidth=0.6))
-            fig.text(LEFT + 0.012, y - 0.012, "\n".join(lines), fontsize=7.7, color=TEXT, va="top", linespacing=1.2); y -= needed + 0.014
+            fig.text(LEFT + 0.012, y - 0.012, "\n".join(lines), fontsize=7.7, color=TEXT, va="top", linespacing=1.2)
+            y -= needed + 0.014
+
+        if y < 0.25:
+            _finish_page(pdf, fig, page_number)
+            page_number += 1
+            fig, y = _new_page("SDG 11 alignment and governance", "Measured alignment and responsible-use boundaries")
         y = _heading(fig, y - 0.008, "SDG 11 alignment")
         for item in report.sdg11_alignment:
-            y = _paragraph(fig, y, f"{item.target} | {item.title} | {item.status}\nIndicator: {item.measured_indicator}\nRationale: {item.rationale}", width=104, size=7.7, line_height=0.014)
+            txt = f"{item.target} | {item.title} | {item.status}\nIndicator: {item.measured_indicator}\nRationale: {item.rationale}"
+            needed = 0.012 + 0.014 * len(_wrap(txt, 104).splitlines())
+            if y - needed < 0.09:
+                _finish_page(pdf, fig, page_number)
+                page_number += 1
+                fig, y = _new_page("SDG 11 alignment (continued)", "Measured alignment and responsible-use boundaries")
+            y = _paragraph(fig, y, txt, width=104, size=7.7, line_height=0.014)
+        if y < 0.16:
+            _finish_page(pdf, fig, page_number)
+            page_number += 1
+            fig, y = _new_page("Governance and limitations", "Responsible-use boundaries")
         y = _heading(fig, y, "Responsible-use limitations")
         _paragraph(fig, y, "The report does not replace statutory approval, cadastral survey, structural review, detailed drainage or microclimate simulation, environmental impact assessment, or public consultation. Generated scenarios and policy text are candidate planning artifacts and must be reviewed by qualified professionals.", width=104, size=7.8, color=MUTED)
         _finish_page(pdf, fig, page_number); page_number += 1
@@ -220,7 +241,17 @@ def build_sustainability_pdf_bytes(report: SustainabilityReport, total_area_ha: 
         fig, y = _new_page("Research contribution and audit trail", "Traceability of the planning recommendation")
         y = _heading(fig, y, "Research gap notes")
         for item in report.research_gap_notes:
-            y = _paragraph(fig, y, f"{item.gap_title}\nConventional limitation: {item.conventional_limitation}\nUrbanGen AI contribution: {item.urbangenai_improvement}", width=104, size=7.9, line_height=0.015)
+            txt = f"{item.gap_title}\nConventional limitation: {item.conventional_limitation}\nUrbanGen AI contribution: {item.urbangenai_improvement}"
+            needed = 0.012 + 0.015 * len(_wrap(txt, 104).splitlines())
+            if y - needed < 0.09:
+                _finish_page(pdf, fig, page_number)
+                page_number += 1
+                fig, y = _new_page("Research contribution (continued)", "Traceability of the planning recommendation")
+            y = _paragraph(fig, y, txt, width=104, size=7.9, line_height=0.015)
+        if y < 0.24:
+            _finish_page(pdf, fig, page_number)
+            page_number += 1
+            fig, y = _new_page("Audit trail and sign-off", "Calculation record and professional review")
         if report.ai_audit_summary:
             y = _heading(fig, y, "Attached AI audit"); y = _paragraph(fig, y, report.ai_audit_summary, width=104, size=8.0, color=BLUE)
         y = _heading(fig, y, "Source and calculation record")
