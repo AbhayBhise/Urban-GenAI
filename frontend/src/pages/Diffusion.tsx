@@ -395,9 +395,6 @@ export default function Diffusion() {
               ) : (
                 <img src={result.image} alt={`Generated ${result.class_name} tile`} className="image-preview" />
               )}
-              <div style={{ marginTop: 10, padding: 10, borderRadius: 6, background: 'var(--warn-wash)', color: 'var(--muted)', fontSize: '0.8rem', lineHeight: 1.5 }}>
-                <strong style={{ color: 'var(--warn)' }}>Visual-quality notice:</strong> Generated strictly by the 2.80M-param pixel DDPM checkpoint (+ Land-Use Classifier guidance{result.dae_polished ? ' + U-Net DAE cleanup' : ''}). Real 128×128 research model output, never dataset substitution.
-              </div>
             </div>
             <div style={{ color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
               <p><strong style={{ color: 'var(--text)' }}>Requested conditioning class:</strong> {result.class_name}</p>
