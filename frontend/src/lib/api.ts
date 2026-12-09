@@ -76,11 +76,12 @@ export function b64ToBlob(b64Data: string, contentType = 'image/jpeg'): Blob {
 }
 
 export async function apiFetch(path: string, options: ApiFetchOptions = {}): Promise<Response> {
+  const isPost = (options.method || 'GET').toUpperCase() === 'POST';
   const isHeavyPost =
-    (options.method || 'GET').toUpperCase() === 'POST' &&
+    isPost &&
     (options.timeoutMs !== undefined ? options.timeoutMs >= 60000 : false);
   const {
-    timeoutMs = 25000,
+    timeoutMs = isPost ? 120000 : 45000,
     retries = isHeavyPost ? 0 : 2,
     retryDelayMs = 400,
     ...fetchInit

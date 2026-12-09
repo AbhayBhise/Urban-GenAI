@@ -334,7 +334,7 @@ export default function App() {
       const res = await apiFetch(MODEL_META[targetView].inferEndpoint, {
         method: 'POST',
         body: formData,
-        timeoutMs: 25000,
+        timeoutMs: 120000,
       });
 
       if (useAppStore.getState().activeView !== targetView || useAppStore.getState().requestId !== reqId) {

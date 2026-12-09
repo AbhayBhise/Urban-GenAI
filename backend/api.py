@@ -3071,8 +3071,16 @@ async def _execute_sustainable_pipeline(
                 ids = [gpt_stoi[c] for c in seed_prompt if c in gpt_stoi] or [gpt_stoi.get(" ", 0)]
                 prompt_len_chars = len(ids)
                 idx_t = torch.tensor([ids], dtype=torch.long, device=device)
+                stop_ids = [gpt_stoi[c] for c in "\n===" if c in gpt_stoi]
+                max_toks = 96 if LOW_MEMORY_MODE else 220
                 with torch.no_grad():
-                    out_ids = gpt.generate(idx_t, max_new_tokens=220, temperature=0.7, top_k=40)[0].tolist()
+                    out_ids = gpt.generate(
+                        idx_t,
+                        max_new_tokens=max_toks,
+                        temperature=0.7,
+                        top_k=40,
+                        stop_ids=stop_ids if len(stop_ids) == 4 else None,
+                    )[0].tolist()
                 raw_txt = "".join(gpt_itos.get(i, "") for i in out_ids)
                 cont_txt = raw_txt[prompt_len_chars:]
                 if "\n===" in cont_txt:

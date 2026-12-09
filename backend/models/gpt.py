@@ -122,9 +122,10 @@ class MiniGPT(nn.Module):
         return logits, loss
 
     @torch.no_grad()
-    def generate(self, idx, max_new_tokens, temperature=0.8, top_k=40):
+    def generate(self, idx, max_new_tokens, temperature=0.8, top_k=40, stop_ids=None):
         self.eval()
-        for _ in range(max_new_tokens):
+        stop_len = len(stop_ids) if stop_ids else 0
+        for step in range(max_new_tokens):
             idx_cond = idx[:, -self.cfg.block_size:]
             logits, _ = self(idx_cond)
             logits = logits[:, -1, :] / max(temperature, 1e-5)
@@ -134,4 +135,7 @@ class MiniGPT(nn.Module):
             probs = F.softmax(logits, dim=-1)
             next_id = torch.multinomial(probs, num_samples=1)
             idx = torch.cat([idx, next_id], dim=1)
+            if stop_len and step + 1 >= stop_len:
+                if idx[0, -stop_len:].tolist() == stop_ids:
+                    break
         return idx

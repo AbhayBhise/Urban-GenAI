@@ -328,8 +328,8 @@ export default function PlanGenerator() {
 
       // Bulkhead isolation: if one model fails, the other's real evidence still attaches
       const [clsSettled, vaeSettled] = await Promise.allSettled([
-        apiFetch('/infer/classifier', { method: 'POST', body: clsForm }),
-        apiFetch('/infer/vae', { method: 'POST', body: vaeForm }),
+        apiFetch('/infer/classifier', { method: 'POST', body: clsForm, timeoutMs: 120000 }),
+        apiFetch('/infer/vae', { method: 'POST', body: vaeForm, timeoutMs: 120000 }),
       ]);
 
       const warnings: string[] = [];

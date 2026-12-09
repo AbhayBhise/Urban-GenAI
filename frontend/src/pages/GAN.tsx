@@ -794,6 +794,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
           num_images: countToGen,
           seed: seed.trim() !== '' ? parseInt(seed.trim()) : null,
         }),
+        timeoutMs: 120000,
       });
 
       if (!res.ok) {
@@ -834,7 +835,7 @@ export default function GAN({ isGanTrained }: { isGanTrained?: boolean }) {
     setError(null);
 
     try {
-      const res = await apiFetch('/infer/gan/grid');
+      const res = await apiFetch('/infer/gan/grid', { timeoutMs: 120000 });
       if (res.ok) {
         const blob = await res.blob();
         setGridImg(URL.createObjectURL(blob));
