@@ -777,7 +777,7 @@ export default function DigitalTwin3D() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: 10 }}>
               {[
-                { label: 'Noisy Input (σ=0.15)', src: result.visuals?.noisy_input },
+                { label: 'Noisy Input (σ=0.08)', src: result.visuals?.noisy_input },
                 { label: `DAE Restored (${result.neural_telemetry?.dae?.psnr_db} dB)`, src: result.visuals?.dae_restored },
                 { label: 'Spatial β-VAE Recon', src: result.visuals?.vae_reconstructed },
                 { label: 'VAE Anomaly Heatmap', src: result.visuals?.vae_anomaly_heatmap },

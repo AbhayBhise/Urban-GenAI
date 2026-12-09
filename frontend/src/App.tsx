@@ -110,7 +110,7 @@ const MODEL_META: Record<
     description:
       'Cleans noisy or grainy satellite photos so roads, roofs, and trees look sharp again before other models analyze them (30.70 dB PSNR, 0.9160 SSIM on AID).',
     resultTitle: 'Denoising Reconstruction',
-    panelLabels: ['Original (Your Upload)', 'Noisy Input (σ=0.15)', 'Cleaned Output'],
+    panelLabels: ['Original (Your Upload)', 'Noisy Input (σ=0.08)', 'Cleaned Output'],
     sampleEndpoint: '/sample/aid',
     sampleHint:
       'Trained on AID aerial tiles (30 classes) — upload an aerial photo or load a real sample below.',
@@ -386,7 +386,7 @@ export default function App() {
           status: 'success',
           latencyMs: elapsedMs,
           method: activeView === 'ae'
-            ? 'DenoisingAE U-Net (outputs/aid_results/ae_best_seed42.pth) → σ=0.15 noise → 128×128 restoration'
+            ? 'DenoisingAE U-Net (outputs/aid_results/ae_best_seed42.pth) → σ=0.08 noise → 128×128 restoration'
             : (data.generation_method || 'Spatial Beta-VAE (outputs/aid_results/vae_best_seed42.pth) → 64×8×8 latent manifold + z-score anomaly check'),
         });
         addToast({ type: 'success', message: 'Reconstruction inference complete.' });
@@ -965,7 +965,7 @@ export default function App() {
                 activeView === 'ae'
                   ? [
                     'Uploading aerial parcel to PyTorch FastAPI backend',
-                    'Resizing to 128×128 RGB & injecting Gaussian sensor noise (σ=0.15)',
+                    'Resizing to 128×128 RGB & injecting Gaussian sensor noise (σ=0.08)',
                     'Running DenoisingAE skip-UNet forward pass (outputs/aid_results/ae_best_seed42.pth)',
                     'Computing empirical MSE/PSNR & decoding reconstructed tile',
                   ]
