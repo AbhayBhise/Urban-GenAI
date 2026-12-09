@@ -665,10 +665,9 @@ def score_diffusion_candidate(sample, target_index):
 
 if RUN_STARTUP_EVALUATIONS:
     compute_vae_anomaly_baseline()
-    compute_vae_evaluation()
 
 
-def add_noise(imgs, noise_std=0.15):
+def add_noise(imgs, noise_std=0.08):
     return torch.clamp(imgs + noise_std * torch.randn_like(imgs), -1.0, 1.0)
 
 
