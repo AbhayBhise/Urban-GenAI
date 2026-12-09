@@ -1133,7 +1133,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Zero-Dataset Generative VAE + DDPM + DAE Sampler */}
+      {/* Spatial β-VAE Prior Sampler */}
       {activeView === 'vae' && (
         <div className="card" style={{ marginBottom: '30px' }}>
           <div className="card-title">Synthesize Novel Tile from VAE Prior</div>

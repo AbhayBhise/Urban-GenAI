@@ -1,4 +1,4 @@
-"""Reproducible, class-stratified UCMerced split shared by training and evaluation."""
+"""Reproducible, class-stratified dataset splits (legacy UCMerced & 30-class AID) shared by training and evaluation."""
 
 from __future__ import annotations
 

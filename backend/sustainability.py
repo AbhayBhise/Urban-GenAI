@@ -47,7 +47,7 @@ class SustainabilityPlanRequest(BaseModel):
     permeable_pavement_ratio: float = Field(default=0.30, ge=0.0, le=1.0, description="Fraction of paved surfaces converted to permeable paving")
     rainwater_harvesting_ratio: float = Field(default=0.50, ge=0.0, le=1.0, description="Fraction of buildings with operational rainwater capture")
 
-    # Optional Live AI Parcel Audit Context (from ResNet-18 30-class AID probe & Spatial beta-VAE)
+    # Optional Live AI Parcel Audit Context (from 30-class AID Land-Use Classifier & Spatial beta-VAE)
     detected_aid_class: Optional[str] = Field(default=None, description="Live AID land-use class detected by ResNet-18")
     classifier_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="ResNet-18 softmax confidence")
     vae_anomaly_level: Optional[str] = Field(default=None, description="Spatial beta-VAE anomaly verdict (Typical / Unusual / Highly Anomalous)")

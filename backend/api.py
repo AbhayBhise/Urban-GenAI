@@ -642,7 +642,7 @@ def diffusion_dataset_novelty(sample):
 
 
 def score_diffusion_candidate(sample, target_index):
-    """Measure one generated candidate using the frozen 30-class ResNet-18 AID probe."""
+    """Measure one generated candidate using the 30-class AID Land-Use Classifier."""
     normalized = sample.detach().clamp(-1.0, 1.0)
     image = transforms.ToPILImage()(
         ((normalized + 1.0) * 127.5).clamp(0, 255).to(torch.uint8).squeeze(0).cpu()
@@ -1715,7 +1715,7 @@ def _run_classifier_sync(img: Image.Image) -> dict:
 @app.post("/infer/classifier", dependencies=GUARDED)
 @limiter.limit(RATE_LIMIT)
 async def infer_transformer(request: Request, file: UploadFile = File(...)):
-    """30-Class AID land-use classification (ResNet-18 probe)."""
+    """30-Class AID land-use classification."""
     if not trans_loaded:
         raise HTTPException(status_code=503, detail="ResNet-18 Classifier checkpoint is not loaded.")
     img = await read_image_upload(file)
@@ -1977,7 +1977,7 @@ def get_privacy():
 
 
 def _classify_source_pil(img_pil: Image.Image) -> tuple[str | None, float | None]:
-    """Classify an uploaded PIL image using the frozen 30-class ResNet-18 probe."""
+    """Classify an uploaded PIL image using the 30-class AID Land-Use Classifier."""
     if not trans_loaded:
         return None, None
     with _MODEL_LOCK:
@@ -2010,8 +2010,8 @@ def _sample_diffusion_candidates(
             steps = min(int(steps), 40)
         candidate_seeds = [base_seed + i for i in range(batch_n)]
 
-        # Use frozen 30-class ResNet-18 guidance in both modes. In LOW_MEMORY_MODE,
-        # sample batch=1 sequentially so diffusion_unet + ResNet-18 autograd stay ~405 MB (<512 MB).
+        # Use 30-class Land-Use Classifier guidance in both modes. In LOW_MEMORY_MODE,
+        # sample batch=1 sequentially so diffusion_unet + classifier autograd stay ~405 MB (<512 MB).
         temp_guide = None
         guide_net = None
         if trans_loaded:
@@ -2615,9 +2615,9 @@ def _build_masterplan_grid(sdedit_out: torch.Tensor, z_urban: torch.Tensor, prof
 def _run_urban_studio_models(img: Image.Image, alpha: float):
     """Thread-safe 5-model combined GenAI pipeline executed under _MODEL_LOCK:
       1. U-Net DAE cleans uploaded sensor tile
-      2. ResNet-18 AID Probe detects baseline land use & selects sustainable target class
+      2. 30-Class Land-Use Classifier detects baseline land use & selects sustainable target class
       3. Spatial beta-VAE scores anomaly & computes latent urbanization blueprint (delta_z)
-      4. DDPM SDEdit (pure FP32 + ResNet-18 classifier guidance) transforms the terrain visually
+      4. DDPM SDEdit (pure FP32 + classifier guidance) transforms the terrain visually
       5. Projection cDCGAN synthesizes a clean exemplar of the sustainable target class
     """
     orig_resized = img.resize((512, 512), Image.Resampling.BICUBIC)
@@ -2641,7 +2641,7 @@ def _run_urban_studio_models(img: Image.Image, alpha: float):
             x_clean = clean_x
         cleaned_b64 = tensor_to_b64(x_clean[0])
 
-        # 2. ResNet-18 30-Class AID Classification
+        # 2. 30-Class AID Land-Use Classification
         if not trans_loaded:
             raise HTTPException(status_code=503, detail="ResNet-18 classifier checkpoint is not loaded.")
         _use_model("transformer")
@@ -2764,8 +2764,8 @@ async def urban_studio_analyze(
 ):
     """Unified Multi-Model GenAI Urban Planning Pipeline on any uploaded land tile:
       1. Denoising AE cleans input tile (PSNR)
-      2. ResNet-18 30-class AID probe classifies current land use
-      3. Spatial beta-VAE audits parcel anomaly (z-score) & generates latent-steered urban future (zero pixel copy)
+      2. 30-class AID Land-Use Classifier classifies current land use
+      3. Spatial beta-VAE audits parcel anomaly (z-score) & generates latent-steered urban future
       4. Projection cDCGAN synthesizes a target sustainable reference concept tile
       5. Glass-box sustainability engine computes Oke/TR-55/PVWatts/IPCC outcomes & rationale
     """
@@ -3262,7 +3262,7 @@ async def run_end_to_end_sustainable_plan(
     """
     End-to-End Image-to-Sustainable-Plan Pipeline:
     Ingests an uploaded place photograph / satellite tile and orchestrates all 6 neural
-    architectures (DAE -> ResNet-18 -> Spatial beta-VAE -> cDCGAN/DDIM -> Biophysical &
+    architectures (DAE -> Land-Use Classifier -> Spatial beta-VAE -> cDCGAN/DDIM -> Biophysical &
     Dimensional Physics -> MiniGPT) with full edge-case and OOD handling.
     """
     img = await read_image_upload(file)

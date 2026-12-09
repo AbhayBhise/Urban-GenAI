@@ -1,9 +1,10 @@
 """Train the UrbanGenAI class-conditional diffusion generator.
 
-The available UCMerced data has no paired before/after planning labels. The
-reproducible training objective therefore learns conditioned reconstruction and
-class semantics; future-land-use transformation claims remain out of scope
-until paired municipal scenario data is available.
+The 30-class AID aerial dataset has no paired before/after planning labels. The
+reproducible training objective therefore learns class-conditioned score
+estimation and land-use semantics across 30 scene categories; future-land-use
+transformation claims remain out of scope until paired municipal scenario data
+is available.
 """
 
 import os
