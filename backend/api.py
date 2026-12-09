@@ -1681,7 +1681,7 @@ def _run_vae_random_sync() -> dict:
             "z_std": round(float(z_prior.std().item()), 4),
             "note": (
                 "Pure Spatial β-VAE synthesis: sampled Gaussian noise z ~ N(0, I) across 4 candidates "
-                "(skips=None, zero dataset images, no Diffusion/AE/Classifier) and selected the highest-detail layout."
+                "(skips=None, pure Spatial β-VAE only) and selected the highest-detail layout."
             ),
         }
 
@@ -3133,7 +3133,7 @@ async def _execute_sustainable_pipeline(
                 prompt_len_chars = len(ids)
                 idx_t = torch.tensor([ids], dtype=torch.long, device=device)
                 stop_ids = [gpt_stoi[c] for c in "\n===" if c in gpt_stoi]
-                max_toks = 28 if LOW_MEMORY_MODE else 220
+                max_toks = 28 if LOW_MEMORY_MODE else 48
                 with torch.no_grad():
                     out_ids = gpt.generate(
                         idx_t,

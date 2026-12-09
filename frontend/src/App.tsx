@@ -494,7 +494,7 @@ export default function App() {
         z_std: data.z_std,
         note: data.note,
       });
-      addToast({ type: 'success', message: 'Novel zero-dataset tile synthesized (VAE + DDPM + DAE).' });
+      addToast({ type: 'success', message: 'Novel tile synthesized from Spatial β-VAE prior.' });
     } catch (err: any) {
       setRandomGenResult(null, false, String(err));
     }
@@ -1136,9 +1136,9 @@ export default function App() {
       {/* Zero-Dataset Generative VAE + DDPM + DAE Sampler */}
       {activeView === 'vae' && (
         <div className="card" style={{ marginBottom: '30px' }}>
-          <div className="card-title">Synthesize Novel Tile from VAE Prior (Zero Dataset Images)</div>
+          <div className="card-title">Synthesize Novel Tile from VAE Prior</div>
           <p style={{ color: 'var(--muted)', fontSize: '0.85rem', lineHeight: 1.5, marginBottom: '15px' }}>
-            Samples Gaussian noise <code>z ~ N(0, I)</code> inside the Spatial β-VAE (<code>skips=None</code>, zero dataset pixels), evaluates 4 prior candidates, and decodes the highest-detail macro land-cover layout using only the Spatial β-VAE decoder.
+            Samples Gaussian noise <code>z ~ N(0, I)</code> inside the Spatial β-VAE (<code>skips=None</code>), evaluates 4 prior candidates, and decodes the highest-detail macro land-cover layout using only the Spatial β-VAE decoder.
           </p>
           <button
             className="btn"
@@ -1185,7 +1185,7 @@ export default function App() {
               )}
               <div style={{ flex: '0 0 260px' }}>
                 <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--success)', textTransform: 'uppercase', marginBottom: 6 }}>
-                  2. Crisp DDPM + DAE Refined Tile
+                  2. Contrast-Enhanced VAE Output
                 </div>
                 <img
                   src={randomGenImg}
@@ -1196,18 +1196,9 @@ export default function App() {
               {randomGenMeta && (
                 <div style={{ flex: '1 1 240px', fontSize: '0.82rem', color: 'var(--muted)', lineHeight: 1.55 }}>
                   <div style={{ color: 'var(--text)', fontWeight: 600, marginBottom: 6 }}>
-                    Multi-Model Synthesis Telemetry (0 Dataset Pixels)
+                    Spatial β-VAE Prior Synthesis Telemetry
                   </div>
                   <div>Prior tensor: <code>z ∈ ℝ^(64×8×8) ~ N(0, I)</code> ({randomGenMeta.z_mean} / {randomGenMeta.z_std})</div>
-                  {randomGenMeta.target_class && (
-                    <div>DDPM Condition: <code>{randomGenMeta.target_class}</code></div>
-                  )}
-                  {randomGenMeta.predicted_class && (
-                    <div>
-                      ResNet-18 Verification: <strong style={{ color: 'var(--success)' }}>{randomGenMeta.predicted_class}</strong>
-                      {typeof randomGenMeta.predicted_confidence === 'number' ? ` (${randomGenMeta.predicted_confidence}%)` : ''}
-                    </div>
-                  )}
                   {randomGenMeta.note && <div style={{ marginTop: 8 }}>{randomGenMeta.note}</div>}
                 </div>
               )}
